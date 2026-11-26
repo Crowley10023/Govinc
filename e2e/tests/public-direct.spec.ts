@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login, open, settle, uniqueName, watchErrors } from './helpers';
+import { directUrlPath, login, open, settle, uniqueName, watchErrors } from './helpers';
 
 test.describe('4 - public direct assessment page', () => {
   test('token from the URL list: answer a control, comment, "ready for review" confirm can be cancelled', async ({ page, browser, baseURL }) => {
@@ -75,4 +75,63 @@ test.describe('4 - public direct assessment page', () => {
     await expect(page.locator('#mainContainer')).toHaveCount(0);
     await expect(page.locator('body')).not.toContainText('Dev Seed');
   });
+
+  for (const [assessmentId, readOnly] of [[1, false], [2, true]] as const) {
+    test(`expand / collapse all (assessment ${assessmentId}${readOnly ? ', read-only' : ''}): follows the real state, domains only`, async ({ page, browser, baseURL }) => {
+      await login(page);
+      const href = await directUrlPath(page, assessmentId);
+      const anonymous = await browser.newContext({ baseURL: baseURL!, viewport: { width: 1440, height: 900 } });
+      const pub = await anonymous.newPage();
+      const errors = watchErrors(pub);
+      try {
+        await pub.goto(`${href}?lang=en`);
+        await expect(pub.locator('#mainContainer')).toBeVisible();
+        if (readOnly) await expect(pub.locator('#directReadonly')).toBeVisible();
+
+        const toggle = pub.locator('#direct-expand-all-btn');
+        const domains = pub.locator('#controls-container > details');
+        const closed = pub.locator('#controls-container > details:not([open])');
+        expect(await domains.count()).toBeGreaterThan(1);
+        await expect(toggle).toBeVisible();
+        await expect(toggle).toHaveAccessibleName(/expand all/i);
+        await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+        await toggle.click();
+        await expect(closed).toHaveCount(0);
+        await expect(toggle).toHaveText(/collapse all/i);
+        await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+        // the "Assessment details" card is not a domain and stays as it was
+        await expect(pub.locator('#assessmentDetailsCard')).not.toHaveAttribute('open', '');
+
+        // closing one domain by hand: the button offers "Expand all" again
+        await domains.first().locator('summary').click();
+        await expect(toggle).toHaveText(/expand all/i);
+        await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+        await toggle.click();
+        await expect(closed).toHaveCount(0);
+        await expect(toggle).toHaveText(/collapse all/i);
+
+        // opening the last closed domain by hand flips the state without clicking the button
+        await toggle.click();
+        await expect(domains.locator('xpath=self::details[@open]')).toHaveCount(0);
+        for (let i = 0; i < await domains.count(); i++) await domains.nth(i).locator('summary').click();
+        await expect(toggle).toHaveText(/collapse all/i);
+
+        // keyboard: reachable and operable with Enter
+        await toggle.focus();
+        await pub.keyboard.press('Enter');
+        await expect(closed).toHaveCount(await domains.count());
+        await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+        // German UI: translated label
+        await pub.locator('[data-gx-lang="de"]').first().click();
+        await expect(pub.locator('html')).toHaveAttribute('lang', 'de');
+        await expect(pub.locator('#direct-expand-all-btn')).toHaveText(/alle aufklappen/i);
+        await settle(pub);
+        errors.assert('direct view expand/collapse');
+      } finally {
+        await anonymous.close();
+      }
+    });
+  }
 });
