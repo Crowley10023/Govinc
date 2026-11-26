@@ -13,6 +13,8 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.http.*;
 import org.json.JSONObject;
 import java.util.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
 
@@ -23,12 +25,18 @@ import java.nio.charset.StandardCharsets;
  */
 @Component
 public class OpenAIUtil {
+    private static final Logger log = LoggerFactory.getLogger(OpenAIUtil.class);
+
     private final OpenAIConfigurationRepository configRepository;
     private final AIProviderRepository providerRepository;
     private final AIPromptCacheRepository cacheRepository;
 
     @org.springframework.beans.factory.annotation.Value("${app.ai.timeout-seconds:120}")
     private int timeoutSeconds = 120;
+
+    /** Longer prompts (whole documents) are never kept in the prompt cache. */
+    @org.springframework.beans.factory.annotation.Value("${app.ai.cache.max-prompt-chars:20000}")
+    private int maxCachedPromptChars = 20_000;
 
     @Autowired
     public OpenAIUtil(OpenAIConfigurationRepository configRepository, AIProviderRepository providerRepository,
@@ -133,7 +141,7 @@ public class OpenAIUtil {
      * Checks cache first for exact prompt matches before making API calls
      */
     public String askAI(String prompt, boolean cache) {
-        System.out.println("prompt: " + prompt);
+        log.debug("AI request ({} characters, cache={})", prompt == null ? 0 : prompt.length(), cache);
         OpenAIConfiguration config = configRepository.findAll().stream().findFirst().orElse(null);
 
         if (config == null || config.getActiveProvider() == null) {
@@ -146,20 +154,23 @@ public class OpenAIUtil {
             return "The configured AI provider (" + provider.getDisplayName() + ") is not active.";
         }
 
+        // Documents are sent to the provider but not retained: oversized prompts bypass the cache
+        cache = cache && prompt != null && prompt.length() <= maxCachedPromptChars;
+
         // Check cache for exact prompt match
         if (cache) {
             String cachedResult = getCachedResponse(prompt, provider.getName());
             if (cachedResult != null) {
-                System.out.println("Cache hit for prompt: " + prompt);
+                log.debug("AI cache hit ({} characters)", cachedResult.length());
                 return cachedResult;
             }
         }
 
         String result = routeToProvider(prompt, provider);
-        System.out.println("... --> " + result);
+        log.debug("AI response received ({} characters)", result == null ? 0 : result.length());
 
         // Cache the result if it's not an error
-        if (!isErrorResult(result)) {
+        if (cache && !isErrorResult(result)) {
             cacheResponse(prompt, result, provider.getName());
         }
 
@@ -209,7 +220,7 @@ public class OpenAIUtil {
                 return cache.getResponse();
             }
         } catch (Exception e) {
-            System.err.println("Error checking cache: " + e.getMessage());
+            log.warn("Error checking AI cache: {}", e.getMessage());
         }
         return null;
     }
@@ -230,10 +241,10 @@ public class OpenAIUtil {
             } else {
                 AIPromptCache cache = new AIPromptCache(prompt, hash, response, providerName);
                 cacheRepository.save(cache);
-                System.out.println("Cached response for prompt: " + prompt);
+                log.debug("AI response cached ({} characters)", response == null ? 0 : response.length());
             }
         } catch (Exception e) {
-            System.err.println("Error caching response: " + e.getMessage());
+            log.warn("Error caching AI response: {}", e.getMessage());
         }
     }
 

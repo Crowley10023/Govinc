@@ -86,13 +86,9 @@ network segmentation","SC-7","Network"</pre>
                     <p id="translateQuestion"><strong th:text="#{securityControls.import.translate.question}">Would you like to translate the content to other languages?</strong></p>
                     <p class="gx-hint" th:text="#{securityControls.import.translate.hint}">Select the languages to translate to. If none is selected, the content is used as is.</p>
                 </div>
-                <label class="gx-check-row" for="translateDE">
-                    <input type="checkbox" id="translateDE" name="languages" value="de" />
-                    <span th:text="#{securityControls.import.lang.de}">German (Deutsch)</span>
-                </label>
-                <label class="gx-check-row" for="translateEN">
-                    <input type="checkbox" id="translateEN" name="languages" value="en" />
-                    <span th:text="#{securityControls.import.lang.en}">English</span>
+                <label class="gx-check-row" th:each="lang : ${@i18n.languages()}" th:for="'translate' + ${#strings.toUpperCase(lang.code)}">
+                    <input type="checkbox" name="languages" th:id="'translate' + ${#strings.toUpperCase(lang.code)}" th:value="${lang.code}" />
+                    <span th:lang="${lang.code}" th:text="${lang.nativeName}">English</span>
                 </label>
             </div>
             <div id="translationProgress" class="gx-stack" role="status" aria-live="polite" hidden>

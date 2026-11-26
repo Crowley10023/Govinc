@@ -402,6 +402,7 @@
 
         var emptyEl = document.getElementById('controls-empty');
         if (emptyEl) emptyEl.hidden = !(isFilterActive && visibleDomains === 0 && totalCount > 0);
+        if (domainToggle) domainToggle.refresh();
         var countEl = document.getElementById('controls-result-count');
         if (countEl) {
             countEl.textContent = GX.t('assessmentDetails.filter.count', '{0} of {1} controls shown', [visibleCount, totalCount]);
@@ -439,27 +440,22 @@
         }
 
         var expandBtn = document.getElementById('expand-collapse-all-btn');
-        if (expandBtn) expandBtn.addEventListener('click', toggleAllDomains);
+        if (expandBtn) {
+            domainToggle = GX.bindExpandAll({
+                button: expandBtn,
+                label: document.getElementById('expand-collapse-label'),
+                itemSelector: 'details.gx-domain',
+                expandText: function () { return GX.t('assessmentDetails.filter.expandAll', 'Expand all'); },
+                collapseText: function () { return GX.t('assessmentDetails.filter.collapseAll', 'Collapse all'); }
+            });
+        }
 
         updateCompletionDisplay();
         applyFilters();
     }
 
     /* -------------------------------------------------- expand / collapse */
-    var allDomainsExpanded = false;
-
-    function toggleAllDomains() {
-        allDomainsExpanded = !allDomainsExpanded;
-        document.querySelectorAll('details.gx-domain').forEach(function (domain) { domain.open = allDomainsExpanded; });
-        var btn = document.getElementById('expand-collapse-all-btn');
-        var label = document.getElementById('expand-collapse-label');
-        if (btn) btn.setAttribute('aria-pressed', allDomainsExpanded ? 'true' : 'false');
-        if (label) {
-            label.textContent = allDomainsExpanded
-                ? GX.t('assessmentDetails.filter.collapseAll', 'Collapse all')
-                : GX.t('assessmentDetails.filter.expandAll', 'Expand all');
-        }
-    }
+    var domainToggle = null;
 
     /* ------------------------------------------------------------- charts */
     var chartInstance = null;
@@ -716,7 +712,6 @@
     ui.setRowNotApplicableState = setRowNotApplicableState;
     ui.debouncedUpdateMaturityChart = debouncedUpdateMaturityChart;
     ui.debouncedUpdatePieChart = debouncedUpdatePieChart;
-    ui.toggleAllDomains = toggleAllDomains;
     ui.icon = icon;
 
     /* ----------------------------------------------------- answering guide */

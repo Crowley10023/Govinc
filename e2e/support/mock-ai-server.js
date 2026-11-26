@@ -186,9 +186,22 @@ function classify(prompt) {
 
   if (/MATURITY ANSWERS \(choose answerId from here\)/.test(p)) {
     const answerBlock = p.split('MATURITY ANSWERS')[1].split('SECURITY CONTROLS:')[0];
-    const answerIds = matchAll(/^\s*- id=(\d+)/gm, answerBlock).map((m) => Number(m[1]));
+    const answers = matchAll(/^\s*- id=(\d+) \| rating=(\d+)/gm, answerBlock).map((m) => ({ id: Number(m[1]), rating: Number(m[2]) })).sort((a, b) => a.rating - b.rating);
     const controls = matchAll(/^- id=(\d+) \|/gm, p).map((m) => Number(m[1]));
-    return { kind: 'import-match', reply: JSON.stringify(controls.map((id) => ({ controlId: id, answerId: answerIds[0] || null, comment: 'Mock evidence.', confidence: 0.9 }))) };
+    const lang = (p.match(/written in (\w+)\. Summarise/) || [])[1] || 'English';
+    const body = (p.split('```\n')[1] || '').split('\n```')[0];
+    const quote = (body.split('\n').map((l) => l.trim()).find((l) => l.length > 24 && !/^[#\[-]/.test(l)) || '').slice(0, 120);
+    // deterministic mix of every outcome so that the review can be tested: high, low, comment only, not covered
+    const reply = controls.map((id, i) => {
+      const kind = i % 4;
+      const top = answers[answers.length - 1] || {};
+      const mid = answers[Math.floor(answers.length / 2)] || {};
+      if (kind === 0) return { controlId: id, answerId: top.id || null, confidence: 0.9, covered: true, comment: `[${lang}] Mock evidence for control ${id}. Section 1.`, source: 'Section 1', quote };
+      if (kind === 1) return { controlId: id, answerId: mid.id || null, confidence: 0.45, covered: true, comment: `[${lang}] Partial mock evidence for control ${id}.`, source: 'Section 2', quote: 'This sentence does not occur in the uploaded document.' };
+      if (kind === 2) return { controlId: id, answerId: null, confidence: 0.2, covered: true, comment: `[${lang}] Related topics only for control ${id}.`, source: 'Section 3', quote: '' };
+      return { controlId: id, answerId: null, confidence: 0, covered: false, comment: '', source: '', quote: '' };
+    });
+    return { kind: 'import-match', reply: JSON.stringify(reply) };
   }
 
   return { kind: 'generic', reply: `Mock AI reply: ${p.replace(/\s+/g, ' ').trim().slice(0, 120)}` };
@@ -258,7 +271,9 @@ const server = http.createServer(async (req, res) => {
     record({
       method: req.method, url, kind, model: payload.model,
       auth: { authorization: !!req.headers.authorization, apiKeyHeader: !!req.headers['api-key'] },
-      prompt: prompt.slice(0, 4000),
+      // the document import tests need the whole prompt (they check which part of a long document was sent)
+      prompt: kind === 'import-match' ? prompt : prompt.slice(0, 4000),
+      promptLength: prompt.length,
     });
     const respond = () => {
       if (state.mode === 'http500') return send(res, 500, { error: { message: 'mock provider failure', type: 'server_error' } });

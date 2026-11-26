@@ -112,6 +112,13 @@
                             <option value="ACCEPTED" th:text="#{assessmentDirect.feedback.ACCEPTED}">Accepted</option>
                         </select>
                     </div>
+                    <div class="gx-direct-bar__toggle">
+                        <button type="button" id="direct-expand-all-btn" class="gx-btn gx-btn--secondary gx-btn--sm" aria-pressed="false"
+                                aria-controls="controls-container" th:title="#{assessmentDirect.expandHint}" hidden>
+                            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-chevron-down"/></svg>
+                            <span id="direct-expand-all-label" th:text="#{assessmentDirect.expandAll}">Expand all</span>
+                        </button>
+                    </div>
                     <div class="gx-direct-bar__progress">
                         <span class="gx-label" th:text="#{assessmentDirect.progress.label}">Completion</span>
                         <div class="gx-progress">

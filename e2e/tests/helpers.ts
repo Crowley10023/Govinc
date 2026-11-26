@@ -2,7 +2,7 @@ import { expect, Page, BrowserContext } from '@playwright/test';
 
 export const ADMIN_USER = process.env.E2E_USER || 'admin';
 export const ADMIN_PASSWORD = process.env.E2E_PASSWORD || 'admin';
-export const LANGS = ['en', 'de', 'fr'] as const;
+export const LANGS = ['en', 'de', 'fr', 'es', 'cs'] as const;
 export const LANG_COOKIE = 'GOVINC_LANG';
 export const THEME_KEY = 'gx.theme.v1';
 

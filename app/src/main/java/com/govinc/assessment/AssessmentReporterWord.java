@@ -1309,6 +1309,9 @@ public class AssessmentReporterWord {
             prompt.append("  - Descriptive text: 'Report Title', 'Title of this report', 'Title of this document', 'Enter title here', 'Prepared by:'\n");
             prompt.append("  - Date format placeholder: 'xx/xx/2024', 'xx/xx/xx', '00/00/0000', 'dd.mm.yyyy', '[Date]'\n");
             prompt.append("  - German equivalents: 'Titel', 'Datum', 'Uhrzeit', 'Autor', 'Erstellt von', 'Organisation'\n");
+            prompt.append("  - French equivalents: 'Titre', 'Date', 'Heure', 'Auteur', 'Établi par', 'Organisation'\n");
+            prompt.append("  - Czech equivalents: 'Název', 'Datum', 'Čas', 'Autor', 'Vypracoval', 'Organizace'\n");
+            prompt.append("  - Spanish equivalents: 'Título', 'Fecha', 'Hora', 'Autor', 'Elaborado por', 'Organización'\n");
             prompt.append("  - A paragraph with 'Title' style and non-content text is likely the title placeholder.\n");
             prompt.append("  - Text boxes in headers/covers VERY OFTEN contain metadata.\n");
             prompt.append("Use an empty array [] if no paragraph matches a role.\n");

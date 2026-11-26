@@ -24,6 +24,19 @@ public interface AssessmentRepository extends JpaRepository<Assessment, Long> {
 
     List<Assessment> findBySecurityCatalogId(Long catalogId);
 
+    /** Slim row for the navigation search (no entity graph is loaded). */
+    interface SearchRow {
+        Long getId();
+        String getName();
+        String getOrgUnitName();
+        String getCatalogName();
+        AssessmentStatus getStatus();
+    }
+
+    @Query("SELECT a.id AS id, a.name AS name, o.name AS orgUnitName, c.name AS catalogName, a.status AS status "
+            + "FROM Assessment a LEFT JOIN a.orgUnit o LEFT JOIN a.securityCatalog c")
+    List<SearchRow> findSearchRows();
+
     List<Assessment> findBySecurityCatalogIdAndOrgUnitId(Long catalogId, Long orgUnitId);
 
     @Query("SELECT DISTINCT a FROM Assessment a JOIN a.orgServices s WHERE s.id = :orgServiceId AND a.status = com.govinc.assessment.AssessmentStatus.OPEN")

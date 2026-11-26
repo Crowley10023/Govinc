@@ -658,8 +658,14 @@
 .gx-palette__link.is-selected, .gx-palette__link:hover { background: var(--gx-brand-soft); }
 .gx-palette__link.is-selected .gx-icon { color: var(--gx-brand-fg); }
 .gx-palette__label { font-weight: var(--gx-fw-medium); }
-.gx-palette__section { margin-left: auto; font-size: var(--gx-fs-xs); color: var(--gx-text-3); }
+.gx-palette__text { display: flex; flex-direction: column; min-width: 0; }
+.gx-palette__text .gx-palette__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gx-palette__sub { font-size: var(--gx-fs-xs); color: var(--gx-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gx-palette__section { margin-left: auto; font-size: var(--gx-fs-xs); color: var(--gx-text-3); padding-left: var(--gx-space-3); white-space: nowrap; }
+.gx-palette__group { padding: var(--gx-space-3) 12px var(--gx-space-1); font-size: var(--gx-fs-xs); font-weight: var(--gx-fw-semibold); text-transform: uppercase; letter-spacing: .04em; color: var(--gx-text-3); }
+.gx-palette__link--all .gx-palette__label { font-weight: var(--gx-fw-regular, 400); color: var(--gx-brand-fg); }
 .gx-palette__empty { padding: var(--gx-space-6); text-align: center; color: var(--gx-text-3); }
+.gx-palette__empty--inline { padding: var(--gx-space-3) var(--gx-space-4); font-size: var(--gx-fs-sm); border-top: 1px solid var(--gx-border); }
 .gx-palette__foot { padding: 8px var(--gx-space-4); border-top: 1px solid var(--gx-border); font-size: var(--gx-fs-xs); color: var(--gx-text-3); background: var(--gx-surface-2); border-radius: 0 0 var(--gx-radius-lg) var(--gx-radius-lg); }
 
 .gx-modal { width: min(520px, calc(100vw - 32px)); }
@@ -684,8 +690,9 @@
 .gx-alertdialog .session-expiry-countdown { font-weight: var(--gx-fw-bold); color: var(--gx-danger); font-variant-numeric: tabular-nums; }
 
 /* Segmented language picker inside dialogs */
-.gx-langpicker { display: inline-flex; padding: 3px; gap: 3px; border-radius: var(--gx-radius-md); background: var(--gx-neutral-bg); }
+.gx-langpicker { display: inline-flex; flex-wrap: wrap; max-width: 100%; padding: 3px; gap: 3px; border-radius: var(--gx-radius-md); background: var(--gx-neutral-bg); }
 .gx-langpicker a { padding: 6px 14px; border-radius: var(--gx-radius-sm); font-weight: var(--gx-fw-medium); color: var(--gx-text-2) !important; }
+@media (max-width: 480px) { .gx-langpicker a { padding: 6px 10px; } }
 .gx-langpicker a[aria-current="true"] { background: var(--gx-surface); color: var(--gx-text) !important; box-shadow: var(--gx-shadow-sm); }
 
 /* ---------------------------------------------------------------------

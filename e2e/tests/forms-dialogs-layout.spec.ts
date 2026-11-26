@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
-import { ALL_PAGES } from './pages';
-import { directUrlPath, login, open, settle, uniqueName } from './helpers';
+import { ALL_PAGES, KEY_PAGES } from './pages';
+import { directUrlPath, expectNoHorizontalOverflow, login, open, settle, uniqueName } from './helpers';
 
 /**
  * Work plan items F-49 (dialog widths), F-50 (catalog switches), F-52 (catalog control filters)
@@ -157,6 +157,41 @@ test.describe('F-54..F-56 edit pages are centred', () => {
       });
       expect(Math.abs(geometry.left - (geometry.viewport - geometry.right)), `${path}: left/right gap`).toBeLessThan(2);
       expect(geometry.width, `${path}: card width`).toBeLessThan(900);
+    });
+  }
+});
+
+test.describe('CR-005 longer languages (Spanish, Czech) fit desktop and mobile width', () => {
+  for (const lang of ['es', 'cs'] as const) {
+    test(`${lang}: no horizontal overflow on the key pages and in the command palette`, async ({ page }) => {
+      test.setTimeout(300_000);
+      const failures: string[] = [];
+      try {
+        await login(page, lang);
+        for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+          await page.setViewportSize(viewport);
+          for (const path of KEY_PAGES) {
+            const response = await page.goto(path);
+            if (!response || response.status() >= 400) continue;
+            await settle(page);
+            try {
+              await expectNoHorizontalOverflow(page, `${path} (${lang}, ${viewport.width}px)`);
+            } catch (e) {
+              failures.push(`${path} @${viewport.width}px: ${(e as Error).message.split('\n')[0]}`);
+            }
+          }
+        }
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open(page, '/');
+        await page.keyboard.press('Control+k');
+        await expect(page.locator('dialog#gxPalette')).toHaveJSProperty('open', true);
+        const palette = await page.locator('dialog#gxPalette').evaluate((d) => d.scrollWidth - d.clientWidth);
+        if (palette > 1) failures.push(`command palette @390px: horizontal scroll (${palette}px)`);
+        expect(failures, failures.join('\n')).toEqual([]);
+      } finally {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await open(page, '/?lang=en');
+      }
     });
   }
 });

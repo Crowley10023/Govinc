@@ -137,6 +137,10 @@
   if (el.orgClear) el.orgClear.addEventListener('click', function () { selectedOrgUnit = null; apply(false); });
 
   restore();
+  // "Show all" from the navigation search: ?q= prefills the name filter
+  var queryParam = new URLSearchParams(window.location.search).get('q');
+  var nameInput = document.querySelector('.col-filter[data-col="name"]');
+  if (queryParam && nameInput) nameInput.value = queryParam.slice(0, 100);
   apply(false);
 
   // Org unit filter: the button appears only when the user may see org units.

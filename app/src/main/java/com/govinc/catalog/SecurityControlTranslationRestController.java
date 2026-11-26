@@ -295,33 +295,12 @@ public class SecurityControlTranslationRestController {
     }
     
     /**
-     * Get language label from language code
+     * English language name for the AI prompt (any code the JVM knows, e.g. "cs" -> "Czech"); the raw code if unknown.
      */
     private String getLanguageLabel(String languageCode) {
-        switch (languageCode.toLowerCase()) {
-            case "de":
-                return "German";
-            case "en":
-                return "English";
-            case "fr":
-                return "French";
-            case "es":
-                return "Spanish";
-            case "it":
-                return "Italian";
-            case "pt":
-                return "Portuguese";
-            case "nl":
-                return "Dutch";
-            case "ja":
-                return "Japanese";
-            case "zh":
-                return "Chinese";
-            default:
-                return languageCode;
-        }
+        String name = java.util.Locale.forLanguageTag(languageCode.trim()).getDisplayLanguage(java.util.Locale.ENGLISH);
+        return name.isEmpty() ? languageCode : name;
     }
-    
     /**
      * Build translation prompt for AI
      */

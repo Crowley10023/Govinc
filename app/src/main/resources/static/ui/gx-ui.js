@@ -273,6 +273,18 @@
     return raw != null ? raw : cell.textContent;
   }
 
+  var textCollator = null;
+  function collator() {
+    if (!textCollator) {
+      try {
+        textCollator = new Intl.Collator(document.documentElement.lang || undefined, { sensitivity: 'base', numeric: true });
+      } catch (e) {
+        textCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+      }
+    }
+    return textCollator;
+  }
+
   function compare(a, b, numeric) {
     if (numeric) {
       var x = parseFloat(a), y = parseFloat(b);
@@ -280,8 +292,8 @@
       y = isNaN(y) ? -Infinity : y;
       return x === y ? 0 : (x < y ? -1 : 1);
     }
-    return GX.normalize ? (GX.normalize(a) < GX.normalize(b) ? -1 : (GX.normalize(a) > GX.normalize(b) ? 1 : 0))
-      : String(a).localeCompare(String(b));
+    // page-language collation (Czech "ch" after "h"), case and accent insensitive, natural number order
+    return collator().compare(String(a).trim(), String(b).trim());
   }
 
   /** Make <table data-gx-sortable> sortable: put data-sort="text|number" on sortable <th>. */
@@ -299,6 +311,50 @@
     rows.forEach(function (r) { tbody.appendChild(r); });
     Array.prototype.forEach.call(table.tHead.rows[0].cells, function (cell) { cell.removeAttribute('aria-sort'); });
     th.setAttribute('aria-sort', dir);
+  };
+
+  /* ------------------------------------------------- Expand / collapse all */
+  /**
+   * Wires a toggle button that opens or closes every <details> matching `itemSelector` inside `root`.
+   * The label and aria-pressed follow the real state (pressed = all visible items are open), also when the
+   * user opens or closes single items. Only the `open` attribute is touched (no re-render).
+   * options: { button, label, root, itemSelector, expandText, collapseText }. Returns { refresh }.
+   */
+  GX.bindExpandAll = function (options) {
+    var button = options.button;
+    var label = options.label || button;
+    var root = options.root || document;
+    var selector = options.itemSelector || 'details';
+    if (!button) return { refresh: function () {} };
+
+    function items() { return Array.prototype.slice.call(root.querySelectorAll(selector)); }
+
+    function refresh() {
+      var visible = items().filter(function (item) { return !item.hidden; });
+      var allOpen = visible.length > 0 && visible.every(function (item) { return item.open; });
+      button.setAttribute('aria-pressed', allOpen ? 'true' : 'false');
+      label.textContent = allOpen ? options.collapseText() : options.expandText();
+      return allOpen;
+    }
+
+    var scheduled = false;
+    function scheduleRefresh() {
+      if (scheduled) return;
+      scheduled = true;
+      window.requestAnimationFrame(function () { scheduled = false; refresh(); });
+    }
+
+    button.addEventListener('click', function () {
+      var open = !refresh();
+      items().forEach(function (item) { item.open = open; });
+      refresh();
+    });
+    // 'toggle' does not bubble: listen in the capture phase (one listener for any number of items)
+    root.addEventListener('toggle', function (event) {
+      if (event.target.matches && event.target.matches(selector)) scheduleRefresh();
+    }, true);
+    refresh();
+    return { refresh: refresh };
   };
 
   function initTables() {

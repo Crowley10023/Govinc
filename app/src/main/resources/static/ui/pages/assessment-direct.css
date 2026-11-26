@@ -25,6 +25,8 @@
 .gx-direct-bar__inner { display: flex; align-items: center; gap: var(--gx-space-5); flex-wrap: wrap; padding: var(--gx-space-3) var(--gx-space-5); }
 .gx-direct-bar__filter { display: flex; align-items: center; gap: var(--gx-space-2); }
 .gx-direct-bar__filter .gx-select { width: auto; min-width: 180px; }
+.gx-direct-bar__toggle { display: flex; align-items: center; }
+.gx-direct-bar__toggle .gx-btn[hidden] { display: none; }
 .gx-direct-bar__progress { display: flex; align-items: center; gap: var(--gx-space-3); flex: 1 1 280px; min-width: 0; }
 .gx-direct-bar__progress .gx-progress { flex: 1; }
 .gx-direct-bar__count { font-size: var(--gx-fs-sm); color: var(--gx-text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }

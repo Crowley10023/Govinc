@@ -29,6 +29,10 @@ public class I18nService {
 
     public record Language(String code, String nativeName, boolean active) {}
 
+    /** Native names of the shipped languages: independent of the locale data of the JVM (jdk.localedata may be missing in a slim runtime). */
+    private static final Map<String, String> NATIVE_NAMES = Map.of(
+            "en", "English", "de", "Deutsch", "fr", "Français", "es", "Español", "cs", "Čeština");
+
     private final List<Locale> supportedLocales;
     private final Map<String, Map<String, String>> jsMessageCache = new ConcurrentHashMap<>();
 
@@ -101,8 +105,11 @@ public class I18nService {
         Locale active = current();
         List<Language> result = new ArrayList<>();
         for (Locale locale : supportedLocales) {
-            String name = locale.getDisplayLanguage(locale);
-            if (!name.isEmpty()) name = name.substring(0, 1).toUpperCase(locale) + name.substring(1);
+            String name = NATIVE_NAMES.get(locale.getLanguage());
+            if (name == null) {
+                name = locale.getDisplayLanguage(locale);
+                if (!name.isEmpty()) name = name.substring(0, 1).toUpperCase(locale) + name.substring(1);
+            }
             result.add(new Language(locale.toLanguageTag(), name, locale.equals(active)));
         }
         return result;

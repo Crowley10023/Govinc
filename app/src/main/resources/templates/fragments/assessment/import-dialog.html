@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <body>
-<!-- Import answers from a document. Behaviour: static/assessment-import.js (rows of the review table are rendered client-side). -->
+<!-- Import answers from a document. Behaviour: static/assessment-import.js (progress, summary and review rows are rendered client-side). -->
 <dialog th:fragment="importDialog" id="assessment-import-dialog" class="gx gx-modal gx-modal--import" aria-labelledby="assessment-import-title" data-gx-modal-static>
     <div class="gx-modal__head">
         <h2 class="gx-modal__title" id="assessment-import-title">
@@ -27,22 +27,77 @@
 
         <p id="import-status" class="gx-ad-status" role="status" aria-live="polite"></p>
 
-        <!-- Step 2: proposals review -->
+        <!-- Step 2: analysis running in the background -->
+        <div id="import-step-progress" class="gx-stack" hidden>
+            <div class="gx-progress">
+                <div class="gx-progress__track" id="import-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+                     th:aria-label="#{assessmentImport.progress.label}">
+                    <span class="gx-progress__bar" id="import-progress-bar" style="width:0%"></span>
+                </div>
+                <span class="gx-progress__value" id="import-progress-value">0%</span>
+            </div>
+            <p class="gx-hint" id="import-progress-detail"></p>
+            <div>
+                <button type="button" class="gx-btn gx-btn--secondary" id="import-cancel-btn" th:text="#{assessmentImport.progress.cancel}">Cancel analysis</button>
+            </div>
+        </div>
+
+        <!-- Step 3: result report and proposals review -->
         <div id="import-step-review" class="gx-stack" hidden>
+            <div id="import-notices" class="gx-stack" hidden></div>
+
+            <section class="gx-stack" aria-labelledby="import-report-title">
+                <h3 class="gx-fieldset__title" id="import-report-title" th:text="#{assessmentImport.report.title}">Result of the analysis</h3>
+                <dl class="gx-dl gx-import__result" id="import-report">
+                    <dt th:text="#{assessmentImport.report.total}">Controls</dt><dd id="import-rep-total"></dd>
+                    <dt th:text="#{assessmentImport.report.high}">Answered, high confidence</dt><dd id="import-rep-high"></dd>
+                    <dt th:text="#{assessmentImport.report.low}">Answered, low confidence</dt><dd id="import-rep-low"></dd>
+                    <dt th:text="#{assessmentImport.report.commentOnly}">Comment only</dt><dd id="import-rep-comment"></dd>
+                    <dt th:text="#{assessmentImport.report.notCovered}">Not covered by the document</dt><dd id="import-rep-notcovered"></dd>
+                    <dt th:text="#{assessmentImport.report.failed}">Failed (not analysed)</dt><dd id="import-rep-failed"></dd>
+                    <dt th:text="#{assessmentImport.report.withResult}">With an answer or a comment</dt><dd id="import-rep-withresult"></dd>
+                    <dt th:text="#{assessmentImport.report.analysed}">Document analysed</dt><dd id="import-rep-analysed"></dd>
+                </dl>
+            </section>
+
             <div class="gx-import__bar">
                 <strong id="import-summary"></strong>
                 <span class="gx-import__bar-actions">
-                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="import-accept-all-btn" th:text="#{assessmentImport.acceptAll}">Accept all</button>
-                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="import-reject-all-btn" th:text="#{assessmentImport.rejectAll}">Reject all</button>
+                    <label class="gx-label" for="import-filter" th:text="#{assessmentImport.filter.label}">Show</label>
+                    <select id="import-filter" class="gx-select gx-select--sm">
+                        <option value="all" th:text="#{assessmentImport.filter.all}">All</option>
+                        <option value="review" th:text="#{assessmentImport.filter.review}">Needs review</option>
+                        <option value="commentOnly" th:text="#{assessmentImport.filter.commentOnly}">Comment only</option>
+                        <option value="notCovered" th:text="#{assessmentImport.filter.notCovered}">Not covered</option>
+                        <option value="failed" th:text="#{assessmentImport.filter.failed}">Failed</option>
+                    </select>
                 </span>
             </div>
+            <div class="gx-import__bar" role="group" aria-labelledby="import-select-label">
+                <span class="gx-label" id="import-select-label" th:text="#{assessmentImport.select.label}">Select</span>
+                <span class="gx-import__bar-actions">
+                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-import-select="high" th:text="#{assessmentImport.select.high}">High confidence</button>
+                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-import-select="low" th:text="#{assessmentImport.select.low}">Low confidence</button>
+                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-import-select="commentOnly" th:text="#{assessmentImport.select.commentOnly}">Comment only</button>
+                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-import-select="notCovered" th:text="#{assessmentImport.select.notCovered}">Not covered</button>
+                    <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" data-import-select="none" th:text="#{assessmentImport.select.none}">Select none</button>
+                </span>
+            </div>
+            <div>
+                <label class="gx-check-row" for="import-overwrite">
+                    <input type="checkbox" id="import-overwrite">
+                    <span th:text="#{assessmentImport.overwrite.label}">Replace existing answers and comments</span>
+                </label>
+                <p class="gx-hint" th:text="#{assessmentImport.overwrite.hint}">By default only controls without an answer or comment are filled.</p>
+            </div>
+
             <div class="gx-table-wrap gx-scroll">
                 <table class="gx-table gx-table--compact gx-import__table">
                     <caption class="gx-sr-only" th:text="#{a11y3.assessmentImport.table.caption}">Proposed answers from the document</caption>
                     <thead>
                     <tr>
                         <th scope="col" class="gx-ad-checkcol"><span class="gx-sr-only" th:text="#{assessmentImport.col.accept}">Accept</span><svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-check"/></svg></th>
-                        <th scope="col" th:text="#{assessmentImport.col.source}">Source</th>
+                        <th scope="col" th:text="#{assessmentImport.col.confidence}">Confidence</th>
                         <th scope="col" th:text="#{assessmentImport.col.control}">Control</th>
                         <th scope="col" th:text="#{assessmentImport.col.answer}">Proposed answer</th>
                         <th scope="col" th:text="#{assessmentImport.col.comment}">Comment / evidence</th>
@@ -51,6 +106,7 @@
                     <tbody id="import-proposals-body"></tbody>
                 </table>
             </div>
+            <p id="import-filter-empty" class="gx-hint" role="status" hidden th:text="#{assessmentImport.filter.empty}">No controls match this filter.</p>
         </div>
 
         <!-- Result of a direct (Excel round-trip) import -->

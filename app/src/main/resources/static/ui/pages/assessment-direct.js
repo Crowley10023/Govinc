@@ -47,6 +47,7 @@
 
   var obfuscatedId = determineId();
   var base = '/assessment-direct/' + obfuscatedId;
+  var expandAll = null;
 
   var state = {
     isOpen: false,
@@ -399,6 +400,8 @@
     var container = $('controls-container');
     container.textContent = '';
     domains.forEach(function (domain) { container.appendChild(buildDomain(domain, ctx)); });
+    $('direct-expand-all-btn').hidden = domains.length === 0;
+    if (expandAll) expandAll.refresh();
 
     checkDomainCompleteness();
     updateCompletionBar(controls, controlAnswers, ctx.notApplicable);
@@ -886,6 +889,14 @@
     $('finalize-btn').addEventListener('click', finalizeAssessment);
 
     var container = $('controls-container');
+    expandAll = typeof GX.bindExpandAll === 'function' ? GX.bindExpandAll({
+      button: $('direct-expand-all-btn'),
+      label: $('direct-expand-all-label'),
+      root: container,
+      itemSelector: 'details',
+      expandText: function () { return t('assessmentDirect.expandAll', 'Expand all'); },
+      collapseText: function () { return t('assessmentDirect.collapseAll', 'Collapse all'); }
+    }) : null;
     container.addEventListener('change', function (event) {
       var select = event.target.closest && event.target.closest('[data-gx-answer]');
       if (!select || !state.isOpen) return;
@@ -909,6 +920,7 @@
         });
         domain.hidden = !visible;
       });
+      if (expandAll) expandAll.refresh();
     });
 
     var dialog = $('direct-guide-modal-bg');

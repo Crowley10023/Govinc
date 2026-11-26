@@ -29,7 +29,27 @@
             <div>
                 <h2 class="gx-card__title" id="orgUnitsTitle" th:text="#{orgUnits.list.title}">All organization units</h2>
             </div>
-            <span class="gx-toolbar__meta" th:text="#{orgUnits.count(${#lists.size(orgUnits)})}"></span>
+            <span class="gx-toolbar__meta" id="orgUnitCount" role="status" aria-live="polite" th:text="#{orgUnits.count(${#lists.size(orgUnits)})}"
+                  th:attr="data-total=${#lists.size(orgUnits)}"></span>
+        </div>
+
+        <div class="gx-toolbar" role="search" th:if="${not #lists.isEmpty(orgUnits)}" th:aria-label="#{orgUnits.filter.label}">
+            <div class="gx-toolbar__row">
+                <div class="gx-field">
+                    <label class="gx-label" for="orgUnitFilter" th:text="#{orgUnits.filter.field}">Filter</label>
+                    <div class="gx-search">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-search"/></svg>
+                        <input type="search" id="orgUnitFilter" class="gx-input" autocomplete="off" maxlength="100"
+                               th:placeholder="#{orgUnits.filter.placeholder}">
+                    </div>
+                </div>
+                <div class="gx-toolbar__actions">
+                    <button type="button" id="orgUnitFilterClear" class="gx-btn gx-btn--ghost gx-btn--sm" hidden>
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-x"/></svg>
+                        <span th:text="#{orgUnits.filter.clear}">Clear filter</span>
+                    </button>
+                </div>
+            </div>
         </div>
 
         <div th:if="${#lists.isEmpty(orgUnits)}" class="gx-empty">
@@ -39,7 +59,14 @@
             <a class="gx-btn gx-btn--primary" th:href="@{/orgunits/create}" th:text="#{orgUnits.empty.action}">Create the first one</a>
         </div>
 
-        <div th:if="${not #lists.isEmpty(orgUnits)}" class="gx-table-wrap">
+        <div th:if="${not #lists.isEmpty(orgUnits)}" class="gx-empty gx-empty--compact" id="orgUnitNoMatch" hidden>
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-search"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{orgUnits.noMatch.title}">No organization units match</h3>
+            <p th:text="#{orgUnits.noMatch.text}">Try a different search term or reset the filter.</p>
+            <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="orgUnitNoMatchReset" th:text="#{orgUnits.noMatch.reset}">Reset filter</button>
+        </div>
+
+        <div th:if="${not #lists.isEmpty(orgUnits)}" class="gx-table-wrap" id="orgUnitTableWrap">
             <table class="gx-table" id="orgUnitsTable" data-gx-sortable>
                 <caption class="gx-sr-only" th:text="#{orgUnits.list.title}">All organization units</caption>
                 <thead>
@@ -73,5 +100,6 @@
         </div>
     </section>
 </main>
+<script th:src="@{/ui/pages/orgunit-list.js(v=${appVersion})}"></script>
 </body>
 </html>

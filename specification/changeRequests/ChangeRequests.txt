@@ -1,0 +1,5 @@
+CR-001  Expand / collapse all in the assessment direct view
+CR-002  Assessment details, import from document (AI) - improve coverage and comments
+CR-003  Organization unit list - quick filter and sorting by name
+CR-004  Navigation search shows assessments, org units and more
+CR-005  Add Czech and Spanish user interface languages

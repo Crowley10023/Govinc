@@ -1,8 +1,8 @@
 import { test, expect, Page } from '@playwright/test';
 import { ADMIN_PASSWORD, ADMIN_USER, LANG_COOKIE, LANGS, THEME_KEY, login, open, settle } from './helpers';
 
-const LOGIN_TITLE: Record<string, string> = { en: 'Sign in', de: 'Anmelden', fr: 'Connexion' };
-const NAV_HOME: Record<string, string> = { en: 'Home', de: 'Startseite', fr: 'Accueil' };
+const LOGIN_TITLE: Record<string, string> = { en: 'Sign in', de: 'Anmelden', fr: 'Connexion', es: 'Iniciar sesión', cs: 'Přihlášení' };
+const NAV_HOME: Record<string, string> = { en: 'Home', de: 'Startseite', fr: 'Accueil', es: 'Inicio', cs: 'Úvodní stránka' };
 
 async function langCookie(page: Page): Promise<string | undefined> {
   const cookies = await page.context().cookies();
@@ -41,7 +41,7 @@ test.describe('1 - login, logout, language', () => {
     await expect(page).toHaveURL(/\/login/);
   });
 
-  test('login page: picker switches en/de/fr and the choice lives in the language cookie', async ({ page }) => {
+  test('login page: picker switches all five languages and the choice lives in the language cookie', async ({ page }) => {
     await page.goto('/login?lang=en');
     for (const lang of LANGS) {
       const picker = page.locator('.gx-auth__lang .gx-langpicker');
@@ -53,16 +53,16 @@ test.describe('1 - login, logout, language', () => {
       await expect(page.locator('html')).toHaveAttribute('lang', lang);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(LOGIN_TITLE[lang]);
     }
-    // a fresh page in the same context keeps the last choice (fr)
+    // a fresh page in the same context keeps the last choice (the last language of LANGS)
     const second = await page.context().newPage();
     await second.goto('/login');
-    await expect(second.locator('html')).toHaveAttribute('lang', 'fr');
+    await expect(second.locator('html')).toHaveAttribute('lang', LANGS[LANGS.length - 1]);
   });
 
   test('signed-in: language menu switches the UI, persists over reload and navigation', async ({ page }) => {
     await login(page, 'en');
     try {
-      for (const lang of ['de', 'fr', 'en'] as const) {
+      for (const lang of ['de', 'fr', 'es', 'cs', 'en'] as const) {
         await page.locator('button[aria-controls="gxLangMenu"]').click();
         await page.locator(`#gxLangMenu a[data-gx-lang="${lang}"]`).click();
         await expect(page.locator('html')).toHaveAttribute('lang', lang);

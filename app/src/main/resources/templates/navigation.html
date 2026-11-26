@@ -192,7 +192,7 @@
         </li>
       </th:block>
     </ul>
-    <p class="gx-palette__empty" hidden th:text="#{nav.search.empty}"></p>
+    <p class="gx-palette__empty" hidden th:text="#{nav.search.empty}" th:attr="data-gx-empty-text=#{nav.search.empty}"></p>
     <div class="gx-palette__foot" th:text="#{nav.search.hint}"></div>
   </dialog>
 

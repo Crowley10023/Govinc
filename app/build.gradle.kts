@@ -21,7 +21,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter") // Spring Application core dependency
     implementation("org.hibernate.orm:hibernate-core:6.4.4.Final") // Hibernate Core with MariaDB dialect
     //implementation("javax.servlet:javax.servlet-api:4.0.1") // Added for servlet support
-    implementation("org.apache.pdfbox:pdfbox:2.0.30") // Apache PDFBox for PDF processing
+    implementation("org.apache.pdfbox:pdfbox:3.0.6") // Apache PDFBox for PDF processing (3.x: matches the fontbox 3.0.6 that docx4j brings along)
     implementation("com.github.librepdf:openpdf:1.3.30") // OpenPDF for PDF generation/processing
     implementation("com.itextpdf:itextpdf:5.5.13.3") // iText PDF library (classic open source)
     implementation("org.apache.poi:poi-ooxml:5.2.3") // Apache POI for Word/Excel processing

@@ -14,4 +14,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
     
     @Query("SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.leadsOrgUnits")
     List<User> findAll();
+
+    /** Slim row for the navigation search. */
+    interface SearchRow {
+        Long getId();
+        String getFirstName();
+        String getLastName();
+        String getEmail();
+        Role getRole();
+    }
+
+    @Query("SELECT u.id AS id, u.firstName AS firstName, u.lastName AS lastName, u.email AS email, u.role AS role FROM User u")
+    List<SearchRow> findSearchRows();
 }

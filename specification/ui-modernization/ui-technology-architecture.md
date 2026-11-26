@@ -155,7 +155,7 @@ Behaviour
 
 ### 5.2 Configuration
 ```properties
-app.i18n.locales=en,de,fr         # first = default; supported languages: English (base), German, French
+app.i18n.locales=en,de,fr,es,cs   # first = default; supported languages: English (base), German, French, Spanish (neutral), Czech
 spring.messages.basename=messages
 spring.messages.encoding=UTF-8
 spring.messages.fallback-to-system-locale=false
@@ -185,8 +185,12 @@ spring.messages.fallback-to-system-locale=false
 | Supported languages | `${@i18n.languages()}` → `code`, `nativeName`, `active` |
 
 ### 5.5 Adding a language
-Supported languages: **English** (base bundle, default), **German** (`messages_de.properties`) and
-**French** (`messages_fr.properties`, formal "vous"; glossary documented at the top of the file).
+Supported languages: **English** (base bundle, default), **German** (`messages_de.properties`),
+**French** (`messages_fr.properties`, formal "vous"; glossary documented at the top of the file),
+**Spanish** (`messages_es.properties`, neutral, no regional vocabulary) and **Czech** (`messages_cs.properties`).
+Spanish and Czech are machine-translated with the glossary [i18n-glossary-cs-es.md](i18n-glossary-cs-es.md) and were not
+reviewed by native speakers; `MessageBundleConsistencyTest` guards key parity and placeholders of every bundle.
+Native language names of the five shipped languages are fixed in `I18nService` (independent of the JVM locale data).
 To add another one:
 1. Copy `messages.properties` to `messages_<code>.properties` and translate (same keys, same order).
 2. Append `<code>` to `app.i18n.locales`.

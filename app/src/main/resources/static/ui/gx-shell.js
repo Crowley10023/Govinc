@@ -172,8 +172,16 @@
   var input = palette.querySelector('.gx-palette__input');
   var entries = Array.prototype.slice.call(palette.querySelectorAll('[data-gx-search]'));
   var emptyState = palette.querySelector('.gx-palette__empty');
-  var visible = entries;
+  var pageVisible = entries;     // navigation entries matching the query (client side, immediate)
+  var dataEntries = [];          // application data results (server side, after a short pause)
+  var visible = entries;         // both, in display order: the keyboard handling works on this list
   var selected = 0;
+  var searchTimer = null;
+  var searchRequest = null;      // AbortController of the running request
+  var searchSerial = 0;
+  var searchState = 'idle';      // idle | loading | error | done
+  var MIN_CHARS = 2;
+  var SEARCH_DELAY = 200;
 
   entries.forEach(function (entry) {
     entry.setAttribute('data-gx-search', GX.normalize(entry.getAttribute('data-gx-search')));
@@ -194,6 +202,7 @@
     link.setAttribute('role', 'option');
     link.id = 'gxPaletteOpt' + i;
   });
+  // The single status line: "no match", "searching" or "search unavailable" (polite live region)
   if (emptyState) emptyState.setAttribute('role', 'status');
 
   function select(index) {
@@ -213,26 +222,185 @@
     });
   }
 
+  function searchTerm() {
+    return String(input.value || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function updateStatus() {
+    var message = '';
+    if (searchState === 'loading') message = GX.t('nav.search.loading', 'Searching…');
+    else if (searchState === 'error') message = GX.t('nav.search.error', 'Search is currently unavailable.');
+    else if (!visible.length) message = emptyState.getAttribute('data-gx-empty-text');
+    emptyState.textContent = message;
+    emptyState.hidden = message === '';
+    emptyState.classList.toggle('gx-palette__empty--inline', visible.length > 0);
+  }
+
+  function refreshVisible(keepSelection) {
+    var previous = visible[selected];
+    visible = pageVisible.concat(dataEntries);
+    var index = keepSelection ? visible.indexOf(previous) : -1;
+    select(index >= 0 ? index : 0);
+    updateStatus();
+  }
+
   function filter() {
     var terms = GX.normalize(input.value).split(/\s+/).filter(Boolean);
-    visible = entries.filter(function (entry) {
+    pageVisible = entries.filter(function (entry) {
       var haystack = entry.getAttribute('data-gx-search');
       var match = terms.every(function (term) { return haystack.indexOf(term) !== -1; });
       entry.hidden = !match;
       return match;
     });
-    emptyState.hidden = visible.length > 0;
-    select(0);
+    refreshVisible(false);
+  }
+
+  // ---- application data (assessments, org units, ...): GET /api/search, grouped, authorized on the server
+  function clearData() {
+    Array.prototype.forEach.call(paletteList.querySelectorAll('.gx-palette__groupitem'), function (item) { item.remove(); });
+    dataEntries = [];
+  }
+
+  function safeUrl(url) {
+    return typeof url === 'string' && /^\/(?!\/)/.test(url) ? url : '/';
+  }
+
+  function resultOption(id, hit, groupLabel, extraClass) {
+    var wrap = document.createElement('div');
+    wrap.setAttribute('role', 'none');
+    var link = document.createElement('a');
+    link.className = 'gx-palette__link' + (extraClass ? ' ' + extraClass : '');
+    link.setAttribute('role', 'option');
+    link.id = id;
+    link.href = safeUrl(hit.url);
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'gx-icon gx-icon--sm');
+    svg.setAttribute('aria-hidden', 'true');
+    var use = document.createElementNS(ns, 'use');
+    use.setAttribute('href', '#gx-i-' + (/^[a-z0-9-]+$/.test(hit.icon || '') ? hit.icon : 'search'));
+    svg.appendChild(use);
+    link.appendChild(svg);
+    var text = document.createElement('span');
+    text.className = 'gx-palette__text';
+    var title = document.createElement('span');
+    title.className = 'gx-palette__label';
+    title.textContent = hit.title || '';
+    text.appendChild(title);
+    if (hit.subtitle) {
+      var sub = document.createElement('span');
+      sub.className = 'gx-palette__sub';
+      sub.textContent = hit.subtitle;
+      text.appendChild(sub);
+    }
+    link.appendChild(text);
+    if (groupLabel) {
+      var section = document.createElement('span');
+      section.className = 'gx-palette__section';
+      section.textContent = groupLabel;
+      link.appendChild(section);
+    }
+    wrap.appendChild(link);
+    return wrap;
+  }
+
+  function renderGroups(groups) {
+    clearData();
+    var counter = 0;
+    groups.forEach(function (group, g) {
+      var item = document.createElement('li');
+      item.setAttribute('role', 'none');
+      item.className = 'gx-palette__groupitem';
+      var box = document.createElement('div');
+      box.setAttribute('role', 'group');
+      var headingId = 'gxPaletteGroup' + g;
+      box.setAttribute('aria-labelledby', headingId);
+      var heading = document.createElement('div');
+      heading.className = 'gx-palette__group';
+      heading.id = headingId;
+      heading.setAttribute('role', 'presentation');
+      heading.textContent = group.label || '';
+      box.appendChild(heading);
+      (group.hits || []).forEach(function (hit) {
+        var option = resultOption('gxPaletteData' + (counter++), { url: hit.url, title: hit.title, subtitle: hit.subtitle, icon: group.icon }, group.label);
+        box.appendChild(option);
+        dataEntries.push(option);
+      });
+      if (group.showAllUrl) {
+        var all = resultOption('gxPaletteData' + (counter++), {
+          url: group.showAllUrl, icon: 'arrow-right',
+          title: GX.t('nav.search.showAll', 'Show all: {0}', [group.label])
+        }, '', 'gx-palette__link--all');
+        box.appendChild(all);
+        dataEntries.push(all);
+      }
+      item.appendChild(box);
+      paletteList.appendChild(item);
+    });
+  }
+
+  function cancelSearch() {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+    searchSerial++;
+    if (searchRequest) { searchRequest.abort(); searchRequest = null; }
+  }
+
+  function runSearch(term) {
+    var serial = ++searchSerial;
+    if (searchRequest) searchRequest.abort();
+    searchRequest = typeof AbortController === 'function' ? new AbortController() : null;
+    searchState = 'loading';
+    updateStatus();
+    var options = { credentials: 'same-origin', headers: { 'Accept': 'application/json' } };
+    if (searchRequest) options.signal = searchRequest.signal;
+    window.fetch('/api/search?q=' + encodeURIComponent(term), options)
+      .then(function (response) {
+        var json = (response.headers.get('content-type') || '').indexOf('json') !== -1;
+        if (!response.ok || !json) throw new Error('search failed: ' + response.status);
+        return response.json();
+      })
+      .then(function (result) {
+        if (serial !== searchSerial) return;
+        renderGroups(Array.isArray(result.groups) ? result.groups : []);
+        searchState = 'done';
+        refreshVisible(true);
+      })
+      .catch(function (error) {
+        if (serial !== searchSerial || (error && error.name === 'AbortError')) return;
+        clearData();
+        searchState = 'error';
+        refreshVisible(true);
+      });
+  }
+
+  // Called on every input: outdated results disappear at once, the new request starts after a short pause
+  function scheduleSearch() {
+    cancelSearch();
+    clearData();
+    searchState = 'idle';
+    var term = searchTerm();
+    if (term.length < MIN_CHARS) return;
+    searchTimer = setTimeout(function () { runSearch(term); }, SEARCH_DELAY);
   }
 
   function openPalette() {
     closeAll();
     setDrawer(false);
+    cancelSearch();
+    clearData();
+    searchState = 'idle';
     input.value = '';
     filter();
     palette.showModal();
     input.focus();
   }
+
+  palette.addEventListener('close', function () {
+    cancelSearch();
+    clearData();
+    searchState = 'idle';
+  });
 
   Array.prototype.forEach.call(document.querySelectorAll('[data-gx-palette-open]'), function (button) {
     button.addEventListener('click', function (event) {
@@ -248,7 +416,10 @@
     }
   });
 
-  input.addEventListener('input', filter);
+  input.addEventListener('input', function () {
+    scheduleSearch();
+    filter();
+  });
   input.addEventListener('keydown', function (event) {
     if (event.key === 'ArrowDown') { event.preventDefault(); select(selected + 1); }
     else if (event.key === 'ArrowUp') { event.preventDefault(); select(selected - 1); }

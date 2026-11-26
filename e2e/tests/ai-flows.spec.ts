@@ -19,7 +19,7 @@ const OLLAMA = 'E2E Mock Ollama';
 const CUSTOM = 'E2E Mock Custom';
 const CHECK_NAME = 'E2E AI Check';
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const LANGUAGE_NAME: Record<string, string> = { en: 'English', de: 'German', fr: 'French' };
+const LANGUAGE_NAME: Record<string, string> = { en: 'English', de: 'German', fr: 'French', es: 'Spanish', cs: 'Czech' };
 // failed AI calls are logged by the browser as failed resources; the scripts log the failure themselves as well
 const EXPECTED_AI_ERRORS = [/status of (50[23]|404)/, /Language detection error|Translation error|Error analyzing/];
 
@@ -684,5 +684,111 @@ test.describe('11 - AI flows (mock AI provider)', () => {
       await open(page, '/config/openai?lang=en');
       await useProvider(page, OLLAMA);
     }
+  });
+
+  test('assessment import from a document: background job with progress, result report, review, apply and cancel (CR-002)', async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    const errors = watchErrors(page);
+    await useProvider(page, OPENAI);
+    await clearAiCache(page);
+    await open(page, '/assessment/1?lang=en');
+    await expect(page.locator('#total-count')).not.toHaveText('0');
+    await page.evaluate(() => (window as any).GX);
+    const totalControls = Number(await page.locator('#total-count').innerText());
+
+    const dialog = page.locator('dialog#assessment-import-dialog');
+    await page.locator('#assessment-import-btn').click();
+    await expect(dialog).toHaveJSProperty('open', true);
+    await expect(dialog).toContainText(/reads the full text/);
+
+    // a long document: the sentence at the end lies far beyond the former 14,000 character limit
+    const filler = 'The organisation describes its offices, suppliers and general management principles in this chapter. ';
+    const tail = 'Access rights are reviewed by the security board every quarter and recorded in the ticket system.';
+    const document = `# Introduction\n${filler.repeat(300)}\n\n# Access control\n${tail}\n${filler.repeat(100)}`;
+    expect(document.indexOf(tail)).toBeGreaterThan(14_000);
+    await mockMode('ok', 1200);
+    const requestsBefore = (await mockLog()).filter((e) => e.kind === 'import-match').length;
+    await dialog.locator('#import-file-input').setInputFiles({ name: 'policy.txt', mimeType: 'text/plain', buffer: Buffer.from(document, 'utf8') });
+    await dialog.locator('#import-analyze-btn').click();
+
+    // progress is shown while the (slow) provider works, nothing is saved yet
+    await expect(dialog.locator('#import-step-progress')).toBeVisible();
+    await expect(dialog.locator('#import-progress-track')).toHaveAttribute('role', 'progressbar');
+    await expect(dialog.locator('#import-cancel-btn')).toBeEnabled();
+
+    // result report and review
+    await expect(dialog.locator('#import-step-review')).toBeVisible({ timeout: 60_000 });
+    await mockMode('ok');
+    const prompts = (await mockLog()).filter((e) => e.kind === 'import-match' && e.prompt);
+    expect(prompts.length).toBeGreaterThan(requestsBefore);
+    expect(prompts.some((e) => e.prompt!.includes(tail)), 'text beyond the former 14,000 characters reached the AI').toBeTruthy();
+    expect(prompts.every((e) => e.prompt!.includes('written in English')), 'comments requested in the UI language').toBeTruthy();
+
+    const report = dialog.locator('#import-report');
+    await expect(report).toContainText('Answered, high confidence');
+    const high = Number(await dialog.locator('#import-rep-high').innerText());
+    const low = Number(await dialog.locator('#import-rep-low').innerText());
+    const commentOnly = Number(await dialog.locator('#import-rep-comment').innerText());
+    const notCovered = Number(await dialog.locator('#import-rep-notcovered').innerText());
+    expect(high + low + commentOnly + notCovered + Number(await dialog.locator('#import-rep-failed').innerText())).toBe(totalControls);
+    expect(high).toBeGreaterThan(0);
+    expect(notCovered).toBeGreaterThan(0);
+    await expect(dialog.locator('#import-rep-analysed')).toContainText('100%');
+    await expect(dialog.locator('#import-rep-withresult')).toContainText('%');
+
+    const rows = dialog.locator('#import-proposals-body tr');
+    await expect(rows).toHaveCount(totalControls);
+    // every row has a comment; only high confidence rows are pre-selected
+    for (let i = 0; i < totalControls; i++) {
+      await expect(rows.nth(i).locator('.import-row-comment')).not.toHaveValue('');
+    }
+    expect(await dialog.locator('tr[data-status="ANSWERED_HIGH"] .import-row-check:checked').count()).toBe(high);
+    expect(await dialog.locator('tr:not([data-status="ANSWERED_HIGH"]) .import-row-check:checked').count()).toBe(0);
+    await expect(rows.locator('xpath=self::tr[@data-status="NOT_COVERED"]/td[5]//textarea').first()).toHaveValue('Not addressed in the document.');
+    await expect(rows.locator('xpath=self::tr[@data-status="ANSWERED_LOW"]').first()).toContainText('Low confidence');
+    // the quote of the low confidence row is not in the document: flagged and removed
+    await expect(rows.locator('xpath=self::tr[@data-quote="UNVERIFIED"]').first()).toContainText(/was not found in the document/);
+
+    // filter and group selection
+    await dialog.locator('#import-filter').selectOption('notCovered');
+    await expect(rows.locator('xpath=self::tr[not(@hidden)]')).toHaveCount(notCovered);
+    await dialog.locator('#import-filter').selectOption('review');
+    expect(await rows.locator('xpath=self::tr[not(@hidden)]').count()).toBeGreaterThan(0);
+    await dialog.locator('#import-filter').selectOption('all');
+    await dialog.locator('[data-import-select="low"]').click();
+    await expect(rows.locator('xpath=self::tr[@data-status="ANSWERED_LOW"]/td[1]/input').first()).toBeChecked();
+    await dialog.locator('[data-import-select="none"]').click();
+    expect(await dialog.locator('.import-row-check:checked').count()).toBe(0);
+    await dialog.locator('[data-import-select="high"]').click();
+    await expectAccessible(page, '#assessment-import-dialog', 'import review');
+
+    // apply the high confidence rows (existing answers of the dev seed are kept by default)
+    const applied = page.waitForResponse((r) => r.url().includes('/import/apply'));
+    await dialog.locator('#import-apply-btn').click();
+    const body = await (await applied).json();
+    expect(body.ok).toBeTruthy();
+    expect(body.written + body.kept + body.skipped + body.comments).toBeGreaterThanOrEqual(1);
+    await page.waitForLoadState('load');
+
+    // a second upload that is cancelled: nothing is applied and the dialog returns to the upload step
+    await open(page, '/assessment/1?lang=en');
+    await page.locator('#assessment-import-btn').click();
+    await mockMode('ok', 4000);
+    await dialog.locator('#import-file-input').setInputFiles({ name: 'again.txt', mimeType: 'text/plain', buffer: Buffer.from(document, 'utf8') });
+    await dialog.locator('#import-analyze-btn').click();
+    await expect(dialog.locator('#import-step-progress')).toBeVisible();
+    await dialog.locator('#import-cancel-btn').click();
+    await expect(dialog.locator('#import-step-upload')).toBeVisible({ timeout: 30_000 });
+    await expect(dialog.locator('#import-status')).toContainText(/cancelled/i);
+    await mockMode('ok');
+
+    // the AI provider fails: the user sees an error, not a table of "not covered" rows
+    await mockMode('http500');
+    await dialog.locator('#import-file-input').setInputFiles({ name: 'fail.txt', mimeType: 'text/plain', buffer: Buffer.from(document + uniqueName('x'), 'utf8') });
+    await dialog.locator('#import-analyze-btn').click();
+    await expect(dialog.locator('#import-status')).toContainText(/None of the \d+ controls could be analysed/, { timeout: 60_000 });
+    await expect(dialog.locator('#import-step-review')).toBeHidden();
+    await mockMode('ok');
+    errors.assert('assessment import');
   });
 });
