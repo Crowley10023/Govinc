@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  User picker dialog: local users + corporate directory search. Behaviour: static/ui/user-picker.js (GX.userPicker). Needs <meta name="_csrf"> (GX.fetch).
+
+  Single select (local users = model attribute "allUsers", corporate users are resolved to local users on the server):
+    <th:block th:replace="~{fragments/user-picker :: picker(id='leaderPicker', title=${titleText}, pickLabel=${selectLabel}, busyLabel=${busyLabel})}"></th:block>
+    GX.userPicker(document.getElementById('leaderPicker'), { onPick: function (user) {} })
+
+  Multi select (checkboxes, select all, confirm button with count; local entries are handed over by script via setLocalEntries,
+  corporate directory entries are returned raw, unresolved):
+    <th:block th:replace="~{fragments/user-picker :: multiPicker(id='emailPicker', title=${titleText}, confirmLabel=${addLabel}, localTab=${localTabText}, emptyLabel=${noEntriesText})}"></th:block>
+    GX.userPicker(document.getElementById('emailPicker'), { onConfirm: function (entries) {} })
+
+  Shared texts use the orgUnits.userPicker.* keys, the multi select adds userPicker.*.
+-->
+<th:block th:fragment="picker(id, title, pickLabel, busyLabel)">
+    <th:block th:replace="~{fragments/user-picker :: dialog(${id}, ${title}, ${pickLabel}, ${busyLabel}, false, null, null, null)}"></th:block>
+</th:block>
+
+<th:block th:fragment="multiPicker(id, title, confirmLabel, localTab, emptyLabel)">
+    <th:block th:replace="~{fragments/user-picker :: dialog(${id}, ${title}, null, null, true, ${confirmLabel}, ${localTab}, ${emptyLabel})}"></th:block>
+</th:block>
+
+<dialog th:fragment="dialog(id, title, pickLabel, busyLabel, multi, confirmLabel, localTab, emptyLabel)" th:id="${id}" class="gx gx-modal gx-modal--lg"
+        th:aria-labelledby="${id + 'Title'}" data-gx-user-picker
+        th:attr="data-pick-label=${pickLabel}, data-busy-label=${busyLabel}, data-up-multi=${multi ? 'true' : null}, data-confirm-label=${confirmLabel}">
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" th:id="${id + 'Title'}" th:text="${title}">Choose user</h2>
+        <button type="button" class="gx-iconbtn" data-up-close th:aria-label="#{common.close}">
+            <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+        </button>
+    </div>
+    <div class="gx-modal__body">
+        <div class="gx-tabs" role="tablist" th:aria-label="#{orgUnits.userPicker.tabs}">
+            <button type="button" role="tab" class="gx-tab" data-up-tab="local" aria-selected="true" th:text="${multi ? localTab : #messages.msg('orgUnits.userPicker.tab.local')}">Local users</button>
+            <button type="button" role="tab" class="gx-tab" data-up-tab="corp" aria-selected="false" tabindex="-1" th:text="#{orgUnits.userPicker.tab.corp}">Corporate directory</button>
+        </div>
+
+        <div role="tabpanel" data-up-panel="local">
+            <div class="gx-field">
+                <label class="gx-label gx-sr-only" th:for="${id + 'Filter'}" th:text="#{orgUnits.userPicker.filter.label}">Filter by name or e-mail</label>
+                <input type="search" class="gx-input" th:id="${id + 'Filter'}" data-up-filter autocomplete="off"
+                       th:placeholder="#{orgUnits.userPicker.filter.placeholder}">
+            </div>
+            <div class="gx-table-wrap gx-scroll">
+                <table class="gx-table gx-table--compact">
+                    <caption class="gx-sr-only" th:text="${multi ? localTab : #messages.msg('orgUnits.userPicker.tab.local')}">Local users</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" class="gx-table__check" th:if="${multi}">
+                                <input type="checkbox" data-up-select-all="local" th:aria-label="#{userPicker.selectAll}">
+                            </th>
+                            <th scope="col" th:text="#{common.name}">Name</th>
+                            <th scope="col" th:text="#{orgUnits.userPicker.col.email}">E-mail</th>
+                            <th scope="col" class="gx-table__actions" th:unless="${multi}"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody data-up-local-body>
+                        <th:block th:unless="${multi}">
+                            <tr th:each="u : ${allUsers}"
+                                th:data-id="${u.id}" th:data-name="${u.name}" th:data-email="${u.email != null ? u.email : ''}">
+                                <td th:text="${u.name}"></td>
+                                <td th:text="${u.email}"></td>
+                                <td class="gx-table__actions">
+                                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-up-pick-local
+                                            th:text="${pickLabel}"
+                                            th:aria-label="#{orgUnits.userPicker.pickNamed(${pickLabel}, ${u.name})}">Select</button>
+                                </td>
+                            </tr>
+                        </th:block>
+                    </tbody>
+                </table>
+            </div>
+            <p class="gx-hint" role="status" data-up-local-empty
+               th:text="${multi ? emptyLabel : #messages.msg('orgUnits.userPicker.empty')}"
+               th:hidden="${multi or not #lists.isEmpty(allUsers)}">No users found.</p>
+        </div>
+
+        <div role="tabpanel" data-up-panel="corp" hidden>
+            <div class="gx-searchrow">
+                <label class="gx-sr-only" th:for="${id + 'Query'}" th:text="#{orgUnits.userPicker.search.label}">Search the corporate directory</label>
+                <input type="search" class="gx-input" th:id="${id + 'Query'}" data-up-query autocomplete="off"
+                       th:placeholder="#{orgUnits.userPicker.search.placeholder}">
+                <button type="button" class="gx-btn gx-btn--primary" data-up-search>
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-search"/></svg>
+                    <span th:text="#{common.search}">Search</span>
+                </button>
+            </div>
+            <p class="gx-hint" role="status" aria-live="polite" data-up-status></p>
+            <div class="gx-table-wrap gx-scroll">
+                <table class="gx-table gx-table--compact" data-up-corp-table hidden>
+                    <caption class="gx-sr-only" th:text="#{orgUnits.userPicker.tab.corp}">Corporate directory</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" class="gx-table__check" th:if="${multi}">
+                                <input type="checkbox" data-up-select-all="corp" th:aria-label="#{userPicker.selectAll}">
+                            </th>
+                            <th scope="col" th:text="#{common.name}">Name</th>
+                            <th scope="col" th:text="#{orgUnits.userPicker.col.email}">E-mail</th>
+                            <th scope="col" class="gx-table__actions" th:unless="${multi}"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody data-up-corp-body></tbody>
+                </table>
+            </div>
+            <p class="gx-hint" role="status" data-up-corp-empty hidden th:text="#{orgUnits.userPicker.empty}">No users found.</p>
+        </div>
+
+        <p class="gx-hint" role="status" aria-live="polite" data-up-feedback th:if="${multi}"></p>
+    </div>
+    <div class="gx-modal__foot">
+        <span class="gx-sr-only" role="status" aria-live="polite" data-up-count th:if="${multi}"></span>
+        <button type="button" class="gx-btn gx-btn--secondary" data-up-close th:text="${multi ? #messages.msg('common.cancel') : #messages.msg('common.close')}">Close</button>
+        <button type="button" class="gx-btn gx-btn--primary" data-up-confirm disabled th:if="${multi}" th:text="${confirmLabel}">Add</button>
+    </div>
+</dialog>
+</body>
+</html>

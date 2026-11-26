@@ -11,6 +11,9 @@ import java.util.stream.Collectors;
 
 @Service
 public class OrgServiceAssessmentService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.govinc.i18n.Messages msg;
+
     private final OrgServiceAssessmentRepository assessmentRepository;
     private final OrgServiceAssessmentControlRepository controlRepository;
     private final SecurityControlRepository securityControlRepository;
@@ -260,8 +263,10 @@ public class OrgServiceAssessmentService {
                         if (otherA.getControls() != null) {
                             for (OrgServiceAssessmentControl otherC : otherA.getControls()) {
                                 if (otherC.getSecurityControl().getId().equals(control.getSecurityControl().getId()) && otherC.isApplicable()) {
-                                    throw new RuntimeException("This control is already answered by another service: "
-                                            + (otherA.getOrgService() != null ? otherA.getOrgService().getName() : "unknown") + ".");
+                                    throw new RuntimeException(msg.getOrDefault("srv.org.assessment.alreadyAnswered",
+                                            "This control is already answered by another service: {0}.",
+                                            otherA.getOrgService() != null ? otherA.getOrgService().getName()
+                                                    : msg.getOrDefault("srv.org.assessment.unknownService", "unknown")));
                                 }
                             }
                         }

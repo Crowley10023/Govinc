@@ -1,0 +1,17 @@
+/*
+ * Page styles of /security-control/orgservice-mapping (security-controls-orgservice-mapping.html).
+ * Only what the shared GX components cannot express; all values are GX tokens. Prefix: gx-mapping-*.
+ */
+.gx-mapping-status { min-height: 1.5em; font-size: var(--gx-fs-sm); color: var(--gx-text-3); }
+.gx-mapping-status.is-error { color: var(--gx-danger); font-weight: var(--gx-fw-medium); }
+.gx-mapping-status.is-success { color: var(--gx-success); font-weight: var(--gx-fw-medium); }
+.gx-mapping-table td { vertical-align: top; }
+.gx-mapping-table thead th { position: static; }
+.gx-mapping-col-control { width: 40%; min-width: 240px; }
+.gx-mapping-col-details { width: 25%; min-width: 180px; }
+.gx-mapping-col-service { min-width: 220px; }
+.gx-mapping-name { font-weight: var(--gx-fw-semibold); overflow-wrap: anywhere; }
+.gx-mapping-detail { margin-top: var(--gx-space-1); color: var(--gx-text-2); white-space: pre-line; overflow-wrap: anywhere; }
+.gx-mapping-badges { display: flex; flex-wrap: wrap; gap: var(--gx-space-1); align-items: center; }
+.gx-mapping-table .gx-select.is-saved { border-color: var(--gx-success); box-shadow: 0 0 0 2px var(--gx-success-bg); }
+.gx-mapping-table .gx-select.is-error { border-color: var(--gx-danger); box-shadow: 0 0 0 2px var(--gx-danger-bg); }

@@ -89,11 +89,16 @@ public class SecurityControlTranslationRestController {
             String prompt = buildLanguageDetectionPrompt(request.getContent());
             
             System.out.println("[DETECT-LANGUAGE] Calling AI for language detection...");
-            String aiResponse = openAIUtil.askAI(prompt);
+            String aiResponse = OpenAIUtil.requireUsable(openAIUtil.askAI(prompt));
             System.out.println("[DETECT-LANGUAGE] AI Response received, length: " + aiResponse.length());
             
             // Parse AI response
-            Map<String, Object> detectionResult = parseLanguageDetectionResponse(aiResponse);
+            Map<String, Object> detectionResult;
+            try {
+                detectionResult = parseLanguageDetectionResponse(aiResponse);
+            } catch (JSONException parseError) {
+                throw new OpenAIUtil.AiUnavailableException(OpenAIUtil.AiFailure.FAILED, "unparsable language detection response: " + aiResponse);
+            }
             
             response.put("success", true);
             response.putAll(detectionResult);
@@ -104,6 +109,8 @@ public class SecurityControlTranslationRestController {
             
             return ResponseEntity.ok(response);
             
+        } catch (OpenAIUtil.AiUnavailableException e) {
+            throw e;
         } catch (Exception e) {
             System.err.println("\n========================================");
             System.err.println("[DETECT-LANGUAGE ERROR] Detection failed: " + e.getMessage());
@@ -178,11 +185,16 @@ public class SecurityControlTranslationRestController {
             String prompt = buildTranslationPrompt(request.getName(), request.getDetail(), request.getDomain(), languageLabel);
             
             System.out.println("[TRANSLATE] Cache MISS - calling AI with prompt... (cache size before: " + translationCache.size() + ")");
-            String aiResponse = openAIUtil.askAI(prompt);
+            String aiResponse = OpenAIUtil.requireUsable(openAIUtil.askAI(prompt));
             System.out.println("[TRANSLATE] AI Response received, length: " + aiResponse.length());
             
             // Parse AI response
-            Map<String, String> translated = parseTranslationResponse(aiResponse);
+            Map<String, String> translated;
+            try {
+                translated = parseTranslationResponse(aiResponse);
+            } catch (JSONException parseError) {
+                throw new OpenAIUtil.AiUnavailableException(OpenAIUtil.AiFailure.FAILED, "unparsable translation response: " + aiResponse);
+            }
             
             // Store in cache for future identical requests (with size limit)
             if (translationCache.size() < MAX_CACHE_SIZE) {
@@ -205,6 +217,8 @@ public class SecurityControlTranslationRestController {
             
             return ResponseEntity.ok(response);
             
+        } catch (OpenAIUtil.AiUnavailableException e) {
+            throw e;
         } catch (Exception e) {
             System.err.println("\n========================================");
             System.err.println("[TRANSLATE ERROR] Translation failed: " + e.getMessage());

@@ -29,94 +29,129 @@ public class LayoutConfiguration {
     private String accentColor;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#ffffff'")
+    /*
+     * Legacy theme fields (backgroundColor ... dropdownBgHover, plus the orgName and toolName colour/size fields): no longer editable
+     * on /config/layout and no longer emitted as CSS variables (the GX design system uses its own tokens). The columns are kept so
+     * existing databases and the AI theme proposal keep working; remove them together with a schema migration.
+     */
+    @Deprecated
     private String backgroundColor;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#dee2e6'")
+    @Deprecated
     private String borderColor;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#6f42c1'")
+    @Deprecated
     private String navViolet;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#212529'")
+    @Deprecated
     private String textMain;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#f8f9fa'")
+    @Deprecated
     private String shineGlare;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#e9ecef'")
+    @Deprecated
     private String shineHighlight;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#6c757d'")
+    @Deprecated
     private String secondaryColor;
 
     // THEME COLORS ADDED FOR FULL REBRANDING
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#28a745'")
+    @Deprecated
     private String successGreen;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#dc3545'")
+    @Deprecated
     private String errorRed;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#f8f5f0'")
+    @Deprecated
     private String modalBeige1;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#f5f2ed'")
+    @Deprecated
     private String modalBeige2;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#f2efea'")
+    @Deprecated
     private String modalBeige3;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#efece7'")
+    @Deprecated
     private String modalBeige4;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#ffd700'")
+    @Deprecated
     private String labelGold;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#777777'")
+    @Deprecated
     private String gray777;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#888888'")
+    @Deprecated
     private String gray888;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#f8f9fa'")
+    @Deprecated
     private String tableBg1;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#f1f3f4'")
+    @Deprecated
     private String tableBg2;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#e9ecef'")
+    @Deprecated
     private String tableBg3;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#dee2e6'")
+    @Deprecated
     private String tableBg4;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#ced4da'")
+    @Deprecated
     private String tableBg5;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#007bff'")
+    @Deprecated
     private String headerGradHighlight;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#ffeb3b'")
+    @Deprecated
     private String yellowHighlight;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#f5f5f5'")
+    @Deprecated
     private String tableHover1;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#e8e8e8'")
+    @Deprecated
     private String tableHover2;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#d4edda'")
+    @Deprecated
     private String alertBg1;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#c3e6cb'")
+    @Deprecated
     private String alertBg2;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#155724'")
+    @Deprecated
     private String alertColor;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#fff3cd'")
+    @Deprecated
     private String takenOverBg;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#e2e6ea'")
+    @Deprecated
     private String dropdownBgHover;
 
     // Standard spacing and typography (NEW)
@@ -140,15 +175,19 @@ public class LayoutConfiguration {
 
     // ADDED: Organisation/Tool details styles for navigation bar
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#212529'")
+    @Deprecated
     private String orgNameColor;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(10) DEFAULT '16px'")
+    @Deprecated
     private String orgNameFontSize;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(7) DEFAULT '#6c757d'")
+    @Deprecated
     private String toolNameColor;
 
     @Column(nullable = true, columnDefinition = "VARCHAR(10) DEFAULT '14px'")
+    @Deprecated
     private String toolNameFontSize;
 
     public LayoutConfiguration() {

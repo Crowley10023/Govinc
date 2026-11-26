@@ -1,0 +1,54 @@
+/* security-controls.css - layout helpers of /security-control/list (table, import wizard, history, match dialog). */
+
+/* Sticky card header with result count, page size and pager (sits right below the fixed app bar) */
+.gx-card__head--sticky { position: sticky; top: var(--gx-appbar-h, 60px); z-index: 5; background: var(--gx-surface); border-radius: var(--gx-radius-lg) var(--gx-radius-lg) 0 0; }
+.gx-sc-headtools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--gx-space-2) var(--gx-space-4); margin-left: auto; }
+.gx-sc-headtools .gx-toolbar__meta { margin-left: 0; }
+.gx-sc-pagesize, .gx-sc-pager { display: flex; align-items: center; gap: var(--gx-space-2); }
+.gx-sc-headlabel { font-size: var(--gx-fs-sm); color: var(--gx-text-3); white-space: nowrap; }
+.gx-sc-pagesize .gx-select, .gx-sc-pageselect { width: auto; min-width: 4.5rem; }
+#controlsTableWrap { scroll-margin-top: calc(var(--gx-appbar-h, 60px) + 80px); }
+@media (max-width: 640px) { .gx-card__head--sticky { position: static; } }
+
+.gx-sc-detail { min-width: 280px; width: 45%; overflow-wrap: anywhere; }
+.gx-sc-detail > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+.gx-sc-detail > span.is-expanded { display: block; }
+.gx-sc-detail__more { margin-top: var(--gx-space-1); }
+.gx-sc-wrap { overflow-wrap: anywhere; }
+
+/* Dialogs with a scrollable body */
+dialog.gx-sc-wizard, dialog.gx-sc-dialog { max-height: calc(100vh - 32px); }
+dialog.gx-sc-wizard[open], dialog.gx-sc-dialog[open] { display: flex; flex-direction: column; }
+.gx-sc-wizard .gx-modal__body, .gx-sc-dialog .gx-modal__body { overflow-y: auto; min-height: 0; }
+dialog.gx-sc-wizard { width: min(1080px, calc(100vw - 32px)); }
+
+/* Import wizard */
+.gx-sc-step-title { font-size: var(--gx-fs-lg) !important; font-weight: var(--gx-fw-semibold); color: var(--gx-text) !important; }
+.gx-sc-subtitle { font-size: var(--gx-fs-md) !important; font-weight: var(--gx-fw-semibold); color: var(--gx-text) !important; margin-bottom: var(--gx-space-1) !important; }
+.gx-sc-notes { margin: 0; padding-left: var(--gx-space-5); display: grid; gap: var(--gx-space-1); color: var(--gx-text-2); font-size: var(--gx-fs-sm); list-style: disc; }
+.gx-sc-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.gx-sc-fieldset .gx-check-row { align-items: flex-start; }
+.gx-sc-fieldset .gx-check-row input { margin-top: 2px; flex: none; }
+.gx-sc-stats { display: flex; flex-wrap: wrap; gap: var(--gx-space-2); }
+.gx-sc-scroll { max-height: 420px; overflow: auto; }
+.gx-sc-cell { max-width: 260px; overflow-wrap: anywhere; }
+.gx-sc-match { cursor: pointer; }
+.gx-sc-wizard .gx-table .gx-select { min-width: 9.5rem; }
+
+/* Match details */
+.gx-sc-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gx-space-5); }
+@media (max-width: 760px) { .gx-sc-compare { grid-template-columns: 1fr; } }
+.gx-sc-compare__title { font-size: var(--gx-fs-md) !important; font-weight: var(--gx-fw-semibold); padding-bottom: var(--gx-space-2); margin-bottom: var(--gx-space-3) !important; border-bottom: 2px solid var(--gx-brand); }
+.gx-sc-compare__title--match { border-bottom-color: var(--gx-success); }
+.gx-sc-ai { margin-top: var(--gx-space-5); }
+
+/* Version history */
+.gx-sc-history { display: grid; }
+.gx-sc-vnode { border: 1px solid var(--gx-border); border-radius: var(--gx-radius-md); padding: var(--gx-space-3) var(--gx-space-4); background: var(--gx-surface); }
+.gx-sc-vnode.is-current { border-color: var(--gx-success); }
+.gx-sc-vconnector { width: 2px; height: 14px; margin-left: var(--gx-space-6); background: var(--gx-border-strong); }
+.gx-sc-vhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gx-space-2); }
+.gx-sc-vmeta { font-size: var(--gx-fs-sm); color: var(--gx-text-3); }
+.gx-sc-vdetail { display: grid; gap: var(--gx-space-1); margin-top: var(--gx-space-2); font-size: var(--gx-fs-sm); overflow-wrap: anywhere; }
+.gx-sc-diff-added { background: var(--gx-success-bg); color: var(--gx-success); border-radius: 2px; padding: 0 2px; }
+.gx-sc-diff-removed { background: var(--gx-danger-bg); color: var(--gx-danger); border-radius: 2px; padding: 0 2px; text-decoration: line-through; }

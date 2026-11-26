@@ -1,101 +1,59 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title th:text="'Calculating: ' + ${reportName}">Calculating…</title>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{capabilityReportProgress.pageTitle(${reportName})}">Calculating</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <div class="calc-card">
-        <div class="calc-title" th:text="${reportName}">Report Name</div>
-        <div class="calc-meta">
-            Calculating for org unit: <strong th:text="${orgUnitName}">—</strong>
-            &nbsp;&bull;&nbsp; including all child org units
-            &nbsp;&bull;&nbsp; <span th:text="${capabilityCount}">0</span> capabilities
-        </div>
 
-        <div class="calc-progress-wrap">
-            <div id="calc-bar"></div>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <nav th:aria-label="#{common.breadcrumb}">
+                <ol class="gx-breadcrumb">
+                    <li><a href="/capability-report/list" th:text="#{capabilityReports.pageTitle}">Capability reports</a></li>
+                    <li aria-current="page" th:text="${reportName}">Report</li>
+                </ol>
+            </nav>
+            <h1 class="gx-page-header__title" th:text="${reportName}">Report name</h1>
+            <p class="gx-page-header__subtitle"
+               th:text="${orgUnitName != null} ? #{capabilityReportProgress.meta(${orgUnitName}, ${capabilityCount})} : #{capabilityReportProgress.metaAll(${capabilityCount})}">Calculating</p>
         </div>
-        <div id="calc-step">Initializing…</div>
+    </header>
 
-        <div id="calc-error">
-            <strong>Calculation failed</strong><br>
-            <span id="calc-error-msg"></span>
-            <div style="margin-top:0.7rem;">
-                <a th:href="@{'/capability-report/list'}" class="btn-secondary">Back to Reports</a>
+    <section class="gx-card gx-card--narrow" id="calcCard" th:attr="data-report-id=${reportId}" aria-labelledby="calcTitle">
+        <div class="gx-card__head">
+            <h2 class="gx-card__title" id="calcTitle" th:text="#{capabilityReportProgress.title}">Calculating report</h2>
+        </div>
+        <div class="gx-card__body gx-card__body--pad gx-form">
+            <div class="gx-progress" id="calcProgress">
+                <span class="gx-progress__track" aria-hidden="true"><span class="gx-progress__bar" id="calcBar"></span></span>
+                <span class="gx-progress__value" id="calcPercent" aria-hidden="true">0%</span>
+            </div>
+            <p class="gx-status-text" id="calcStep" role="status" aria-live="polite" th:text="#{capabilityReportProgress.initializing}">Initializing…</p>
+
+            <div class="gx-alert gx-alert--danger gx-hidden" id="calcError" role="alert">
+                <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+                <div class="gx-alert__body">
+                    <span class="gx-alert__title" th:text="#{capabilityReportProgress.failed}">Calculation failed</span>
+                    <span id="calcErrorMsg"></span>
+                </div>
+            </div>
+
+            <div class="gx-form-actions gx-form-actions--start">
+                <a class="gx-btn gx-btn--secondary" th:href="@{'/capability-report/list'}">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-arrow-left"/></svg>
+                    <span th:text="#{capabilityReportProgress.back}">Back to reports</span>
+                </a>
             </div>
         </div>
+    </section>
+</main>
 
-        <a th:href="@{'/capability-report/list'}" class="calc-back-link">&#8592; Back to Reports</a>
-    </div>
-</div>
-
-<script th:inline="javascript">
-    const reportId = /*[[${reportId}]]*/ 0;
-
-    const steps = [
-        { pct: 12, msg: 'Collecting org unit hierarchy and all child units\u2026' },
-        { pct: 28, msg: 'Locating assessments for each org unit\u2026' },
-        { pct: 46, msg: 'Selecting most-recent assessment per org unit\u2026' },
-        { pct: 60, msg: 'Loading control answers from assessments\u2026' },
-        { pct: 74, msg: 'Applying security catalog filter\u2026' },
-        { pct: 86, msg: 'Calculating scores for each security control domain\u2026' },
-        { pct: 94, msg: 'Aggregating capability scores\u2026' },
-        { pct: 99, msg: 'Finishing up\u2026' }
-    ];
-
-    const bar      = document.getElementById('calc-bar');
-    const stepEl   = document.getElementById('calc-step');
-    const errorBox = document.getElementById('calc-error');
-    const errorMsg = document.getElementById('calc-error-msg');
-
-    let stepIdx = 0;
-
-    function advance() {
-        if (stepIdx < steps.length) {
-            const s = steps[stepIdx++];
-            bar.style.width = s.pct + '%';
-            stepEl.textContent = s.msg;
-        }
-    }
-
-    advance(); // show first step immediately
-    const timer = setInterval(advance, 650);
-
-    // Fetch the full calculation in the background.
-    // When the server responds with the rendered HTML, replace the page.
-    fetch('/capability-report/calculate?id=' + encodeURIComponent(reportId), {
-        credentials: 'same-origin'
-    })
-    .then(response => {
-        if (!response.ok) {
-            throw new Error('Server returned HTTP ' + response.status);
-        }
-        return response.text();
-    })
-    .then(html => {
-        clearInterval(timer);
-        bar.style.width = '100%';
-        bar.style.background = 'linear-gradient(90deg, #27ae60, #2ecc71)';
-        stepEl.textContent = 'Done!';
-        // Small delay so the user sees 100% before content replaces
-        setTimeout(() => {
-            document.open();
-            document.write(html);
-            document.close();
-        }, 350);
-    })
-    .catch(err => {
-        clearInterval(timer);
-        bar.style.background = '#e74c3c';
-        stepEl.textContent = '';
-        errorMsg.textContent = err.message || 'An unexpected error occurred.';
-        errorBox.style.display = 'block';
-    });
-</script>
+<script th:src="@{/ui/pages/capability-report-progress.js(v=${appVersion})}"></script>
 </body>
 </html>

@@ -9,6 +9,8 @@ import com.govinc.authorization.UnauthorizedException;
 import com.govinc.service.ErrorLogService;
 import com.govinc.service.GeneralConfigService;
 import com.govinc.user.User;
+import com.govinc.i18n.Messages;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
@@ -42,6 +44,13 @@ public class GlobalExceptionHandler {
 
     @Value("${app.version:2.1.0}")
     private String versionFile;
+
+    @Autowired(required = false)
+    private Messages messages;
+
+    private String text(String key, String fallback) {
+        return messages != null ? messages.getOrDefault(key, fallback) : fallback;
+    }
 
     public GlobalExceptionHandler(Environment env,
                                   LayoutConfigurationRepository layoutConfigurationRepository,
@@ -84,7 +93,8 @@ public class GlobalExceptionHandler {
         if (isApiCall(request)) {
             Map<String, Object> response = new HashMap<>();
             response.put("error", "Forbidden");
-            response.put("message", ex.getMessage() != null ? ex.getMessage() : "You do not have permission to perform this action");
+            response.put("message", ex.getMessage() != null ? ex.getMessage()
+                    : text("srv.auth.error.noPermissionAction", "You do not have permission to perform this action"));
             response.put("status", 403);
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);
         }
@@ -93,7 +103,38 @@ public class GlobalExceptionHandler {
         ModelAndView mav = new ModelAndView();
         mav.setViewName("not-authorized");
         mav.setStatus(HttpStatus.FORBIDDEN);
-        mav.addObject("message", ex.getMessage() != null ? ex.getMessage() : "You do not have permission to access this page or perform this action");
+        mav.addObject("message", ex.getMessage() != null ? ex.getMessage()
+                : text("srv.auth.error.noPermissionPage", "You do not have permission to access this page or perform this action"));
+        addLayoutConfigToView(mav);
+        addNavigationAttributes(mav);
+        return mav;
+    }
+
+    /**
+     * No AI provider configured, or the provider failed: a clear, localised message instead of a stack trace page.
+     * 503 when nothing is configured (a configuration matter), 502 when the provider could not deliver an answer.
+     */
+    @ExceptionHandler(com.govinc.util.OpenAIUtil.AiUnavailableException.class)
+    public Object handleAiUnavailable(com.govinc.util.OpenAIUtil.AiUnavailableException ex, HttpServletRequest request) {
+        boolean notConfigured = ex.getFailure() == com.govinc.util.OpenAIUtil.AiFailure.NOT_CONFIGURED;
+        System.err.println("[AI] " + (notConfigured ? "not configured: " : "call failed: ") + ex.getMessage());
+        String message = notConfigured
+                ? text("srv.ai.notConfigured", "No AI provider is configured. Ask an administrator to configure and activate one under Configuration > AI.")
+                : text("srv.ai.failed", "The AI provider did not return a usable answer. Please try again later or check the AI configuration.");
+        HttpStatus status = notConfigured ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.BAD_GATEWAY;
+        if (isApiCall(request)) {
+            Map<String, Object> body = new HashMap<>();
+            body.put("success", false);
+            body.put("errorCode", notConfigured ? "AI_NOT_CONFIGURED" : "AI_FAILED");
+            body.put("error", message);
+            body.put("message", message);
+            return ResponseEntity.status(status).body(body);
+        }
+        ModelAndView mav = new ModelAndView();
+        mav.setViewName("error");
+        mav.setStatus(status);
+        mav.addObject("message", message);
+        mav.addObject("showDetails", false);
         addLayoutConfigToView(mav);
         addNavigationAttributes(mav);
         return mav;
@@ -206,7 +247,7 @@ public class GlobalExceptionHandler {
                     userId = String.valueOf(currentUser.getId());
                 }
                 com.govinc.user.Role role = authorizationService.getCurrentUserRole();
-                if (role != null) userRole = role.getDisplayName();
+                if (role != null) userRole = text("role." + role.name(), role.getDisplayName());
                 canAccessConfig = authorizationService.canAccessConfig();
                 canAccessSecurityFramework = authorizationService.canAccessSecurityFramework();
                 canAccessOrganization = authorizationService.canAccessOrganization();

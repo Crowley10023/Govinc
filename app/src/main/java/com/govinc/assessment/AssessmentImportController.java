@@ -45,6 +45,7 @@ public class AssessmentImportController {
     @Autowired private AuthorizationService authorizationService;
     @Autowired private AssessmentSseService assessmentSseService;
     @Autowired private AssessmentController assessmentController;
+    @Autowired private com.govinc.i18n.Messages msg;
 
     // ── Upload + propose ──────────────────────────────────────────────────
 
@@ -52,15 +53,15 @@ public class AssessmentImportController {
     public ResponseEntity<?> upload(@PathVariable Long id,
                                     @RequestParam("file") MultipartFile file) {
         if (!authorizationService.canAnswerAssessment(id)) {
-            return ResponseEntity.status(403).body(Map.of("error", "forbidden"));
+            return ResponseEntity.status(403).body(Map.of("error", msg.getOrDefault("srv.common.forbidden", "Forbidden")));
         }
         if (!importService.assessmentExists(id)) {
-            return ResponseEntity.status(404).body(Map.of("error", "Assessment not found"));
+            return ResponseEntity.status(404).body(Map.of("error", msg.getOrDefault("srv.assessment.notFound", "Assessment not found")));
         }
         SecurityCatalog catalog = importService.loadCatalogForAssessment(id);
         if (catalog == null) {
             return ResponseEntity.badRequest().body(Map.of(
-                    "error", "Assessment has no catalog or maturity model attached."));
+                    "error", msg.getOrDefault("srv.assessment.import.noCatalog", "Assessment has no catalog or maturity model attached.")));
         }
 
         // Round-trip path: when the user uploads the workbook produced by the
@@ -129,6 +130,9 @@ public class AssessmentImportController {
             body.put("maturityAnswers", maturityAnswers);
             body.put("proposals", proposals.stream().map(this::toJson).toList());
             return ResponseEntity.ok(body);
+        } catch (com.govinc.util.OpenAIUtil.AiUnavailableException e) {
+            // Rendered by GlobalExceptionHandler as a localised 503 / 502 JSON answer
+            throw e;
         } catch (Exception e) {
             log.warn("[import] upload failed for assessment {}: {}", id, e.getMessage(), e);
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
@@ -146,15 +150,15 @@ public class AssessmentImportController {
     @PostMapping(path = "/apply")
     public ResponseEntity<?> apply(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         if (!authorizationService.canAnswerAssessment(id)) {
-            return ResponseEntity.status(403).body(Map.of("error", "forbidden"));
+            return ResponseEntity.status(403).body(Map.of("error", msg.getOrDefault("srv.common.forbidden", "Forbidden")));
         }
         if (!importService.assessmentExists(id)) {
-            return ResponseEntity.status(404).body(Map.of("error", "Assessment not found"));
+            return ResponseEntity.status(404).body(Map.of("error", msg.getOrDefault("srv.assessment.notFound", "Assessment not found")));
         }
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> items = (List<Map<String, Object>>) body.get("items");
         if (items == null || items.isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("error", "No items to apply."));
+            return ResponseEntity.badRequest().body(Map.of("error", msg.getOrDefault("srv.assessment.import.noItems", "No items to apply.")));
         }
 
         ImportSummary s = new ImportSummary();

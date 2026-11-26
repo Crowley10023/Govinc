@@ -1,894 +1,254 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <title>AI Configuration</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{openaiConfig.pageTitle}">AI configuration</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
 
-<body>
-    <div th:replace="~{navigation :: mainNav}"></div>
-    
-    <!-- Inline Status Message -->
-    <div id="statusMessage"></div>
-
-    <div class="container">
-        <h1 class="page-title">AI Configuration</h1>
-
-        <!-- Success/Error Messages -->
-        <div th:if="${saved}" class="alert alert-success">
-            ? Configuration saved successfully!
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{openaiConfig.pageTitle}">AI configuration</h1>
+            <p class="gx-page-header__subtitle" th:text="#{openaiConfig.subtitle}">Manage AI providers, choose the active provider and maintain the prompt used for assessment summaries.</p>
         </div>
-        <div th:if="${error}" class="alert alert-error">
-            ? <span th:text="${error}"></span>
+        <div class="gx-page-header__actions">
+            <button type="button" class="gx-btn gx-btn--primary" data-gx-create-provider>
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{openaiConfig.action.addProvider}">Add provider</span>
+            </button>
         </div>
+    </header>
 
-        <!-- SECTION 1: Provider Configuration -->
-        <div class="section-container">
-            <!-- Provider Selection & Settings Card -->
-            <div class="section-card provider-section">
-                <h3>
-                    ?? AI Providers
-                    <button class="btn-action btn-sm" onclick="openCreateProviderModal()">+ Add Provider</button>
-                </h3>
+    <div th:if="${saved}" class="gx-alert gx-alert--success" role="status">
+        <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-check"/></svg>
+        <span class="gx-alert__body" th:text="#{openaiConfig.flash.saved}">Configuration saved successfully.</span>
+    </div>
+    <div th:if="${error != null}" class="gx-alert gx-alert--danger" role="alert">
+        <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+        <span class="gx-alert__body" th:text="${error}"></span>
+    </div>
 
-                <div th:if="${allProviders.isEmpty()}" class="alert alert-info">
-                    No AI providers configured yet. Click "+ Add Provider" to create one.
+    <div class="gx-stack">
+        <section class="gx-card" id="providersCard" aria-labelledby="providersTitle">
+            <div class="gx-card__head">
+                <div>
+                    <h2 class="gx-card__title" id="providersTitle" th:text="#{openaiConfig.providers.title}">AI providers</h2>
+                    <p class="gx-card__subtitle" th:text="#{openaiConfig.providers.subtitle}">Providers are the AI services that answer prompts. Exactly one provider is active.</p>
                 </div>
-
-                <!-- Provider List -->
-                <div th:unless="${allProviders.isEmpty()}">
-                    <div class="provider-grid">
-                        <div th:each="provider : ${allProviders}" class="provider-info"
-                            th:classappend="${provider.id == activeProvider?.id ? 'active' : ''}"
-                            th:data-provider-id="${provider.id}"
-                            th:data-provider-name="${provider.name}"
-                            onclick="selectProvider(this, this.getAttribute('data-provider-id'))">
-                            <strong th:text="${provider.displayName}"></strong>
-                            <small th:text="${provider.description}"></small>
-                            <small th:if="${provider.active}" class="provider-active-indicator">? Active</small>
-                            <div class="provider-actions" onclick="event.stopPropagation();">
-                                <button type="button" class="btn-action" th:data-provider-id="${provider.id}" onclick="makeProviderActive(event, this.getAttribute('data-provider-id'));">Make Active</button>
-                                <button type="button" class="btn-edit" th:data-provider-id="${provider.id}" onclick="openEditProviderModal(event, this.getAttribute('data-provider-id'));">Edit</button>
-                                <button type="button" class="delete btn-danger" th:data-provider-id="${provider.id}" th:data-provider-name="${provider.displayName}" onclick="openDeleteProviderModal(event, this.getAttribute('data-provider-id'), this.getAttribute('data-provider-name'));">Delete</button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <span class="gx-toolbar__meta" th:text="#{openaiConfig.providers.count(${#lists.size(allProviders)})}"></span>
             </div>
 
-            <!-- General Settings Card -->
-            <div class="section-card general-section">
-                <h3>?? General AI Settings</h3>
+            <div th:if="${#lists.isEmpty(allProviders)}" class="gx-empty">
+                <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-sparkles"/></svg></span>
+                <h3 class="gx-empty__title" th:text="#{openaiConfig.providers.empty.title}">No AI providers configured yet</h3>
+                <p th:text="#{openaiConfig.providers.empty.text}">Add a provider to enable AI generated summaries.</p>
+                <button type="button" class="gx-btn gx-btn--secondary" data-gx-create-provider th:text="#{openaiConfig.providers.empty.action}">Add the first provider</button>
+            </div>
 
-                <form id="generalSettingsForm" method="post">
-                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+            <div th:unless="${#lists.isEmpty(allProviders)}" class="gx-table-wrap">
+                <table class="gx-table" id="providersTable" data-gx-sortable>
+                    <caption class="gx-sr-only" th:text="#{openaiConfig.providers.title}">AI providers</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" data-sort="text" th:text="#{openaiConfig.col.name}">Name</th>
+                            <th scope="col" data-sort="text" th:text="#{openaiConfig.col.type}">Type</th>
+                            <th scope="col" data-sort="text" th:text="#{openaiConfig.col.description}">Description</th>
+                            <th scope="col" data-sort="text" th:text="#{openaiConfig.col.status}">Status</th>
+                            <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="provider : ${allProviders}" th:data-provider-id="${provider.id}">
+                            <td class="gx-table__primary" th:text="${provider.displayName}"></td>
+                            <td><span class="gx-code" th:text="${provider.name}"></span></td>
+                            <td th:text="${provider.description}"></td>
+                            <td th:data-sort-value="${provider.active ? '0' : '1'}">
+                                <span th:if="${provider.active}" class="gx-badge gx-badge--success" th:text="#{openaiConfig.status.active}">Active</span>
+                                <span th:unless="${provider.active}" class="gx-badge gx-badge--neutral" th:text="#{openaiConfig.status.inactive}">Inactive</span>
+                            </td>
+                            <td class="gx-table__actions">
+                                <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" data-gx-activate th:unless="${provider.active}"
+                                        th:data-provider-id="${provider.id}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-check"/></svg>
+                                    <span th:text="#{openaiConfig.action.makeActive}">Make active</span>
+                                    <span class="gx-sr-only" th:text="${' ' + provider.displayName}"></span>
+                                </button>
+                                <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" data-gx-edit
+                                        th:data-provider-id="${provider.id}"
+                                        th:aria-label="#{openaiConfig.action.editNamed(${provider.displayName})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>
+                                    <span th:text="#{common.edit}">Edit</span>
+                                </button>
+                                <button type="button" class="gx-btn gx-btn--danger-ghost gx-btn--sm" data-gx-delete
+                                        th:data-provider-id="${provider.id}" th:data-provider-name="${provider.displayName}"
+                                        th:aria-label="#{openaiConfig.action.deleteNamed(${provider.displayName})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                                    <span th:text="#{common.delete}">Delete</span>
+                                </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
 
-                    <div class="form-group">
-                        <label>Active AI Provider:</label>
-                        <select id="activeProviderSelect" name="activeProviderId">
-                            <option value="">-- Select Provider --</option>
-                            <option th:each="provider : ${allProviders}" th:value="${provider.id}"
+        <section class="gx-card" id="generalCard" aria-labelledby="generalTitle">
+            <div class="gx-card__head">
+                <div>
+                    <h2 class="gx-card__title" id="generalTitle" th:text="#{openaiConfig.general.title}">General AI settings</h2>
+                    <p class="gx-card__subtitle" th:text="#{openaiConfig.general.subtitle}">The active provider and the prompt template for assessment report summaries.</p>
+                </div>
+            </div>
+            <form id="generalSettingsForm" class="gx-form gx-card__body gx-card__body--pad" method="post">
+                <div class="gx-field">
+                    <label class="gx-label" for="activeProviderSelect" th:text="#{openaiConfig.general.activeProvider}">Active AI provider</label>
+                    <select class="gx-select" id="activeProviderSelect" name="activeProviderId">
+                        <option value="" th:text="#{openaiConfig.general.activeProvider.none}">Select a provider</option>
+                        <option th:each="provider : ${allProviders}" th:value="${provider.id}"
                                 th:text="${provider.displayName}"
-                                th:selected="${provider.id == activeProvider?.id}"></option>
-                        </select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="summaryPrompt">Summary Prompt for Assessment Reports:</label>
-                        <textarea id="summaryPrompt" name="summaryPrompt"
-                            placeholder="Enter the prompt template that will be used to generate AI-based summaries for assessment reports..." th:text="${config.summaryPrompt}"></textarea>
-                        <div class="help-text">This prompt will be combined with assessment answers to generate summaries in reports.</div>
-                    </div>
-
-                    <div class="button-group">
-                        <button type="button" class="btn-submit" onclick="submitGeneralSettings()">Save General Settings</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        <!-- SECTION 2: Test AI Connection -->
-        <div class="section-card test-section full-width">
-            <h3>?? Test AI Connection</h3>
-
-            <form id="testForm" th:action="@{/config/openai/test}" method="post">
-                <div class="form-group">
-                    <label for="testPrompt">Test Prompt:</label>
-                    <textarea id="testPrompt" name="testPrompt"
-                        placeholder="Enter a prompt to test the AI connection..."
-                        class="min-h-80"></textarea>
+                                th:selected="${activeProvider != null and provider.id == activeProvider.id}"></option>
+                    </select>
                 </div>
 
-                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                <div class="gx-field">
+                    <label class="gx-label" for="summaryPrompt" th:text="#{openaiConfig.general.summaryPrompt}">Summary prompt for assessment reports</label>
+                    <textarea class="gx-textarea" id="summaryPrompt" name="summaryPrompt" rows="6" aria-describedby="summaryPromptHint"
+                              th:placeholder="#{openaiConfig.general.summaryPrompt.placeholder}"
+                              th:text="${config.summaryPrompt}"></textarea>
+                    <span class="gx-hint" id="summaryPromptHint" th:text="#{openaiConfig.general.summaryPrompt.hint}">This prompt is combined with the assessment answers to generate summaries in reports.</span>
+                </div>
 
-                <div class="button-group">
-                    <button type="submit" class="btn-submit">Send Test Message</button>
+                <div class="gx-form-actions">
+                    <button type="submit" class="gx-btn gx-btn--secondary" id="saveGeneralBtn" th:text="#{openaiConfig.general.save}">Save general settings</button>
                 </div>
             </form>
+        </section>
 
-            <!-- Test Result Display -->
-            <div id="testResult" th:if="${testResult}" class="panel-white-15">
-                <strong>Test Result:</strong>
-                <div class="mt-10">
-                    <span th:text="${testResult}"></span>
+        <section class="gx-card" id="testCard" aria-labelledby="testTitle">
+            <div class="gx-card__head">
+                <div>
+                    <h2 class="gx-card__title" id="testTitle" th:text="#{openaiConfig.test.title}">Test AI connection</h2>
+                    <p class="gx-card__subtitle" th:text="#{openaiConfig.test.subtitle}">Send a prompt to the active provider to verify the configuration.</p>
                 </div>
             </div>
-        </div>
+            <form id="testForm" class="gx-form gx-card__body gx-card__body--pad" th:action="@{/config/openai/test}" method="post">
+                <div class="gx-field">
+                    <label class="gx-label" for="testPrompt" th:text="#{openaiConfig.test.prompt}">Test prompt</label>
+                    <textarea class="gx-textarea" id="testPrompt" name="testPrompt" rows="4"
+                              th:placeholder="#{openaiConfig.test.prompt.placeholder}"></textarea>
+                </div>
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
 
+                <div class="gx-form-actions">
+                    <button type="submit" class="gx-btn gx-btn--secondary" id="testSubmitBtn">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-sparkles"/></svg>
+                        <span th:text="#{openaiConfig.test.send}">Send test message</span>
+                    </button>
+                </div>
+
+                <div id="testResult" th:if="${testResult != null}" role="status" class="gx-stack">
+                    <h3 class="gx-card__title" th:text="#{openaiConfig.test.result}">Test result</h3>
+                    <pre class="gx-pre" th:text="${testResult}"></pre>
+                </div>
+            </form>
+        </section>
     </div>
+</main>
 
-    <!-- MODALS -->
-
-    <!-- Create Provider Modal -->
-    <div id="createProviderModal" class="modal">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2>Create New AI Provider</h2>
-                <button type="button" class="modal-close" onclick="closeCreateProviderModal()">�</button>
-            </div>
-            <div class="modal-body">
-                <div class="form-group">
-                    <label for="providerName">Provider Type:</label>
-                    <select id="providerName" onchange="updateProviderSpecificFields()">
-                        <option value="">-- Select Provider Type --</option>
-                        <option value="openai">OpenAI (Official)</option>
-                        <option value="openai-custom">OpenAI Custom</option>
-                        <option value="ollama">Ollama</option>
-                        <option value="anthropic">Anthropic</option>
-                    </select>
-                    <div class="help-text">Cannot be changed after creation</div>
-                </div>
-                <div class="form-group">
-                    <label for="providerDisplayName">Display Name:</label>
-                    <input type="text" id="providerDisplayName" placeholder="e.g., OpenAI API, Ollama Local" />
-                </div>
-                <div class="form-group">
-                    <label for="providerDescription">Description:</label>
-                    <input type="text" id="providerDescription" placeholder="e.g., OpenAI GPT models" />
-                </div>
-                <!-- OpenAI Specific Settings -->
-                <div id="createOpenAISettings" class="provider-details-section d-none">
-                    <h5>?? OpenAI Settings</h5>
-                    <div class="form-group">
-                        <label for="createOpenAIKey">API Key:</label>
-                        <input type="password" id="createOpenAIKey" placeholder="Enter your API key" />
-                        <div class="help-text">Get your API key from https://platform.openai.com/account/api-keys</div>
-                    </div>
-                    <div class="form-group">
-                        <label for="createOpenAIModel">Model:</label>
-                        <input type="text" id="createOpenAIModel" placeholder="e.g., gpt-3.5-turbo, gpt-4" />
-                        <div class="help-text">e.g., gpt-3.5-turbo, gpt-4, gpt-4-turbo-preview</div>
-                    </div>
-                    <div class="form-group">
-                        <label for="createOpenAIUrl">Base URL (optional):</label>
-                        <input type="text" id="createOpenAIUrl" placeholder="https://api.openai.com/v1" />
-                        <div class="help-text">Default: https://api.openai.com/v1</div>
-                    </div>
-                </div>
-                <!-- Ollama Specific Settings -->
-                <div id="createOllamaSettings" class="provider-details-section d-none">
-                    <h5>?? Ollama Settings</h5>
-                    <div class="form-group">
-                        <label for="createOllamaModel">Model:</label>
-                        <input type="text" id="createOllamaModel" placeholder="e.g., llama2, mistral" />
-                        <div class="help-text">e.g., llama2, mistral, neural-chat</div>
-                    </div>
-                    <div class="form-group">
-                        <label for="createOllamaUrl">Base URL:</label>
-                        <input type="text" id="createOllamaUrl" placeholder="http://localhost:11434" />
-                        <div class="help-text">Default: http://localhost:11434</div>
-                    </div>
-                </div>
-                <!-- Anthropic Specific Settings -->
-                <div id="createAnthropicSettings" class="provider-details-section d-none">
-                    <h5>?? Anthropic Settings</h5>
-                    <div class="form-group">
-                        <label for="createAnthropicKey">API Key:</label>
-                        <input type="password" id="createAnthropicKey" placeholder="sk-ant-..." />
-                        <div class="help-text">Get your API key from https://console.anthropic.com</div>
-                    </div>
-                    <div class="form-group">
-                        <label for="createAnthropicModel">Model:</label>
-                        <input type="text" id="createAnthropicModel" placeholder="e.g., claude-3-sonnet-20240229" />
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn-cancel" onclick="closeCreateProviderModal()">Cancel</button>
-                <button type="button" class="btn-submit" onclick="submitCreateProvider()">Create Provider</button>
-            </div>
-        </div>
+<dialog id="createProviderModal" class="gx gx-modal gx-modal--lg" aria-labelledby="createProviderTitle">
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" id="createProviderTitle" th:text="#{openaiConfig.create.title}">Create AI provider</h2>
+        <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}">
+            <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+        </button>
     </div>
-
-    <!-- Edit Provider Modal -->
-    <div id="editProviderModal" class="modal">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2>Edit AI Provider</h2>
-                <button type="button" class="modal-close" onclick="closeEditProviderModal()">�</button>
+    <form id="createProviderForm" novalidate>
+        <div class="gx-modal__body">
+            <div class="gx-alert gx-alert--danger" id="createError" role="alert" hidden>
+                <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+                <span class="gx-alert__body" id="createErrorText"></span>
             </div>
-            <div class="modal-body">
-                <div class="form-group">
-                    <label for="editProviderDisplayName">Display Name:</label>
-                    <input type="text" id="editProviderDisplayName" />
-                </div>
-                <div class="form-group">
-                    <label for="editProviderDescription">Description:</label>
-                    <input type="text" id="editProviderDescription" />
-                </div>
-                <!-- Provider Type Display -->
-                <div class="form-group">
-                    <label>Provider Type:</label>
-                    <input type="text" id="editProviderType" disabled class="bg-disabled cursor-not-allowed" />
-                </div>
-                <!-- OpenAI Specific Settings -->
-                <div id="editOpenAISettings" class="provider-details-section d-none">
-                    <h5>?? OpenAI Settings</h5>
-                    <div class="form-group">
-                        <label for="editOpenAIKey">API Key:</label>
-                        <input type="password" id="editOpenAIKey" placeholder="Enter your API key" />
-                        <div class="help-text">Get your API key from https://platform.openai.com/account/api-keys</div>
-                    </div>
-                    <div class="form-group">
-                        <label for="editOpenAIModel">Model:</label>
-                        <input type="text" id="editOpenAIModel" placeholder="e.g., gpt-3.5-turbo, gpt-4" />
-                        <div class="help-text">e.g., gpt-3.5-turbo, gpt-4, gpt-4-turbo-preview</div>
-                    </div>
-                    <div class="form-group">
-                        <label for="editOpenAIUrl">Base URL (optional):</label>
-                        <input type="text" id="editOpenAIUrl" placeholder="https://api.openai.com/v1" />
-                        <div class="help-text">Default: https://api.openai.com/v1</div>
-                    </div>
-                </div>
-                <!-- Ollama Specific Settings -->
-                <div id="editOllamaSettings" class="provider-details-section d-none">
-                    <h5>?? Ollama Settings</h5>
-                    <div class="form-group">
-                        <label for="editOllamaModel">Model:</label>
-                        <input type="text" id="editOllamaModel" placeholder="e.g., llama2, mistral" />
-                        <div class="help-text">e.g., llama2, mistral, neural-chat</div>
-                    </div>
-                    <div class="form-group">
-                        <label for="editOllamaUrl">Base URL:</label>
-                        <input type="text" id="editOllamaUrl" placeholder="http://localhost:11434" />
-                        <div class="help-text">Default: http://localhost:11434</div>
-                    </div>
-                </div>
-                <!-- Anthropic Specific Settings -->
-                <div id="editAnthropicSettings" class="provider-details-section d-none">
-                    <h5>?? Anthropic Settings</h5>
-                    <div class="form-group">
-                        <label for="editAnthropicKey">API Key:</label>
-                        <input type="password" id="editAnthropicKey" placeholder="sk-ant-..." />
-                        <div class="help-text">Get your API key from https://console.anthropic.com</div>
-                    </div>
-                    <div class="form-group">
-                        <label for="editAnthropicModel">Model:</label>
-                        <input type="text" id="editAnthropicModel" placeholder="e.g., claude-3-sonnet-20240229" />
-                    </div>
-                </div>
-                <!-- Custom Settings -->
-                <div class="provider-details-section">
-                    <h5>Additional Settings (optional)</h5>
-                    <div id="editSettingsContainer"></div>
-                    <button type="button" class="btn-action btn-sm add-setting" onclick="addSettingRow('')">+ Add Custom Setting</button>
-                </div>
+            <div class="gx-field">
+                <label class="gx-label" for="providerName"><span th:text="#{openaiConfig.field.type}">Provider type</span><span class="gx-required" aria-hidden="true">*</span></label>
+                <select class="gx-select" id="providerName" aria-required="true" aria-describedby="providerNameHint">
+                    <option value="" th:text="#{openaiConfig.field.type.none}">Select a provider type</option>
+                    <option value="openai" th:text="#{openaiConfig.type.openai}">OpenAI (official)</option>
+                    <option value="openai-custom" th:text="#{openaiConfig.type.openaiCustom}">OpenAI custom</option>
+                    <option value="ollama" th:text="#{openaiConfig.type.ollama}">Ollama</option>
+                    <option value="anthropic" th:text="#{openaiConfig.type.anthropic}">Anthropic</option>
+                </select>
+                <span class="gx-hint" id="providerNameHint" th:text="#{openaiConfig.field.type.hint}">Cannot be changed after creation.</span>
             </div>
-            <div class="modal-footer">
-                <button type="button" class="btn-cancel" onclick="closeEditProviderModal()">Cancel</button>
-                <button type="button" class="btn-submit" onclick="submitEditProvider()">Save Changes</button>
+            <div class="gx-field">
+                <label class="gx-label" for="providerDisplayName"><span th:text="#{openaiConfig.field.displayName}">Display name</span><span class="gx-required" aria-hidden="true">*</span></label>
+                <input class="gx-input" type="text" id="providerDisplayName" autocomplete="off" aria-required="true"
+                       th:placeholder="#{openaiConfig.field.displayName.placeholder}">
             </div>
+            <div class="gx-field">
+                <label class="gx-label" for="providerDescription" th:text="#{openaiConfig.field.description}">Description</label>
+                <input class="gx-input" type="text" id="providerDescription" autocomplete="off"
+                       th:placeholder="#{openaiConfig.field.description.placeholder}">
+            </div>
+            <th:block th:replace="~{fragments/openai-config/provider-fields :: providerFields('create')}"></th:block>
         </div>
-    </div>
-
-    <!-- Delete Confirmation Modal -->
-    <div id="deleteProviderModal" class="modal">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2>Delete Provider</h2>
-                <button type="button" class="modal-close" onclick="closeDeleteProviderModal()">�</button>
-            </div>
-            <div class="modal-body">
-                <p id="deleteConfirmMessage" class="text-16 my-20"></p>
-                <p class="text-warning-strong">?? This action cannot be undone!</p>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn-cancel" onclick="closeDeleteProviderModal()">Cancel</button>
-                <button type="button" class="btn-danger" onclick="confirmDeleteProvider()">Delete</button>
-            </div>
+        <div class="gx-modal__foot">
+            <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+            <button type="submit" class="gx-btn gx-btn--primary" id="createSubmitBtn" th:text="#{openaiConfig.create.submit}">Create provider</button>
         </div>
+    </form>
+</dialog>
+
+<dialog id="editProviderModal" class="gx gx-modal gx-modal--lg" aria-labelledby="editProviderTitle">
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" id="editProviderTitle" th:text="#{openaiConfig.edit.title}">Edit AI provider</h2>
+        <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}">
+            <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+        </button>
     </div>
+    <form id="editProviderForm" novalidate>
+        <div class="gx-modal__body">
+            <div class="gx-alert gx-alert--danger" id="editError" role="alert" hidden>
+                <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+                <span class="gx-alert__body" id="editErrorText"></span>
+            </div>
+            <div class="gx-field">
+                <label class="gx-label" for="editProviderDisplayName"><span th:text="#{openaiConfig.field.displayName}">Display name</span><span class="gx-required" aria-hidden="true">*</span></label>
+                <input class="gx-input" type="text" id="editProviderDisplayName" autocomplete="off" aria-required="true">
+            </div>
+            <div class="gx-field">
+                <label class="gx-label" for="editProviderDescription" th:text="#{openaiConfig.field.description}">Description</label>
+                <input class="gx-input" type="text" id="editProviderDescription" autocomplete="off">
+            </div>
+            <div class="gx-field">
+                <label class="gx-label" for="editProviderType" th:text="#{openaiConfig.field.type}">Provider type</label>
+                <input class="gx-input" type="text" id="editProviderType" disabled>
+            </div>
+            <th:block th:replace="~{fragments/openai-config/provider-fields :: providerFields('edit')}"></th:block>
+            <section class="gx-stack" aria-labelledby="editCustomTitle">
+                <h3 class="gx-card__title" id="editCustomTitle" th:text="#{openaiConfig.custom.title}">Additional settings (optional)</h3>
+                <div id="editSettingsContainer" class="gx-stack"></div>
+                <div>
+                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="addSettingBtn">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                        <span th:text="#{openaiConfig.custom.add}">Add custom setting</span>
+                    </button>
+                </div>
+            </section>
+        </div>
+        <div class="gx-modal__foot">
+            <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+            <button type="submit" class="gx-btn gx-btn--primary" id="editSubmitBtn" th:text="#{openaiConfig.edit.submit}">Save changes</button>
+        </div>
+    </form>
+</dialog>
 
-    <script>
-        let currentEditProviderId = null;
-        let currentDeleteProviderId = null;
-        let statusMessageTimeout = null;
-
-        /**
-         * Show an inline status message instead of alert
-         */
-        function showStatus(message, type = 'info') {
-            const statusEl = document.getElementById('statusMessage');
-            
-            // Clear any existing timeout
-            if (statusMessageTimeout) {
-                clearTimeout(statusMessageTimeout);
-            }
-            
-            // Remove all type classes
-            statusEl.classList.remove('success', 'error', 'info', 'hide');
-            
-            // Add the new type class
-            statusEl.classList.add(type);
-            
-            // Set icon based on type
-            let icon = '??';
-            if (type === 'success') icon = '?';
-            if (type === 'error') icon = '?';
-            
-            // Set message content
-            statusEl.innerHTML = `<span class="status-icon">${icon}</span> ${message}`;
-            
-            // Show the message
-            statusEl.classList.add('show');
-            
-            // Auto-hide after 5 seconds (or 8 seconds for errors)
-            const hideDelay = type === 'error' ? 8000 : 5000;
-            statusMessageTimeout = setTimeout(() => {
-                statusEl.classList.add('hide');
-                setTimeout(() => {
-                    statusEl.classList.remove('show', 'hide');
-                }, 300);
-            }, hideDelay);
-        }
-
-        // MODAL FUNCTIONS
-        function openCreateProviderModal() {
-            document.getElementById('createProviderModal').classList.add('show');
-            document.getElementById('providerName').value = '';
-            document.getElementById('providerDisplayName').value = '';
-            document.getElementById('providerDescription').value = '';
-            document.getElementById('providerActive').checked = false;
-            document.getElementById('settingsContainer').innerHTML = '';
-        }
-
-        function closeCreateProviderModal() {
-            document.getElementById('createProviderModal').classList.remove('show');
-        }
-
-        function updateProviderSpecificFields() {
-            const providerType = document.getElementById('providerName').value;
-            
-            // Hide all provider sections
-            document.getElementById('createOpenAISettings').style.display = 'none';
-            document.getElementById('createOllamaSettings').style.display = 'none';
-            document.getElementById('createAnthropicSettings').style.display = 'none';
-            
-            // Show selected provider section
-            if (providerType === 'openai' || providerType === 'openai-custom') {
-                document.getElementById('createOpenAISettings').style.display = 'block';
-            } else if (providerType === 'ollama') {
-                document.getElementById('createOllamaSettings').style.display = 'block';
-            } else if (providerType === 'anthropic') {
-                document.getElementById('createAnthropicSettings').style.display = 'block';
-            }
-        }
-
-        function openEditProviderModal(event, providerId) {
-            event.preventDefault();
-            event.stopPropagation();
-            
-            currentEditProviderId = providerId;
-            
-            fetch('/config/openai/provider/' + providerId)
-                .then(response => {
-                    if (!response.ok) {
-                        throw new Error('Failed to load provider');
-                    }
-                    return response.json();
-                })
-                .then(data => {
-                    if (data.success) {
-                        const provider = data.provider;
-                        document.getElementById('editProviderDisplayName').value = provider.displayName || '';
-                        document.getElementById('editProviderDescription').value = provider.description || '';
-                        document.getElementById('editProviderType').value = provider.name || '';
-                        
-                        // Show/hide provider-specific settings
-                        showEditProviderSettings(provider.name, provider.settings);
-                        
-                        document.getElementById('editProviderModal').classList.add('show');
-                    } else {
-                        throw new Error(data.error || 'Unknown error');
-                    }
-                })
-                .catch(error => {
-                    console.error('Error loading provider:', error);
-                    showStatus('Error loading provider: ' + error.message, 'error');
-                });
-        }
-
-        function showEditProviderSettings(providerName, settings) {
-            // Hide all
-            document.getElementById('editOpenAISettings').style.display = 'none';
-            document.getElementById('editOllamaSettings').style.display = 'none';
-            document.getElementById('editAnthropicSettings').style.display = 'none';
-            
-            // Clear settings first
-            const settingsContainer = document.getElementById('editSettingsContainer');
-            settingsContainer.innerHTML = '';
-            
-            if (providerName === 'openai' || providerName === 'openai-custom') {
-                document.getElementById('editOpenAISettings').style.display = 'block';
-                document.getElementById('editOpenAIKey').value = (settings && settings.apiKey) ? settings.apiKey : '';
-                document.getElementById('editOpenAIModel').value = (settings && settings.model) ? settings.model : '';
-                document.getElementById('editOpenAIUrl').value = (settings && settings.baseUrl) ? settings.baseUrl : '';
-            } else if (providerName === 'ollama') {
-                document.getElementById('editOllamaSettings').style.display = 'block';
-                document.getElementById('editOllamaModel').value = (settings && settings.model) ? settings.model : '';
-                document.getElementById('editOllamaUrl').value = (settings && settings.baseUrl) ? settings.baseUrl : '';
-            } else if (providerName === 'anthropic') {
-                document.getElementById('editAnthropicSettings').style.display = 'block';
-                document.getElementById('editAnthropicKey').value = (settings && settings.apiKey) ? settings.apiKey : '';
-                document.getElementById('editAnthropicModel').value = (settings && settings.model) ? settings.model : '';
-            }
-            
-            // Load any custom settings that don't match known fields
-            if (settings) {
-                for (const [key, value] of Object.entries(settings)) {
-                    if (!['apiKey', 'model', 'baseUrl'].includes(key)) {
-                        addSettingRow(key, value);
-                    }
-                }
-            }
-        }
-
-        function closeEditProviderModal() {
-            document.getElementById('editProviderModal').classList.remove('show');
-            currentEditProviderId = null;
-        }
-
-        function addSettingToCreate() {
-            addSettingRowToCreate('', '');
-        }
-
-        function addSettingRowToCreate(key = '', value = '') {
-            const container = document.getElementById('settingsContainer');
-            const row = document.createElement('div');
-            row.className = 'setting-row';
-            row.innerHTML = `
-                <input type="text" placeholder="Key (e.g., apiKey, model)" value="${escapeHtml(key)}" class="setting-key" />
-                <input type="text" placeholder="Value" value="${escapeHtml(value)}" class="setting-value mx-10 flex-2" />
-                <button type="button" class="btn-cancel btn-sm" onclick="this.parentElement.remove()">Remove</button>
-            `;
-            container.appendChild(row);
-        }
-
-        function addSettingRow(key = '', value = '') {
-            const container = document.getElementById('editSettingsContainer');
-            const row = document.createElement('div');
-            row.className = 'setting-row';
-            row.innerHTML = `
-                <input type="text" placeholder="Key (e.g., apiKey, model)" value="${escapeHtml(key)}" class="setting-key" />
-                <input type="text" placeholder="Value" value="${escapeHtml(value)}" class="setting-value mx-10 flex-2" />
-                <button type="button" class="btn-cancel btn-sm" onclick="this.parentElement.remove()">Remove</button>
-            `;
-            container.appendChild(row);
-        }
-
-        function escapeHtml(text) {
-            const map = {
-                '&': '&amp;',
-                '<': '&lt;',
-                '>': '&gt;',
-                '"': '&quot;',
-                "'": '&#039;'
-            };
-            return text.replace(/[&<>"']/g, m => map[m]);
-        }
-
-        function openDeleteProviderModal(event, providerId, providerName) {
-            event.preventDefault();
-            event.stopPropagation();
-            
-            // First check if provider is active
-            fetch('/config/openai/provider/' + providerId)
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success && data.provider.active) {
-                        showStatus('Cannot delete an active provider. Please deactivate it first by selecting another provider as active.', 'error');
-                        return;
-                    }
-                    
-                    currentDeleteProviderId = providerId;
-                    document.getElementById('deleteConfirmMessage').textContent = 
-                        'Are you sure you want to delete the provider "' + providerName + '"?';
-                    document.getElementById('deleteProviderModal').classList.add('show');
-                })
-                .catch(error => {
-                    console.error('Error checking provider:', error);
-                    showStatus('Error: ' + error.message, 'error');
-                });
-        }
-
-        function closeDeleteProviderModal() {
-            document.getElementById('deleteProviderModal').classList.remove('show');
-            currentDeleteProviderId = null;
-        }
-
-        function confirmDeleteProvider() {
-            if (!currentDeleteProviderId) return;
-            
-            const csrfToken = document.querySelector('input[name="_csrf"]');
-            if (!csrfToken) {
-                showStatus('CSRF token not found', 'error');
-                return;
-            }
-            
-            fetch('/config/openai/provider/' + currentDeleteProviderId, {
-                method: 'DELETE',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken.value
-                }
-            })
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error('Failed to delete provider');
-                }
-                return response.json();
-            })
-            .then(data => {
-                if (data.success) {
-                    showStatus('Provider deleted successfully', 'success');
-                    setTimeout(() => { window.location.href = '/config/openai'; }, 1500);
-                } else {
-                    showStatus('Error: ' + (data.error || 'Unknown error'), 'error');
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                showStatus('Error: ' + error.message, 'error');
-            });
-            
-            closeDeleteProviderModal();
-        }
-
-        // PROVIDER MANAGEMENT FUNCTIONS
-        function submitCreateProvider() {
-            const name = document.getElementById('providerName').value.trim();
-            const displayName = document.getElementById('providerDisplayName').value.trim();
-            const description = document.getElementById('providerDescription').value.trim();
-
-            if (!name || !displayName) {
-                showStatus('Provider Type and Display Name are required', 'error');
-                return;
-            }
-
-            const settings = {};
-            
-            // Collect provider-specific settings
-            if (name === 'openai' || name === 'openai-custom') {
-                const apiKey = document.getElementById('createOpenAIKey').value.trim();
-                const model = document.getElementById('createOpenAIModel').value.trim();
-                const baseUrl = document.getElementById('createOpenAIUrl').value.trim();
-                
-                if (!apiKey) {
-                    showStatus('OpenAI API Key is required', 'error');
-                    return;
-                }
-                if (!model) {
-                    showStatus('OpenAI Model is required', 'error');
-                    return;
-                }
-                
-                settings.apiKey = apiKey;
-                settings.model = model;
-                if (baseUrl) settings.baseUrl = baseUrl;
-            } else if (name === 'ollama') {
-                const model = document.getElementById('createOllamaModel').value.trim();
-                const baseUrl = document.getElementById('createOllamaUrl').value.trim();
-                
-                if (!model) {
-                    showStatus('Ollama Model is required', 'error');
-                    return;
-                }
-                
-                settings.model = model;
-                if (baseUrl) settings.baseUrl = baseUrl;
-            } else if (name === 'anthropic') {
-                const apiKey = document.getElementById('createAnthropicKey').value.trim();
-                const model = document.getElementById('createAnthropicModel').value.trim();
-                
-                if (!apiKey) {
-                    showStatus('Anthropic API Key is required', 'error');
-                    return;
-                }
-                if (!model) {
-                    showStatus('Anthropic Model is required', 'error');
-                    return;
-                }
-                
-                settings.apiKey = apiKey;
-                settings.model = model;
-            }
-
-            const provider = {
-                name: name,
-                displayName: displayName,
-                description: description,
-                active: false,
-                settings: settings
-            };
-
-            const csrfToken = document.querySelector('input[name="_csrf"]');
-            if (!csrfToken) {
-                showStatus('CSRF token not found', 'error');
-                return;
-            }
-
-            fetch('/config/openai/provider/create', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken.value
-                },
-                body: JSON.stringify(provider)
-            })
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error('Failed to create provider');
-                }
-                return response.json();
-            })
-            .then(data => {
-                if (data.success) {
-                    showStatus('Provider created successfully', 'success');
-                    setTimeout(() => { window.location.href = '/config/openai'; }, 1500);
-                } else {
-                    showStatus('Error: ' + (data.error || 'Unknown error'), 'error');
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                showStatus('Error: ' + error.message, 'error');
-            });
-
-            closeCreateProviderModal();
-        }
-
-        function submitEditProvider() {
-            if (!currentEditProviderId) return;
-
-            const displayName = document.getElementById('editProviderDisplayName').value.trim();
-            const description = document.getElementById('editProviderDescription').value.trim();
-            const providerType = document.getElementById('editProviderType').value;
-
-            if (!displayName) {
-                showStatus('Display Name is required', 'error');
-                return;
-            }
-
-            const settings = {};
-            
-            // Collect provider-specific settings
-            if (providerType === 'openai' || providerType === 'openai-custom') {
-                const apiKey = document.getElementById('editOpenAIKey').value.trim();
-                const model = document.getElementById('editOpenAIModel').value.trim();
-                const baseUrl = document.getElementById('editOpenAIUrl').value.trim();
-                
-                if (!apiKey) {
-                    showStatus('OpenAI API Key is required', 'error');
-                    return;
-                }
-                if (!model) {
-                    showStatus('OpenAI Model is required', 'error');
-                    return;
-                }
-                
-                settings.apiKey = apiKey;
-                settings.model = model;
-                if (baseUrl) settings.baseUrl = baseUrl;
-            } else if (providerType === 'ollama') {
-                const model = document.getElementById('editOllamaModel').value.trim();
-                const baseUrl = document.getElementById('editOllamaUrl').value.trim();
-                
-                if (!model) {
-                    showStatus('Ollama Model is required', 'error');
-                    return;
-                }
-                
-                settings.model = model;
-                if (baseUrl) settings.baseUrl = baseUrl;
-            } else if (providerType === 'anthropic') {
-                const apiKey = document.getElementById('editAnthropicKey').value.trim();
-                const model = document.getElementById('editAnthropicModel').value.trim();
-                
-                if (!apiKey) {
-                    showStatus('Anthropic API Key is required', 'error');
-                    return;
-                }
-                if (!model) {
-                    showStatus('Anthropic Model is required', 'error');
-                    return;
-                }
-                
-                settings.apiKey = apiKey;
-                settings.model = model;
-            }
-            
-            // Add custom settings
-            document.querySelectorAll('#editSettingsContainer .setting-row').forEach(row => {
-                const key = row.querySelector('.setting-key').value.trim();
-                const value = row.querySelector('.setting-value').value.trim();
-                if (key) settings[key] = value;
-            });
-
-            const provider = {
-                displayName: displayName,
-                description: description,
-                active: false,
-                settings: settings
-            };
-
-            const csrfToken = document.querySelector('input[name="_csrf"]');
-            if (!csrfToken) {
-                showStatus('CSRF token not found', 'error');
-                return;
-            }
-
-            fetch('/config/openai/provider/' + currentEditProviderId, {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken.value
-                },
-                body: JSON.stringify(provider)
-            })
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error('Failed to update provider');
-                }
-                return response.json();
-            })
-            .then(data => {
-                if (data.success) {
-                    showStatus('Provider updated successfully', 'success');
-                    setTimeout(() => { window.location.href = '/config/openai'; }, 1500);
-                } else {
-                    showStatus('Error: ' + (data.error || 'Unknown error'), 'error');
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                showStatus('Error: ' + error.message, 'error');
-            });
-
-            closeEditProviderModal();
-        }
-
-        function selectProvider(element, providerId) {
-            providerId = String(providerId);
-            document.querySelectorAll('.provider-info').forEach(el => {
-                el.classList.remove('active');
-            });
-            element.classList.add('active');
-            document.getElementById('activeProviderSelect').value = providerId;
-        }
-
-        function makeProviderActive(event, providerId) {
-            event.preventDefault();
-            event.stopPropagation();
-            
-            const csrfToken = document.querySelector('input[name="_csrf"]');
-            if (!csrfToken) {
-                alert('CSRF token not found');
-                return;
-            }
-            
-            fetch('/config/openai/provider/' + providerId + '/activate', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken.value
-                }
-            })
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error('Failed to activate provider');
-                }
-                return response.json();
-            })
-            .then(data => {
-                if (data.success) {
-                    showStatus('Provider activated successfully', 'success');
-                    setTimeout(() => { window.location.href = '/config/openai'; }, 1500);
-                } else {
-                    showStatus('Error: ' + (data.error || 'Unknown error'), 'error');
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                showStatus('Error: ' + error.message, 'error');
-            });
-        }
-
-        function submitGeneralSettings() {
-            const csrfToken = document.querySelector('input[name="_csrf"]');
-            if (!csrfToken) {
-                showStatus('CSRF token not found', 'error');
-                return;
-            }
-
-            const data = {
-                activeProviderId: document.getElementById('activeProviderSelect').value,
-                summaryPrompt: document.getElementById('summaryPrompt').value
-            };
-
-            fetch('/config/openai', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken.value
-                },
-                body: JSON.stringify(data)
-            })
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error('Failed to save settings');
-                }
-                return response.json();
-            })
-            .then(data => {
-                if (data.success) {
-                    showStatus('General settings saved successfully', 'success');
-                    setTimeout(() => { window.location.href = '/config/openai'; }, 1500);
-                } else {
-                    showStatus('Error: ' + (data.error || 'Unknown error'), 'error');
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                showStatus('Error: ' + error.message, 'error');
-            });
-        }
-
-        // Close modals when clicking outside
-        window.onclick = function(event) {
-            const createModal = document.getElementById('createProviderModal');
-            const editModal = document.getElementById('editProviderModal');
-            const deleteModal = document.getElementById('deleteProviderModal');
-
-            if (event.target === createModal) {
-                closeCreateProviderModal();
-            }
-            if (event.target === editModal) {
-                closeEditProviderModal();
-            }
-            if (event.target === deleteModal) {
-                closeDeleteProviderModal();
-            }
-        }
-
-        // Initialize on page load
-        document.addEventListener('DOMContentLoaded', function () {
-            const activeProviderSelect = document.getElementById('activeProviderSelect');
-            if (activeProviderSelect) {
-                const activeProviderId = activeProviderSelect.value;
-                if (activeProviderId) {
-                    const activeElements = document.querySelectorAll('.provider-info');
-                    activeElements.forEach(el => {
-                        const onclickAttr = el.getAttribute('onclick');
-                        if (onclickAttr && onclickAttr.includes('selectProvider') && onclickAttr.includes(activeProviderId)) {
-                            el.classList.add('active');
-                        }
-                    });
-                }
-            }
-        });
-    </script>
+<script th:src="@{/ui/pages/openai-config.js(v=${appVersion})}"></script>
 </body>
-
 </html>

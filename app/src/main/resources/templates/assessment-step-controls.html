@@ -1,75 +1,113 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
+
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta charset="UTF-8">
-    <title>Assessment Step Controls</title>
-    <th:block th:replace="~{navigation :: navHead}"></th:block></head>
-<body>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{assessmentStep.pageTitle(${assessment.name})}">Assessment controls</title>
+    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}" />
+    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}" />
+    <th:block th:replace="~{navigation :: navHead}"></th:block>
+</head>
+
+<body class="gx-body">
     <div th:replace="~{navigation :: mainNav}"></div>
-    <div class="container">
-        <h1 class="page-title" th:text="'Assessment: ' + ${assessment.name}"></h1>
-        <label th:if="${assessment.securityCatalog != null and assessment.securityCatalog.qualifiedFeedbackEnabled}">
-            Qualified Feedback
-            <select id="step-feedback-filter">
-                <option value="">All</option><option value="UNSET">Not rated</option>
-                <option value="MORE_DETAIL_NEEDED">More detail needed</option>
-                <option value="REVISION_NEEDED">Revision needed</option><option value="ACCEPTED">Accepted</option>
-            </select>
-        </label>
-        <section>
+
+    <main id="gx-main" class="gx gx-page"
+          th:with="feedbackEnabled=${assessment.securityCatalog != null and assessment.securityCatalog.qualifiedFeedbackEnabled}">
+
+        <nav th:aria-label="#{common.breadcrumb}">
+            <ol class="gx-breadcrumb">
+                <li><a href="/assessment/list" th:text="#{assessmentStep.breadcrumb.list}">Assessments</a></li>
+                <li><a th:href="@{'/assessment/' + ${assessment.id}}" th:text="${assessment.name}"></a></li>
+                <li aria-current="page" th:text="#{assessmentStep.breadcrumb.controls}">Controls</li>
+            </ol>
+        </nav>
+
+        <header class="gx-page-header">
+            <div>
+                <h1 class="gx-page-header__title" th:text="${assessment.name}"></h1>
+                <p class="gx-page-header__subtitle" th:text="#{assessmentStep.subtitle}">Select the maturity answer for each security control.</p>
+            </div>
+            <div class="gx-page-header__actions">
+                <a class="gx-btn gx-btn--secondary" href="/assessment/list">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-arrow-left"/></svg>
+                    <span th:text="#{assessmentStep.action.back}">Back to list</span>
+                </a>
+            </div>
+        </header>
+
+        <section class="gx-card">
+            <div class="gx-toolbar" th:if="${feedbackEnabled}">
+                <div class="gx-toolbar__row">
+                    <div class="gx-field">
+                        <label class="gx-label" for="step-feedback-filter" th:text="#{assessmentStep.filter.feedback}">Qualified feedback</label>
+                        <select id="step-feedback-filter" class="gx-select">
+                            <th:block th:replace="~{fragments/assessment/qualified-feedback :: filterOptions}"></th:block>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
             <form th:action="@{'/assessment/' + ${assessment.id} + '/controls'}" method="post">
-                <table class="table card">
-                    <thead>
-                        <tr>
-                            <th>Security Control</th>
-                            <th>Maturity Answer</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr th:each="control : ${controls}" class="step-control-row">
-                            <td th:text="${control.name}"></td>
-                            <td>
-                                <select th:name="${'control_' + control.id}">
-                                    <option value="">-- select an answer --</option>
-                                    <option th:each="ans : ${answers}"
-                                            th:value="${ans.id}"
-                                            th:text="${ans.answer + ' - ' + ans.description}"
-                                            th:selected="${controlAnswers[control.id]} == ${ans.id}"></option>
-                                </select>
-                                <label th:if="${assessment.securityCatalog != null and assessment.securityCatalog.qualifiedFeedbackEnabled}">
-                                    Qualified Feedback
-                                    <select class="qualified-feedback-select" th:data-control-id="${control.id}"
-                                            th:disabled="${!canEditQualifiedFeedback}">
-                                        <option value="">Not rated</option>
-                                        <option value="MORE_DETAIL_NEEDED" th:selected="${qualifiedFeedback[control.id] == 'MORE_DETAIL_NEEDED'}">More detail needed</option>
-                                        <option value="REVISION_NEEDED" th:selected="${qualifiedFeedback[control.id] == 'REVISION_NEEDED'}">Revision needed</option>
-                                        <option value="ACCEPTED" th:selected="${qualifiedFeedback[control.id] == 'ACCEPTED'}">Accepted</option>
-                                    </select>
-                                </label>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-                <div class="my-md">
-                    <button type="submit" class="btn-submit">Save Answers</button>
+                <div class="gx-table-wrap">
+                    <table class="gx-table">
+                        <caption class="gx-sr-only" th:text="#{assessmentStep.table.caption}">Security controls and their maturity answers</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col" th:text="#{assessmentStep.col.control}">Security control</th>
+                                <th scope="col" th:text="#{assessmentStep.col.answer}">Maturity answer</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="control : ${controls}" class="step-control-row">
+                                <td class="gx-table__primary" th:text="${control.name}"></td>
+                                <td>
+                                    <div class="gx-stack">
+                                        <select class="gx-select" th:name="${'control_' + control.id}"
+                                                th:aria-label="#{assessmentStep.answerFor(${control.name})}">
+                                            <option value="" th:text="#{assessmentStep.selectAnswer}">Select an answer</option>
+                                            <option th:each="ans : ${answers}"
+                                                    th:value="${ans.id}"
+                                                    th:text="${ans.answer + ' - ' + ans.description}"
+                                                    th:selected="${controlAnswers[control.id]} == ${ans.id}"></option>
+                                        </select>
+                                        <div class="gx-field" th:if="${feedbackEnabled}">
+                                            <label class="gx-label" th:for="${'step-qf-' + control.id}" th:text="#{assessmentStep.feedback}">Qualified feedback</label>
+                                            <select class="gx-select qualified-feedback-select" th:id="${'step-qf-' + control.id}"
+                                                    th:data-control-id="${control.id}"
+                                                    th:disabled="${!canEditQualifiedFeedback}">
+                                                <th:block th:replace="~{fragments/assessment/qualified-feedback :: ratingOptions(${qualifiedFeedback[control.id]})}"></th:block>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr th:if="${controls == null or #lists.isEmpty(controls)}">
+                                <td colspan="2">
+                                    <div class="gx-empty gx-empty--compact">
+                                        <span class="gx-empty__icon"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-clipboard"/></svg></span>
+                                        <p class="gx-empty__title" th:text="#{assessmentStep.empty}">This assessment has no controls yet</p>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="gx-card__foot gx-form-actions">
+                    <button type="submit" class="gx-btn gx-btn--primary">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-check"/></svg>
+                        <span th:text="#{assessmentStep.action.save}">Save answers</span>
+                    </button>
                 </div>
             </form>
         </section>
-        <div class="nav-back">
-            <a href="/assessment/list" class="back-link">&larr; Back to list</a>
-        </div>
-    </div>
+    </main>
+
     <script th:inline="javascript">window.assessmentId = /*[[${assessment.id}]]*/ 0;</script>
-    <script src="/qualified-feedback.js"></script>
-    <script>
-        var feedbackFilter = document.getElementById('step-feedback-filter');
-        if (feedbackFilter) feedbackFilter.addEventListener('change', function() {
-            document.querySelectorAll('.step-control-row').forEach(function(row) {
-                var rating = row.querySelector('.qualified-feedback-select').value || 'UNSET';
-                row.style.display = !feedbackFilter.value || feedbackFilter.value === rating ? '' : 'none';
-            });
-        });
-    </script>
+    <script th:src="@{/qualified-feedback.js(v=${appVersion})}"></script>
+    <script th:src="@{/ui/pages/assessment-step-controls.js(v=${appVersion})}"></script>
 </body>
+
 </html>

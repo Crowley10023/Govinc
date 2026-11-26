@@ -1,39 +1,66 @@
-// =================== Assessment Wizard ===================
-// A guided, AI-powered wizard for walking through all assessment questions.
-
-(function() {
+/*
+ * assessment-wizard.js - guided, AI-powered wizard that walks through all controls of an assessment.
+ *
+ * The dialog shell lives in fragments/assessment/ai-dialogs.html; the content of the containers
+ * (#wizard-control-info, #wizard-answer-cards, #wizard-comment-area, #wizard-ai-guide, #wizard-minimap) is rendered here.
+ * Hooks are data-gx-wizard="<action>" (open | close | prev | next | skip | clear-comment | retry | submit-guide | review-unanswered),
+ * data-gx-wizard-answer, data-gx-wizard-pill and data-gx-wizard-goto. Texts: GX.t('<key>', 'English fallback') -> js.assessmentWizard.*.
+ */
+(function () {
     'use strict';
 
-    // ---- Wizard State ----
+    var GX = window.GX = window.GX || {};
+    var ui = GX.assessmentUi = GX.assessmentUi || {};
+
+    var FOCUS_KEY = 'gx.assessment.restoreFocus';
+
     var wizardState = {
         active: false,
-        controls: [],          // ordered list of { controlId, controlName, controlDetail, domainId, domainName, reference, tag, answered, answerId, answerText, comment, takenOver, overridden }
+        controls: [],          // { controlId, controlName, controlDetail, domainId, domainName, reference, tag, answered, answerId, answerText, comment, takenOver, overridden, disabled }
         currentIndex: 0,
         maturityAnswers: [],   // [{ id, answer, rating, description }]
         assessmentId: 0,
         securityCatalogId: 0,
-        aiGuesses: {},         // controlId -> { suggestedAnswerId } — from previous answers
-        aiGuideCache: {},      // controlId -> { questions }
-        prefetchQueue: [],     // control indices to prefetch
+        aiGuesses: {},         // controlId -> { suggestedAnswerId, loading, failed }
+        aiGuideCache: {},      // controlId -> { questions, answers, loading, failed, guideSuggestedAnswerId }
         saving: false,
         totalControls: 0,
         answeredCount: 0
     };
 
-    // ---- Initialize & Open Wizard ----
-    window.openAssessmentWizard = function() {
+    function icon(name) {
+        return '<svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-' + name + '"/></svg>';
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return $('<span/>').text(str).html();
+    }
+
+    function currentControl() {
+        return wizardState.controls[wizardState.currentIndex];
+    }
+
+    function isCurrent(ctrl) {
+        var cur = currentControl();
+        return !!cur && cur.controlId === ctrl.controlId;
+    }
+
+    /* ---------------------------------------------------------- open / close */
+    function openWizard() {
         wizardState.assessmentId = window.assessmentId || 0;
         wizardState.securityCatalogId = window.securityCatalogId || 0;
         wizardState.active = true;
         wizardState.aiGuesses = {};
         wizardState.aiGuideCache = {};
-        wizardState.prefetchQueue = [];
         wizardState.currentIndex = 0;
         wizardState.saving = false;
+
         var feedbackFilter = document.getElementById('wizard-feedback-filter');
+        var pageFilter = document.getElementById('filter-qualified-feedback');
         if (feedbackFilter) {
-            feedbackFilter.value = document.getElementById('filter-qualified-feedback').value;
-            feedbackFilter.onchange = function() {
+            feedbackFilter.value = pageFilter ? pageFilter.value : '';
+            feedbackFilter.onchange = function () {
                 saveCurrentComment();
                 collectControlsFromDOM();
                 wizardState.currentIndex = 0;
@@ -42,119 +69,134 @@
             };
         }
 
-        // Collect controls from DOM
         collectControlsFromDOM();
-
-        // Collect maturity answers from the first dropdown
         collectMaturityAnswers();
 
-        // Show wizard modal
-        $('#wizard-modal-bg').css('display', 'flex');
-        showWizardLoading('AI is analyzing the best assessment order...');
-
-        // Ask AI for optimal order
+        ui.openDialog('wizard-dialog');
+        showWizardLoading(GX.t('assessmentWizard.loading.order', 'AI is analyzing the best assessment order…'));
         requestAIOrder();
-    };
+    }
 
+    function postJson(url, payload, success, error) {
+        $.ajax({
+            url: url,
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify(payload),
+            success: success,
+            error: error
+        });
+    }
+
+    function putComment(controlId, comment) {
+        return GX.fetch('/assessment/' + wizardState.assessmentId + '/control/' + controlId + '/comment', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ comment: comment })
+        });
+    }
+
+    function cancelPendingCommentSave(controlId) {
+        if (window._commentSaveTimers && window._commentSaveTimers[controlId]) {
+            clearTimeout(window._commentSaveTimers[controlId]);
+            delete window._commentSaveTimers[controlId];
+        }
+    }
+
+    function closeWizard() {
+        wizardState.active = false;
+        var dialog = document.getElementById('wizard-dialog');
+        var ctrl = currentControl();
+        var comment = (ctrl && !ctrl.disabled) ? ($('#wizard-comment-input').val() || '') : null;
+        var commentChanged = ctrl && !ctrl.disabled && comment !== null && comment !== ctrl.comment;
+
+        function finish() {
+            if (dialog) dialog.removeEventListener('cancel', onCancel);
+            ui.closeDialog(dialog);
+            // The page reloads: remember the opener so that the keyboard focus is restored afterwards
+            try { window.sessionStorage.setItem(FOCUS_KEY, 'assessment-wizard-btn'); } catch (e) { /* storage unavailable */ }
+            // Reload to sync all changes
+            window.location.reload();
+        }
+
+        if (commentChanged) {
+            ctrl.comment = comment;
+            var $textarea = $('textarea.comment-textarea[data-control-id="' + ctrl.controlId + '"]');
+            if ($textarea.length && !$textarea.prop('disabled')) $textarea.val(comment);
+            // Save directly (not via the debounce timer) and then reload
+            cancelPendingCommentSave(ctrl.controlId);
+            putComment(ctrl.controlId, comment).then(finish, finish);
+        } else {
+            finish();
+        }
+    }
+
+    function onCancel(event) {
+        event.preventDefault();
+        closeWizard();
+    }
+
+    /* ------------------------------------------------------ collect from DOM */
     function collectControlsFromDOM() {
         var controls = [];
-        $('tr[data-control-id]').each(function() {
+        var feedbackFilter = document.getElementById('wizard-feedback-filter');
+        $('tr[data-control-id]').each(function () {
             var $row = $(this);
-            var feedbackFilter = document.getElementById('wizard-feedback-filter');
             var feedback = $row.find('.qualified-feedback-select').val() || 'UNSET';
             if (feedbackFilter && feedbackFilter.value && feedbackFilter.value !== feedback) return;
-            var controlId = $row.data('control-id');
-            var controlName = $row.data('control-name') || '';
+
             var $select = $row.find('.answer-select');
-            var $textarea = $row.find('.comment-textarea');
             var answerId = $select.val() || '';
-            var answerText = answerId ? $select.find('option:selected').text().trim() : '';
-            var comment = $textarea.val() || '';
-
-            // Get domain info
-            var $domain = $row.closest('.domain-collapsible');
-            var domainName = $domain.find('.domain-title').first().text().trim();
-            var domainId = $domain.find('.domain-checkmark').first().data('domain-id') || '';
-
-            // Get control detail from the ctrl-desc-wrap
-            var controlDetail = '';
-            var $detail = $row.find('.ctrl-desc-wrap > div').first();
-            if ($detail.length) {
-                controlDetail = $detail.clone().children('.ctrl-reference').remove().end().text().trim();
-            }
-            var reference = $row.data('control-reference') || '';
-            var tag = $row.data('control-tag') || '';
-
-            // Check taken-over and override state
-            var takenOver = $row.find('.taken-over-label').length > 0;
-            var overridden = $row.find('.override-slider-checkbox:checked').length > 0;
-            var isDisabled = $select.prop('disabled') && !overridden;
+            var $domain = $row.closest('details.gx-domain');
+            var overridden = $row.find('.gx-override-toggle:checked').length > 0;
 
             controls.push({
-                controlId: controlId,
-                controlName: controlName,
-                controlDetail: controlDetail,
-                domainId: domainId,
-                domainName: domainName,
-                reference: reference,
-                tag: tag,
+                controlId: $row.data('control-id'),
+                controlName: $row.data('control-name') || '',
+                controlDetail: $row.find('.gx-ctrl__detail').first().text().trim(),
+                domainId: $domain.attr('data-domain-id') || '',
+                domainName: $domain.find('.gx-domain__title').first().text().trim(),
+                reference: $row.data('control-reference') || '',
+                tag: $row.data('control-tag') || '',
                 answered: !!answerId,
                 answerId: answerId,
-                answerText: answerText,
-                comment: comment,
-                takenOver: takenOver,
+                answerText: answerId ? $select.find('option:selected').text().trim() : '',
+                comment: $row.find('.comment-textarea').val() || '',
+                takenOver: $row.find('.gx-ctrl__origin').length > 0,
                 overridden: overridden,
-                disabled: isDisabled
+                disabled: $select.prop('disabled') && !overridden
             });
         });
         wizardState.controls = controls;
         wizardState.totalControls = controls.length;
-        wizardState.answeredCount = controls.filter(function(c) { return c.answered; }).length;
+        wizardState.answeredCount = controls.filter(function (c) { return c.answered; }).length;
     }
 
     function collectMaturityAnswers() {
         var answers = [];
         var $firstSelect = $('select.answer-select').first();
-        if ($firstSelect.length) {
-            $firstSelect.find('option').each(function() {
-                var val = $(this).val();
-                var text = $(this).text().trim();
-                if (val && text !== '-- select an answer --') {
-                    answers.push({
-                        id: val,
-                        answer: text,
-                        rating: $(this).attr('data-rating') !== undefined ? Number($(this).attr('data-rating')) : null,
-                        description: $(this).attr('data-description') || ''
-                    });
-                }
+        $firstSelect.find('option').each(function () {
+            var val = $(this).val();
+            if (!val) return;
+            answers.push({
+                id: val,
+                answer: $(this).text().trim(),
+                rating: $(this).attr('data-rating') !== undefined ? Number($(this).attr('data-rating')) : null,
+                description: $(this).attr('data-description') || ''
             });
-        }
+        });
         wizardState.maturityAnswers = answers;
     }
 
-    // ---- AI Order Request ----
+    /* --------------------------------------------------------------- AI order */
     function requestAIOrder() {
-        var controlsData = wizardState.controls.map(function(c) {
-            return {
-                name: c.controlName,
-                domainName: c.domainName,
-                reference: c.reference,
-                detail: c.controlDetail,
-                answered: c.answered
-            };
+        var controlsData = wizardState.controls.map(function (c) {
+            return { name: c.controlName, domainName: c.domainName, reference: c.reference, detail: c.controlDetail, answered: c.answered };
         });
-
-        $.ajax({
-            url: '/assessment/wizard-order-controls',
-            type: 'POST',
-            contentType: 'application/json',
-            data: JSON.stringify({ controls: controlsData, securityCatalogId: wizardState.securityCatalogId }),
-            success: function(resp) {
-                if (resp && resp.success && resp.order) {
-                    reorderControls(resp.order);
-                }
+        postJson('/assessment/wizard-order-controls', { controls: controlsData, securityCatalogId: wizardState.securityCatalogId },
+            function (resp) {
+                if (resp && resp.success && resp.order) reorderControls(resp.order);
                 hideWizardLoading();
-                // Find first unanswered control
                 var startIdx = 0;
                 for (var i = 0; i < wizardState.controls.length; i++) {
                     if (!wizardState.controls[i].answered && !wizardState.controls[i].disabled) {
@@ -164,162 +206,104 @@
                 }
                 wizardState.currentIndex = startIdx;
                 renderCurrentControl();
-                // Start prefetching AI guesses
                 prefetchNextGuesses();
             },
-            error: function() {
+            function () {
                 hideWizardLoading();
                 renderCurrentControl();
                 prefetchNextGuesses();
-            }
-        });
+            });
     }
 
     function reorderControls(order) {
         var original = wizardState.controls.slice();
         var reordered = [];
-        var usedIndices = new Set();
-
+        var used = new Set();
         for (var i = 0; i < order.length; i++) {
             var idx = order[i];
-            if (idx >= 0 && idx < original.length && !usedIndices.has(idx)) {
+            if (idx >= 0 && idx < original.length && !used.has(idx)) {
                 reordered.push(original[idx]);
-                usedIndices.add(idx);
+                used.add(idx);
             }
         }
-        // Add any controls not in the order
         for (var j = 0; j < original.length; j++) {
-            if (!usedIndices.has(j)) {
-                reordered.push(original[j]);
-            }
+            if (!used.has(j)) reordered.push(original[j]);
         }
         wizardState.controls = reordered;
     }
 
-    // ---- Prefetch Guide Questions + Previous-Answer Guesses ----
+    /* ------------------------------------------------------------ prefetching */
     function prefetchNextGuesses() {
-        // Build previous-answers context from already-answered controls
         var previousAnswers = [];
         for (var i = 0; i < wizardState.controls.length; i++) {
             var c = wizardState.controls[i];
-            if (c.answered && c.answerText) {
-                previousAnswers.push({ controlName: c.controlName, answer: c.answerText });
-            }
+            if (c.answered && c.answerText) previousAnswers.push({ controlName: c.controlName, answer: c.answerText });
             if (previousAnswers.length >= 10) break;
         }
-
-        var current = wizardState.currentIndex;
         for (var offset = 0; offset <= 2; offset++) {
-            var idx = current + offset;
-            if (idx < wizardState.controls.length) {
-                var ctrl = wizardState.controls[idx];
-                if (!ctrl.disabled) {
-                    // Guess from previous answers (only if we have some answered controls)
-                    if (previousAnswers.length > 0 && !wizardState.aiGuesses[ctrl.controlId]) {
-                        prefetchGuessForControl(ctrl, previousAnswers);
-                    }
-                    // Guide questions
-                    if (!wizardState.aiGuideCache[ctrl.controlId]) {
-                        prefetchGuideForControl(ctrl);
-                    }
-                }
-            }
+            var idx = wizardState.currentIndex + offset;
+            if (idx >= wizardState.controls.length) continue;
+            var ctrl = wizardState.controls[idx];
+            if (ctrl.disabled) continue;
+            if (previousAnswers.length > 0 && !wizardState.aiGuesses[ctrl.controlId]) prefetchGuessForControl(ctrl, previousAnswers);
+            if (!wizardState.aiGuideCache[ctrl.controlId]) prefetchGuideForControl(ctrl);
         }
     }
 
     function prefetchGuessForControl(ctrl, previousAnswers) {
         wizardState.aiGuesses[ctrl.controlId] = { loading: true };
-        if (wizardState.controls[wizardState.currentIndex] &&
-            wizardState.controls[wizardState.currentIndex].controlId === ctrl.controlId) {
-            renderMaturityAnswerCards(wizardState.controls[wizardState.currentIndex]);
-        }
-        $.ajax({
-            url: '/assessment/wizard-guess-answer',
-            type: 'POST',
-            contentType: 'application/json',
-            data: JSON.stringify({
-                controlName: ctrl.controlName,
-                controlDetail: ctrl.controlDetail,
-                domainName: ctrl.domainName,
-                maturityModelAnswers: wizardState.maturityAnswers,
-                previousAnswers: previousAnswers
-            }),
-            success: function(resp) {
-                if (resp && resp.success && resp.suggestedAnswerId) {
-                    wizardState.aiGuesses[ctrl.controlId] = {
-                        suggestedAnswerId: resp.suggestedAnswerId,
-                        loading: false
-                    };
-                } else {
-                    wizardState.aiGuesses[ctrl.controlId] = { loading: false, failed: true };
-                }
-                // Re-render answer cards if this is the current control
-                if (wizardState.controls[wizardState.currentIndex] &&
-                    wizardState.controls[wizardState.currentIndex].controlId === ctrl.controlId) {
-                    renderMaturityAnswerCards(wizardState.controls[wizardState.currentIndex]);
-                }
-            },
-            error: function() {
-                wizardState.aiGuesses[ctrl.controlId] = { loading: false, failed: true };
-                if (wizardState.controls[wizardState.currentIndex] &&
-                    wizardState.controls[wizardState.currentIndex].controlId === ctrl.controlId) {
-                    renderMaturityAnswerCards(wizardState.controls[wizardState.currentIndex]);
-                }
-            }
+        if (isCurrent(ctrl)) renderMaturityAnswerCards(currentControl());
+        postJson('/assessment/wizard-guess-answer', {
+            controlName: ctrl.controlName,
+            controlDetail: ctrl.controlDetail,
+            domainName: ctrl.domainName,
+            maturityModelAnswers: wizardState.maturityAnswers,
+            previousAnswers: previousAnswers
+        }, function (resp) {
+            wizardState.aiGuesses[ctrl.controlId] = (resp && resp.success && resp.suggestedAnswerId)
+                ? { suggestedAnswerId: resp.suggestedAnswerId, loading: false }
+                : { loading: false, failed: true };
+            if (isCurrent(ctrl)) renderMaturityAnswerCards(currentControl());
+        }, function () {
+            wizardState.aiGuesses[ctrl.controlId] = { loading: false, failed: true };
+            if (isCurrent(ctrl)) renderMaturityAnswerCards(currentControl());
         });
     }
 
     function prefetchGuideForControl(ctrl) {
         if (ctrl.disabled || wizardState.aiGuideCache[ctrl.controlId]) return;
-        // Mark as loading to prevent duplicate requests
         wizardState.aiGuideCache[ctrl.controlId] = { loading: true, questions: null, answers: {} };
-
-        $.ajax({
-            url: '/assessment/generate-answering-guide-questions',
-            type: 'POST',
-            contentType: 'application/json',
-            data: JSON.stringify({
-                controlId: ctrl.controlId,
-                controlName: ctrl.controlName,
-                controlDetail: ctrl.controlDetail,
-                securityCatalogId: wizardState.securityCatalogId
-            }),
-            success: function(resp) {
-                if (resp && resp.success && resp.questions) {
-                    wizardState.aiGuideCache[ctrl.controlId] = {
-                        loading: false,
-                        questions: resp.questions,
-                        answers: {}
-                    };
-                    // Re-render right panel if this is the current control
-                    if (wizardState.controls[wizardState.currentIndex] &&
-                        wizardState.controls[wizardState.currentIndex].controlId === ctrl.controlId) {
-                        renderGuideQuestions(ctrl, resp.questions, {});
-                    }
-                } else {
-                    wizardState.aiGuideCache[ctrl.controlId] = { loading: false, failed: true };
-                    if (wizardState.controls[wizardState.currentIndex] &&
-                        wizardState.controls[wizardState.currentIndex].controlId === ctrl.controlId) {
-                        renderAIGuideSection(ctrl);
-                    }
-                }
-            },
-            error: function() {
+        postJson('/assessment/generate-answering-guide-questions', {
+            controlId: ctrl.controlId,
+            controlName: ctrl.controlName,
+            controlDetail: ctrl.controlDetail,
+            securityCatalogId: wizardState.securityCatalogId
+        }, function (resp) {
+            if (resp && resp.success && resp.questions) {
+                wizardState.aiGuideCache[ctrl.controlId] = { loading: false, questions: resp.questions, answers: {} };
+                if (isCurrent(ctrl)) renderGuideQuestions(ctrl, resp.questions, {});
+            } else {
                 wizardState.aiGuideCache[ctrl.controlId] = { loading: false, failed: true };
-                if (wizardState.controls[wizardState.currentIndex] &&
-                    wizardState.controls[wizardState.currentIndex].controlId === ctrl.controlId) {
-                    renderAIGuideSection(ctrl);
-                }
+                if (isCurrent(ctrl)) renderAIGuideSection(ctrl);
             }
+        }, function (xhr) {
+            wizardState.aiGuideCache[ctrl.controlId] = { loading: false, failed: true, message: serverMessage(xhr) };
+            if (isCurrent(ctrl)) renderAIGuideSection(ctrl);
         });
     }
 
-    // ---- Render Current Control ----
+    /** Localised message of a failed AI call (503 not configured / 502 provider failure), or '' */
+    function serverMessage(xhr) {
+        return (xhr && xhr.responseJSON && xhr.responseJSON.message) ? String(xhr.responseJSON.message) : '';
+    }
+
+    /* ------------------------------------------------------------- rendering */
     function renderCurrentControl() {
-        var ctrl = wizardState.controls[wizardState.currentIndex];
+        var ctrl = currentControl();
         if (!ctrl) {
-            if (document.getElementById('wizard-feedback-filter') && document.getElementById('wizard-feedback-filter').value) {
-                $('#wizard-control-info').text('No controls match the selected feedback.');
+            var feedbackFilter = document.getElementById('wizard-feedback-filter');
+            if (feedbackFilter && feedbackFilter.value) {
+                $('#wizard-control-info').text(GX.t('assessmentWizard.noMatch', 'No controls match the selected feedback.'));
                 $('#wizard-answer-cards, #wizard-comment-area, #wizard-ai-guide').empty();
                 updateWizardProgress();
                 updateNavigationState();
@@ -332,336 +316,251 @@
         updateWizardProgress();
         updateNavigationState();
 
-        // Control info section
-        var $info = $('#wizard-control-info');
-        var domainBadge = ctrl.domainName ? '<span class="wizard-domain-badge">' + escapeHtml(ctrl.domainName) + '</span>' : '';
-        var refBadge = ctrl.reference ? '<span class="wizard-ref-badge">Ref: ' + escapeHtml(ctrl.reference) + '</span>' : '';
-
+        var $info = $('#wizard-control-info').empty();
+        var badges = '';
+        if (ctrl.domainName) badges += '<span class="gx-badge gx-badge--neutral gx-badge--plain">' + escapeHtml(ctrl.domainName) + '</span>';
+        if (ctrl.reference) {
+            badges += '<span class="gx-badge gx-badge--info gx-badge--plain">' +
+                escapeHtml(GX.t('assessmentWizard.reference', 'Ref: {0}', [ctrl.reference])) + '</span>';
+        }
         $info.html(
-            '<div class="wizard-control-header">' +
-                '<div class="wizard-control-badges">' + domainBadge + refBadge + '</div>' +
-                '<h3 class="wizard-control-title">' + escapeHtml(ctrl.controlName) + '</h3>' +
-                '<div class="wizard-control-detail">' + escapeHtml(ctrl.controlDetail || 'No detail available') + '</div>' +
-            '</div>'
+            '<div class="gx-wizard__badges">' + badges + '</div>' +
+            '<h3 class="gx-wizard__controltitle">' + escapeHtml(ctrl.controlName) + '</h3>' +
+            '<div class="gx-wizard__detail">' + escapeHtml(ctrl.controlDetail || GX.t('assessmentWizard.noDetail', 'No detail available')) + '</div>'
         );
 
         var originalFeedback = document.querySelector('tr[data-control-id="' + ctrl.controlId + '"] .qualified-feedback-select');
         if (originalFeedback) {
-            var feedbackLabel = document.createElement('label');
-            feedbackLabel.textContent = 'Qualified Feedback ';
+            var field = document.createElement('div');
+            field.className = 'gx-field';
+            var label = document.createElement('label');
+            label.className = 'gx-label';
+            label.setAttribute('for', 'wizard-feedback-select');
+            label.textContent = GX.t('assessmentWizard.feedbackLabel', 'Qualified feedback');
             var feedbackSelect = originalFeedback.cloneNode(true);
+            feedbackSelect.id = 'wizard-feedback-select';
             feedbackSelect.value = originalFeedback.value;
-            feedbackSelect.addEventListener('change', function() {
+            feedbackSelect.addEventListener('change', function () {
                 originalFeedback.value = feedbackSelect.value;
                 originalFeedback.dispatchEvent(new Event('change', { bubbles: true }));
             });
-            feedbackLabel.appendChild(feedbackSelect);
-            $info.append(feedbackLabel);
+            field.appendChild(label);
+            field.appendChild(feedbackSelect);
+            $info.append(field);
         }
 
-        // Taken-over notice
         if (ctrl.disabled) {
-            $info.append(
-                '<div class="wizard-taken-over-notice">' +
-                    '<span>&#128274;</span> This control is managed by an Org Service and cannot be edited here.' +
-                '</div>'
-            );
+            $info.append('<div class="gx-alert gx-alert--info">' + icon('lock') + '<div class="gx-alert__body">' +
+                escapeHtml(GX.t('assessmentWizard.takenOver', 'This control is managed by an org service and cannot be edited here.')) + '</div></div>');
         }
 
-        // Maturity answers selection
         renderMaturityAnswerCards(ctrl);
 
-        // Comment section
-        var $comment = $('#wizard-comment-area');
-        $comment.html(
-            '<label class="wizard-comment-label">Comment <span class="text-muted">(optional)</span></label>' +
-            '<textarea id="wizard-comment-input" class="wizard-comment-input" placeholder="Add notes or context for this assessment..."' +
-            (ctrl.disabled ? ' disabled' : '') +
-            '>' + escapeHtml(ctrl.comment || '') + '</textarea>' +
-            (!ctrl.disabled ? '<button type="button" class="wizard-comment-clear-btn" onclick="wizardClearComment()">Clear</button>' : '')
+        $('#wizard-comment-area').html(
+            '<label class="gx-label" for="wizard-comment-input">' + escapeHtml(GX.t('assessmentWizard.comment.label', 'Comment (optional)')) + '</label>' +
+            '<textarea id="wizard-comment-input" class="gx-textarea" placeholder="' +
+            escapeHtml(GX.t('assessmentWizard.comment.placeholder', 'Add notes or context for this assessment…')) + '"' +
+            (ctrl.disabled ? ' disabled' : '') + '>' + escapeHtml(ctrl.comment || '') + '</textarea>' +
+            (!ctrl.disabled ? '<button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" data-gx-wizard="clear-comment">' +
+                escapeHtml(GX.t('assessmentWizard.comment.clear', 'Clear')) + '</button>' : '')
         );
 
-        // AI Guide section (right panel — auto-loads)
         renderAIGuideSection(ctrl);
-
-        // Scroll left column to top
-        $('.wizard-col-left').scrollTop(0);
+        $('.gx-wizard__left').scrollTop(0);
     }
 
     function renderMaturityAnswerCards(ctrl) {
-        var $answers = $('#wizard-answer-cards');
-        $answers.empty();
+        var $answers = $('#wizard-answer-cards').empty();
 
         var guideCache = wizardState.aiGuideCache[ctrl.controlId];
         var guideSuggestedId = (guideCache && guideCache.guideSuggestedAnswerId) ? String(guideCache.guideSuggestedAnswerId) : null;
         var guessCache = wizardState.aiGuesses[ctrl.controlId];
         var guessSuggestedId = (guessCache && !guessCache.loading && !guessCache.failed && guessCache.suggestedAnswerId)
             ? String(guessCache.suggestedAnswerId) : null;
+        var guessLoading = !!(guessCache && guessCache.loading === true);
 
-        var guessLoading = (guessCache && guessCache.loading === true);
-
-        wizardState.maturityAnswers.forEach(function(ans) {
+        wizardState.maturityAnswers.forEach(function (ans) {
             var isSelected = ctrl.answerId && String(ctrl.answerId) === String(ans.id);
             var isGuideSuggested = guideSuggestedId && String(ans.id) === guideSuggestedId;
             var isGuessSuggested = guessSuggestedId && String(ans.id) === guessSuggestedId;
-            var classes = 'wizard-answer-card';
-            if (isSelected) classes += ' wizard-answer-selected';
-            if (isGuideSuggested && !isSelected) classes += ' wizard-answer-guide-suggested';
-            else if (isGuessSuggested && !isSelected) classes += ' wizard-answer-suggested';
+            var classes = 'gx-wizard__card';
+            if (isSelected) classes += ' is-selected';
+            if (isGuideSuggested && !isSelected) classes += ' is-guide-suggested';
+            else if (isGuessSuggested && !isSelected) classes += ' is-suggested';
 
             var ratingBar = '';
             if (ans.rating !== null && ans.rating !== undefined) {
-                ratingBar = '<div class="wizard-rating-bar"><div class="wizard-rating-fill" style="width:' + ans.rating + '%"></div></div>';
+                ratingBar = '<span class="gx-progress__track"><span class="gx-progress__bar" style="width:' + Number(ans.rating) + '%"></span></span>';
             }
-
             var pills = '';
-            if (isSelected) pills += '<span class="wizard-answer-check">&#10003;</span>';
-            if (isGuessSuggested) pills += '<span class="wizard-answer-ai-tag">Based on previous answers</span>';
-            if (isGuideSuggested) pills += '<span class="wizard-answer-guide-tag">Based on Guide</span>';
+            if (isSelected) pills += '<span class="gx-badge gx-badge--success gx-badge--plain">' + icon('check') + '<span class="gx-sr-only">' +
+                escapeHtml(GX.t('assessmentWizard.selected', 'Selected')) + '</span></span>';
+            if (isGuessSuggested) pills += '<span class="gx-badge gx-badge--info gx-badge--plain">' + escapeHtml(GX.t('assessmentWizard.basedOnPrevious', 'Based on previous answers')) + '</span>';
+            if (isGuideSuggested) pills += '<span class="gx-badge gx-badge--warning gx-badge--plain">' + escapeHtml(GX.t('assessmentWizard.basedOnGuide', 'Based on guide')) + '</span>';
 
-            var html =
-                '<div class="' + classes + '" data-answer-id="' + ans.id + '" data-answer-text="' + escapeHtml(ans.answer) + '"' +
-                (ctrl.disabled ? '' : ' onclick="wizardSelectAnswer(\'' + ans.id + '\', \'' + escapeJsString(ans.answer) + '\')"') + '>' +
-                    '<div class="wizard-answer-card-top">' +
-                        '<span class="wizard-answer-name">' + escapeHtml(ans.answer) + '</span>' +
-                        '<span class="wizard-answer-pills">' + pills + '</span>' +
-                    '</div>' +
-                    (ans.description ? '<div class="wizard-answer-desc">' + escapeHtml(ans.description) + '</div>' : '') +
-                    ratingBar +
-                '</div>';
-            $answers.append(html);
+            $answers.append(
+                '<button type="button" class="' + classes + '" data-gx-wizard-answer="' + escapeHtml(String(ans.id)) +
+                '" data-answer-text="' + escapeHtml(ans.answer) + '" aria-pressed="' + (isSelected ? 'true' : 'false') + '"' +
+                (ctrl.disabled ? ' disabled' : '') + '>' +
+                '<span class="gx-wizard__cardtop"><span class="gx-wizard__cardname">' + escapeHtml(ans.answer) + '</span>' +
+                '<span class="gx-wizard__pills">' + pills + '</span></span>' +
+                (ans.description ? '<span class="gx-wizard__carddesc">' + escapeHtml(ans.description) + '</span>' : '') +
+                ratingBar + '</button>'
+            );
         });
 
-        // Show loading hint while guess is being fetched
         if (guessLoading) {
-            $answers.append(
-                '<div class="wizard-guess-loading-hint">' +
-                    '<span class="wizard-guess-spinner"></span>' +
-                    '<span>Analyzing previous answers...</span>' +
-                '</div>'
-            );
+            $answers.append('<p class="gx-wizard__hint"><span class="gx-spinner gx-spinner--sm" aria-hidden="true"></span><span>' +
+                escapeHtml(GX.t('assessmentWizard.analyzingPrevious', 'Analyzing previous answers…')) + '</span></p>');
         }
+    }
+
+    function guideHeader() {
+        return '<div class="gx-wizard__guidehead">' + icon('sparkles') + '<h3>' +
+            escapeHtml(GX.t('assessmentWizard.guide.title', 'AI guided assessment')) + '</h3></div>';
+    }
+
+    function guideLoadingHtml() {
+        return '<div class="gx-wizard__guidebox">' + guideHeader() +
+            '<p class="gx-wizard__hint"><span class="gx-spinner gx-spinner--sm" aria-hidden="true"></span><span>' +
+            escapeHtml(GX.t('assessmentWizard.guide.generating', 'Generating assessment questions…')) + '</span></p></div>';
     }
 
     function renderAIGuideSection(ctrl) {
         var $guide = $('#wizard-ai-guide');
         if (ctrl.disabled) {
-            $guide.html('<div class="wizard-guide-disabled"><span>&#128274;</span> This control is read-only and cannot be assessed here.</div>');
+            $guide.html('<div class="gx-alert gx-alert--warning">' + icon('lock') + '<div class="gx-alert__body">' +
+                escapeHtml(GX.t('assessmentWizard.readOnly', 'This control is read-only and cannot be assessed here.')) + '</div></div>');
             return;
         }
-
         var cached = wizardState.aiGuideCache[ctrl.controlId];
 
-        // Not yet started — auto-trigger fetch and show spinner
         if (!cached) {
-            $guide.html(
-                '<div class="wizard-guide-section wizard-guide-active">' +
-                    '<div class="wizard-guide-header">' +
-                        '<span class="wizard-guide-icon">&#128161;</span>' +
-                        '<span class="wizard-guide-title">AI Guided Assessment</span>' +
-                    '</div>' +
-                    '<div class="wizard-ai-guess-loading">' +
-                        '<div class="wizard-pulse-dot"></div>' +
-                        '<span>Generating assessment questions...</span>' +
-                    '</div>' +
-                '</div>'
-            );
+            // Not started yet: show the spinner and fetch
+            $guide.html(guideLoadingHtml());
             prefetchGuideForControl(ctrl);
             return;
         }
-
-        // Still loading
         if (cached.loading) {
-            $guide.html(
-                '<div class="wizard-guide-section wizard-guide-active">' +
-                    '<div class="wizard-guide-header">' +
-                        '<span class="wizard-guide-icon">&#128161;</span>' +
-                        '<span class="wizard-guide-title">AI Guided Assessment</span>' +
-                    '</div>' +
-                    '<div class="wizard-ai-guess-loading">' +
-                        '<div class="wizard-pulse-dot"></div>' +
-                        '<span>Generating assessment questions...</span>' +
-                    '</div>' +
-                '</div>'
-            );
+            $guide.html(guideLoadingHtml());
             return;
         }
-
-        // Failed
         if (cached.failed) {
-            $guide.html(
-                '<div class="wizard-guide-section wizard-guide-active">' +
-                    '<div class="wizard-guide-header">' +
-                        '<span class="wizard-guide-icon">&#128161;</span>' +
-                        '<span class="wizard-guide-title">AI Guided Assessment</span>' +
-                    '</div>' +
-                    '<p class="wizard-guide-error">Could not generate questions.</p>' +
-                    '<button type="button" class="wizard-guide-retry-btn" onclick="wizardStartGuide()">&#8635; Retry</button>' +
-                '</div>'
-            );
+            $guide.html('<div class="gx-wizard__guidebox">' + guideHeader() +
+                '<p class="gx-field-error" role="alert">' + escapeHtml(cached.message || GX.t('assessmentWizard.guide.failed', 'Could not generate questions.')) + '</p>' +
+                '<button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-gx-wizard="retry">' + icon('refresh') + '<span>' +
+                escapeHtml(GX.t('assessmentWizard.guide.retry', 'Retry')) + '</span></button></div>');
             return;
         }
-
-        // Questions ready
-        if (cached.questions) {
-            renderGuideQuestions(ctrl, cached.questions, cached.answers || {});
-        }
+        if (cached.questions) renderGuideQuestions(ctrl, cached.questions, cached.answers || {});
     }
 
     function renderGuideQuestions(ctrl, questions, userAnswers) {
-        var html = '<div class="wizard-guide-section wizard-guide-active">' +
-            '<div class="wizard-guide-header">' +
-                '<span class="wizard-guide-icon">&#128161;</span>' +
-                '<span class="wizard-guide-title">AI Guided Assessment</span>' +
-            '</div>' +
-            '<div class="wizard-guide-questions">';
-
-        questions.forEach(function(q, idx) {
-            var yesSelected = userAnswers[idx] === 'Yes' ? ' question-pill-selected' : '';
-            var noSelected = userAnswers[idx] === 'No' ? ' question-pill-selected' : '';
-            html +=
-                '<div class="wizard-guide-question">' +
-                    '<div class="wizard-guide-q-label">' + (idx + 1) + '. ' + escapeHtml(q) + '</div>' +
-                    '<div class="wizard-guide-q-pills">' +
-                        '<button type="button" class="question-pill' + yesSelected + '" data-q-idx="' + idx + '" data-value="Yes" onclick="wizardGuideAnswer(this)">Yes</button>' +
-                        '<button type="button" class="question-pill' + noSelected + '" data-q-idx="' + idx + '" data-value="No" onclick="wizardGuideAnswer(this)">No</button>' +
-                    '</div>' +
-                '</div>';
+        var html = '<div class="gx-wizard__guidebox">' + guideHeader() + '<div class="gx-guide__list">';
+        questions.forEach(function (q, idx) {
+            var yes = userAnswers[idx] === 'Yes';
+            var no = userAnswers[idx] === 'No';
+            html += '<div class="gx-guide__question">' +
+                '<p class="gx-guide__qlabel">' + (idx + 1) + '. ' + escapeHtml(q) + '</p>' +
+                '<div class="gx-guide__pills" role="group">' +
+                '<button type="button" class="gx-pill gx-pill--toggle' + (yes ? ' is-selected' : '') + '" data-gx-wizard-pill data-q-idx="' + idx + '" data-value="Yes" aria-pressed="' + yes + '">' +
+                escapeHtml(GX.t('assessmentWizard.guide.yes', 'Yes')) + '</button>' +
+                '<button type="button" class="gx-pill gx-pill--toggle' + (no ? ' is-selected' : '') + '" data-gx-wizard-pill data-q-idx="' + idx + '" data-value="No" aria-pressed="' + no + '">' +
+                escapeHtml(GX.t('assessmentWizard.guide.no', 'No')) + '</button></div></div>';
         });
-
-        // Check if all answered
         var allAnswered = questions.length > 0 && Object.keys(userAnswers).length === questions.length;
-        html += '<button type="button" class="guide-submit-answers-btn' + (allAnswered ? '' : ' disabled') + '" onclick="wizardSubmitGuide()"' +
-            (allAnswered ? '' : ' disabled') + '>Get AI Recommendation</button>';
-
-        html += '</div></div>';
+        html += '</div><button type="button" class="gx-btn gx-btn--primary" data-gx-wizard="submit-guide"' + (allAnswered ? '' : ' disabled') + '>' +
+            escapeHtml(GX.t('assessmentWizard.guide.recommend', 'Get AI recommendation')) + '</button></div>';
         $('#wizard-ai-guide').html(html);
     }
 
-    // ---- Wizard Actions ----
-    window.wizardSelectAnswer = function(answerId, answerText) {
-        var ctrl = wizardState.controls[wizardState.currentIndex];
+    /* ------------------------------------------------------------ actions */
+    function selectAnswer(answerId, answerText) {
+        var ctrl = currentControl();
         if (!ctrl || ctrl.disabled) return;
-
         ctrl.answerId = answerId;
         ctrl.answerText = answerText;
         ctrl.answered = true;
-
-        // Update card UI
         renderMaturityAnswerCards(ctrl);
-
-        // Save to backend
         saveCurrentAnswer();
-    };
+    }
 
-    // wizardStartGuide is now a retry/refresh — clears cache and re-fetches
-    window.wizardStartGuide = function() {
-        var ctrl = wizardState.controls[wizardState.currentIndex];
+    function retryGuide() {
+        var ctrl = currentControl();
         if (!ctrl) return;
         delete wizardState.aiGuideCache[ctrl.controlId];
         renderAIGuideSection(ctrl);
-    };
+    }
 
-    window.wizardGuideAnswer = function(btn) {
+    function guidePill(btn) {
         var $btn = $(btn);
-        var idx = $btn.data('q-idx');
-        var value = $btn.data('value');
-        var ctrl = wizardState.controls[wizardState.currentIndex];
+        var idx = $btn.attr('data-q-idx');
+        var ctrl = currentControl();
         if (!ctrl) return;
-
-        // Toggle selection
-        $btn.siblings('.question-pill').removeClass('question-pill-selected');
-        $btn.addClass('question-pill-selected');
-
-        // Store answer
+        $btn.siblings('.gx-pill').removeClass('is-selected').attr('aria-pressed', 'false');
+        $btn.addClass('is-selected').attr('aria-pressed', 'true');
         var cache = wizardState.aiGuideCache[ctrl.controlId];
         if (cache) {
-            cache.answers[idx] = value;
-            // Enable submit button if all answered
+            cache.answers[idx] = $btn.attr('data-value');
             var allAnswered = cache.questions.length > 0 && Object.keys(cache.answers).length === cache.questions.length;
-            var $submit = $btn.closest('.wizard-guide-questions').find('.guide-submit-answers-btn');
-            if (allAnswered) {
-                $submit.removeClass('disabled').prop('disabled', false);
-            }
+            if (allAnswered) $btn.closest('.gx-wizard__guidebox').find('[data-gx-wizard="submit-guide"]').prop('disabled', false);
         }
-    };
+    }
 
-    window.wizardSubmitGuide = function() {
-        var ctrl = wizardState.controls[wizardState.currentIndex];
+    function submitGuide() {
+        var ctrl = currentControl();
         if (!ctrl) return;
-
         var cache = wizardState.aiGuideCache[ctrl.controlId];
         if (!cache || !cache.questions) return;
 
         var answers = [];
         for (var i = 0; i < cache.questions.length; i++) {
             if (!cache.answers[i]) {
-                alert('Please answer all questions.');
+                GX.toast(GX.t('assessmentWizard.guide.answerAll', 'Please answer all questions.'), 'warning');
                 return;
             }
             answers.push(cache.answers[i]);
         }
 
-        var $guide = $('#wizard-ai-guide');
-        $guide.find('.guide-submit-answers-btn').prop('disabled', true).text('Analyzing...');
+        var $submit = $('#wizard-ai-guide').find('[data-gx-wizard="submit-guide"]');
+        $submit.prop('disabled', true).text(GX.t('assessmentWizard.guide.analyzing', 'Analyzing…'));
 
-        $.ajax({
-            url: '/assessment/generate-answer-from-guide',
-            type: 'POST',
-            contentType: 'application/json',
-            data: JSON.stringify({
-                controlId: ctrl.controlId,
-                controlName: ctrl.controlName,
-                securityCatalogId: wizardState.securityCatalogId,
-                questions: cache.questions,
-                answers: answers,
-                maturityModelAnswers: wizardState.maturityAnswers
-            }),
-            success: function(resp) {
-                if (resp && resp.proposedAnswerId) {
-                    // Store guide suggestion and highlight the pill — user still clicks to select
-                    cache.guideSuggestedAnswerId = resp.proposedAnswerId;
-                    renderMaturityAnswerCards(ctrl);
-                    $guide.find('.guide-submit-answers-btn').prop('disabled', true).text('Analyzed \u2713');
-
-                    // Use the comment returned alongside the proposal (no extra round-trip needed).
-                    // Save immediately to server so the SSE broadcast triggered by the subsequent
-                    // answer save already contains the comment.
-                    if (resp.comment) {
-                        $('#wizard-comment-input').val(resp.comment);
-                        // Cancel any pending debounce timer so the immediate save wins
-                        if (window._commentSaveTimers && window._commentSaveTimers[ctrl.controlId]) {
-                            clearTimeout(window._commentSaveTimers[ctrl.controlId]);
-                            delete window._commentSaveTimers[ctrl.controlId];
-                        }
-                        var csrfMeta = document.querySelector('meta[name="_csrf"]');
-                        var csrfHeaderMeta = document.querySelector('meta[name="_csrf_header"]');
-                        var csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
-                        var csrfHeaderName = csrfHeaderMeta ? csrfHeaderMeta.getAttribute('content') : 'X-CSRF-TOKEN';
-                        var headers = { 'Content-Type': 'application/json' };
-                        headers[csrfHeaderName] = csrfToken;
-                        fetch('/assessment/' + wizardState.assessmentId + '/control/' + ctrl.controlId + '/comment', {
-                            method: 'PUT',
-                            headers: headers,
-                            body: JSON.stringify({ comment: resp.comment })
-                        }).then(function() {
-                            ctrl.comment = resp.comment;
-                            // Sync to main page textarea
-                            var $ta = $('textarea.comment-textarea[data-control-id="' + ctrl.controlId + '"]');
-                            if ($ta.length && !$ta.prop('disabled')) { $ta.val(resp.comment); }
-                        });
-                    }
-                }
-            },
-            error: function() {
-                $guide.find('.guide-submit-answers-btn').prop('disabled', false).text('Get AI Recommendation');
-                alert('Error analyzing answers. Please try again.');
+        postJson('/assessment/generate-answer-from-guide', {
+            controlId: ctrl.controlId,
+            controlName: ctrl.controlName,
+            securityCatalogId: wizardState.securityCatalogId,
+            questions: cache.questions,
+            answers: answers,
+            maturityModelAnswers: wizardState.maturityAnswers
+        }, function (resp) {
+            if (!(resp && resp.proposedAnswerId)) {
+                $('#wizard-ai-guide').find('[data-gx-wizard="submit-guide"]').prop('disabled', false).text(GX.t('assessmentWizard.guide.recommend', 'Get AI recommendation'));
+                GX.toast(GX.t('assessmentWizard.guide.error', 'Error analyzing the answers. Please try again.'), 'danger');
+                return;
             }
-        });
-    };
+            // Highlight the suggestion - the user still has to select it
+            cache.guideSuggestedAnswerId = resp.proposedAnswerId;
+            renderMaturityAnswerCards(ctrl);
+            $('#wizard-ai-guide').find('[data-gx-wizard="submit-guide"]').prop('disabled', true).text(GX.t('assessmentWizard.guide.analyzed', 'Analyzed'));
 
-    // ---- Navigation ----
-    window.wizardNext = function() {
+            // The proposal carries a comment; save it immediately so the SSE broadcast of the following answer save contains it
+            if (resp.comment) {
+                $('#wizard-comment-input').val(resp.comment);
+                cancelPendingCommentSave(ctrl.controlId);
+                putComment(ctrl.controlId, resp.comment).then(function () {
+                    ctrl.comment = resp.comment;
+                    var $ta = $('textarea.comment-textarea[data-control-id="' + ctrl.controlId + '"]');
+                    if ($ta.length && !$ta.prop('disabled')) $ta.val(resp.comment);
+                });
+            }
+        }, function (xhr) {
+            $('#wizard-ai-guide').find('[data-gx-wizard="submit-guide"]').prop('disabled', false).text(GX.t('assessmentWizard.guide.recommend', 'Get AI recommendation'));
+            GX.toast(serverMessage(xhr) || GX.t('assessmentWizard.guide.error', 'Error analyzing the answers. Please try again.'), 'danger');
+        });
+    }
+
+    /* ----------------------------------------------------------- navigation */
+    function advance() {
         saveCurrentComment();
         wizardState.currentIndex++;
         if (wizardState.currentIndex >= wizardState.controls.length) {
@@ -670,187 +569,26 @@
         }
         renderCurrentControl();
         prefetchNextGuesses();
-    };
+    }
 
-    window.wizardPrev = function() {
+    function goPrevious() {
         saveCurrentComment();
         if (wizardState.currentIndex > 0) {
             wizardState.currentIndex--;
             renderCurrentControl();
         }
-    };
+    }
 
-    window.wizardSkip = function() {
-        saveCurrentComment();
-        wizardState.currentIndex++;
-        if (wizardState.currentIndex >= wizardState.controls.length) {
-            renderWizardComplete();
-            return;
-        }
-        renderCurrentControl();
-        prefetchNextGuesses();
-    };
-
-    window.wizardGoTo = function(index) {
+    function goTo(index) {
         if (index >= 0 && index < wizardState.controls.length) {
             saveCurrentComment();
             wizardState.currentIndex = index;
             renderCurrentControl();
             prefetchNextGuesses();
         }
-    };
-
-    window.closeAssessmentWizard = function() {
-        wizardState.active = false;
-
-        var ctrl = wizardState.controls[wizardState.currentIndex];
-        var comment = (ctrl && !ctrl.disabled) ? ($('#wizard-comment-input').val() || '') : null;
-        var commentChanged = ctrl && !ctrl.disabled && comment !== null && comment !== ctrl.comment;
-
-        if (commentChanged) {
-            ctrl.comment = comment;
-            // Update main page textarea immediately (visual sync)
-            var $textarea = $('textarea.comment-textarea[data-control-id="' + ctrl.controlId + '"]');
-            if ($textarea.length && !$textarea.prop('disabled')) {
-                $textarea.val(comment);
-            }
-            // Cancel any debounce timer for this control to avoid a double-save after reload
-            if (window._commentSaveTimers && window._commentSaveTimers[ctrl.controlId]) {
-                clearTimeout(window._commentSaveTimers[ctrl.controlId]);
-                delete window._commentSaveTimers[ctrl.controlId];
-            }
-            // Save directly (not via debounce) then reload
-            var csrfMeta = document.querySelector('meta[name="_csrf"]');
-            fetch('/assessment/' + wizardState.assessmentId + '/control/' + ctrl.controlId + '/comment', {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-Token': csrfMeta ? csrfMeta.getAttribute('content') : ''
-                },
-                body: JSON.stringify({ comment: comment })
-            }).finally(function() {
-                $('#wizard-modal-bg').css('display', 'none');
-                window.location.reload();
-            });
-        } else {
-            $('#wizard-modal-bg').css('display', 'none');
-            // Reload to sync all changes
-            window.location.reload();
-        }
-    };
-
-    // ---- Save Logic ----
-    function saveCurrentAnswer() {
-        var ctrl = wizardState.controls[wizardState.currentIndex];
-        if (!ctrl || !ctrl.answerId || ctrl.disabled) return;
-
-        var assessmentId = wizardState.assessmentId;
-        if (!assessmentId) return;
-
-        // Also update the DOM dropdown on the main page
-        var $select = $('select.answer-select[data-control-id="' + ctrl.controlId + '"]');
-        if ($select.length) {
-            $select.val(ctrl.answerId).trigger('change');
-        }
-
-        // Update answered count
-        wizardState.answeredCount = wizardState.controls.filter(function(c) { return c.answered; }).length;
-        updateWizardProgress();
     }
 
-    window.wizardClearComment = function() {
-        $('#wizard-comment-input').val('');
-        saveCurrentComment();
-    };
-
-    function saveCurrentComment() {
-        var ctrl = wizardState.controls[wizardState.currentIndex];
-        if (!ctrl || ctrl.disabled) return;
-
-        var comment = $('#wizard-comment-input').val() || '';
-        if (comment !== ctrl.comment) {
-            ctrl.comment = comment;
-
-            // Save comment to the main page textarea
-            var $textarea = $('textarea.comment-textarea[data-control-id="' + ctrl.controlId + '"]');
-            if ($textarea.length && !$textarea.prop('disabled')) {
-                $textarea.val(comment).trigger('input');
-            }
-        }
-    }
-
-    // ---- Progress & Navigation UI ----
-    function updateWizardProgress() {
-        var current = wizardState.currentIndex + 1;
-        var total = wizardState.controls.length;
-        var answered = wizardState.controls.filter(function(c) { return c.answered; }).length;
-        var pct = total > 0 ? Math.round((answered / total) * 100) : 0;
-
-        $('#wizard-progress-current').text(current);
-        $('#wizard-progress-total').text(total);
-        $('#wizard-progress-answered').text(answered);
-        $('#wizard-progress-pct').text(pct + '%');
-        $('#wizard-progress-bar-fill').css('width', pct + '%');
-
-        // Update minimap
-        renderMinimap();
-    }
-
-    function updateNavigationState() {
-        var isFirst = wizardState.currentIndex === 0;
-        var isLast = wizardState.currentIndex >= wizardState.controls.length - 1;
-
-        $('#wizard-prev-btn').prop('disabled', isFirst);
-        $('#wizard-next-btn').prop('disabled', isLast).text(isLast ? 'Finish' : 'Next →');
-    }
-
-    function renderMinimap() {
-        var $map = $('#wizard-minimap');
-        $map.empty();
-        var maxVisible = 50; // Show dots for up to 50 controls
-        var step = wizardState.controls.length > maxVisible ? Math.ceil(wizardState.controls.length / maxVisible) : 1;
-
-        for (var i = 0; i < wizardState.controls.length; i += step) {
-            var ctrl = wizardState.controls[i];
-            var classes = 'wizard-minimap-dot';
-            if (i === wizardState.currentIndex) classes += ' current';
-            else if (ctrl.answered) classes += ' answered';
-            else if (ctrl.disabled) classes += ' disabled';
-
-            $map.append('<span class="' + classes + '" title="' + escapeHtml(ctrl.controlName) +
-                '" data-idx="' + i + '" onclick="wizardGoTo(' + i + ')"></span>');
-        }
-    }
-
-    // ---- Completion View ----
-    function renderWizardComplete() {
-        var answered = wizardState.controls.filter(function(c) { return c.answered; }).length;
-        var total = wizardState.controls.length;
-        var pct = total > 0 ? Math.round((answered / total) * 100) : 0;
-
-        var $info = $('#wizard-control-info');
-        $info.html(
-            '<div class="wizard-complete">' +
-                '<div class="wizard-complete-icon">&#127942;</div>' +
-                '<h3>Assessment Wizard Complete</h3>' +
-                '<p class="wizard-complete-summary">' +
-                    'You have answered <strong>' + answered + '</strong> of <strong>' + total + '</strong> controls (' + pct + '% complete).' +
-                '</p>' +
-                (pct < 100 ?
-                    '<p class="wizard-complete-hint">Some controls are still unanswered. You can close the wizard and continue manually, or restart to review them.</p>' +
-                    '<button type="button" class="btn-action" onclick="wizardGoToFirstUnanswered()">Review Unanswered</button>'
-                    : '<p class="wizard-complete-hint">All controls have been assessed. You can close this wizard now.</p>'
-                ) +
-            '</div>'
-        );
-        $('#wizard-ai-guess').html('');
-        $('#wizard-answer-cards').html('');
-        $('#wizard-comment-area').html('');
-        $('#wizard-ai-guide').html('');
-        updateWizardProgress();
-    }
-
-    window.wizardGoToFirstUnanswered = function() {
+    function goToFirstUnanswered() {
         for (var i = 0; i < wizardState.controls.length; i++) {
             if (!wizardState.controls[i].answered && !wizardState.controls[i].disabled) {
                 wizardState.currentIndex = i;
@@ -859,29 +597,159 @@
                 return;
             }
         }
-        // All answered
         renderWizardComplete();
-    };
+    }
 
-    // ---- Loading overlay ----
+    /* ------------------------------------------------------------ saving */
+    function saveCurrentAnswer() {
+        var ctrl = currentControl();
+        if (!ctrl || !ctrl.answerId || ctrl.disabled) return;
+        if (!wizardState.assessmentId) return;
+
+        // The page drop-down is the single save path (its change handler persists the answer)
+        var $select = $('select.answer-select[data-control-id="' + ctrl.controlId + '"]');
+        if ($select.length) $select.val(ctrl.answerId).trigger('change');
+
+        wizardState.answeredCount = wizardState.controls.filter(function (c) { return c.answered; }).length;
+        updateWizardProgress();
+    }
+
+    function saveCurrentComment() {
+        var ctrl = currentControl();
+        if (!ctrl || ctrl.disabled) return;
+        var comment = $('#wizard-comment-input').val() || '';
+        if (comment !== ctrl.comment) {
+            ctrl.comment = comment;
+            // ui/gx-autosave.js listens for native "input" events (jQuery trigger() would not reach it)
+            var $textarea = $('textarea.comment-textarea[data-control-id="' + ctrl.controlId + '"]');
+            if ($textarea.length && !$textarea.prop('disabled')) {
+                $textarea.val(comment);
+                $textarea[0].dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        }
+    }
+
+    function clearComment() {
+        $('#wizard-comment-input').val('');
+        saveCurrentComment();
+    }
+
+    /* ------------------------------------------------------ progress and nav UI */
+    function updateWizardProgress() {
+        var total = wizardState.controls.length;
+        var answered = wizardState.controls.filter(function (c) { return c.answered; }).length;
+        var pct = total > 0 ? Math.round((answered / total) * 100) : 0;
+
+        $('#wizard-progress-control').text(GX.t('assessmentWizard.progress.control', 'Control {0} of {1}', [wizardState.currentIndex + 1, total]));
+        $('#wizard-progress-answered').text(GX.t('assessmentWizard.progress.answered', '{0} answered', [answered]));
+        $('#wizard-progress-pct').text(pct + '%');
+        $('#wizard-progress-bar-fill').css('width', pct + '%');
+        renderMinimap();
+    }
+
+    function updateNavigationState() {
+        var isFirst = wizardState.currentIndex === 0;
+        var isLast = wizardState.currentIndex >= wizardState.controls.length - 1;
+        $('#wizard-prev-btn').prop('disabled', isFirst);
+        $('#wizard-next-btn').prop('disabled', isLast);
+        $('#wizard-next-label').text(isLast ? GX.t('assessmentWizard.finish', 'Finish') : GX.t('assessmentWizard.next', 'Next'));
+    }
+
+    function renderMinimap() {
+        var $map = $('#wizard-minimap').empty();
+        var maxVisible = 50;
+        var step = wizardState.controls.length > maxVisible ? Math.ceil(wizardState.controls.length / maxVisible) : 1;
+        for (var i = 0; i < wizardState.controls.length; i += step) {
+            var ctrl = wizardState.controls[i];
+            var classes = 'gx-wizard__dot';
+            if (i === wizardState.currentIndex) classes += ' is-current';
+            else if (ctrl.answered) classes += ' is-answered';
+            else if (ctrl.disabled) classes += ' is-disabled';
+            $map.append($('<button type="button"/>').addClass(classes).attr('data-gx-wizard-goto', i)
+                .attr('title', ctrl.controlName).attr('aria-label', ctrl.controlName)
+                .attr('aria-current', i === wizardState.currentIndex ? 'step' : null));
+        }
+    }
+
+    function renderWizardComplete() {
+        var answered = wizardState.controls.filter(function (c) { return c.answered; }).length;
+        var total = wizardState.controls.length;
+        var pct = total > 0 ? Math.round((answered / total) * 100) : 0;
+
+        $('#wizard-control-info').html(
+            '<div class="gx-empty gx-empty--compact">' +
+            '<span class="gx-empty__icon"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-check-circle"/></svg></span>' +
+            '<h3 class="gx-empty__title">' + escapeHtml(GX.t('assessmentWizard.complete.title', 'Assessment wizard complete')) + '</h3>' +
+            '<p>' + escapeHtml(GX.t('assessmentWizard.complete.summary', 'You have answered {0} of {1} controls ({2}% complete).', [answered, total, pct])) + '</p>' +
+            (pct < 100
+                ? '<p>' + escapeHtml(GX.t('assessmentWizard.complete.hintOpen', 'Some controls are still unanswered. You can close the wizard and continue manually, or review them now.')) + '</p>' +
+                  '<button type="button" class="gx-btn gx-btn--primary" data-gx-wizard="review-unanswered">' +
+                  escapeHtml(GX.t('assessmentWizard.complete.review', 'Review unanswered')) + '</button>'
+                : '<p>' + escapeHtml(GX.t('assessmentWizard.complete.hintDone', 'All controls have been assessed. You can close this wizard now.')) + '</p>') +
+            '</div>'
+        );
+        $('#wizard-answer-cards, #wizard-comment-area, #wizard-ai-guide').empty();
+        updateWizardProgress();
+    }
+
     function showWizardLoading(text) {
-        $('#wizard-loading-overlay').addClass('active');
-        $('#wizard-loading-label').text(text || 'Loading...');
+        $('#wizard-loading-overlay').addClass('is-active');
+        $('#wizard-loading-label').text(text || GX.t('assessmentWizard.loading.default', 'Loading…'));
     }
 
     function hideWizardLoading() {
-        $('#wizard-loading-overlay').removeClass('active');
+        $('#wizard-loading-overlay').removeClass('is-active');
     }
 
-    // ---- Helpers ----
-    function escapeHtml(str) {
-        if (!str) return '';
-        return $('<span/>').text(str).html();
-    }
+    /* --------------------------------------------------------------- events */
+    document.addEventListener('click', function (e) {
+        var target = e.target;
+        if (!target || !target.closest) return;
 
-    function escapeJsString(str) {
-        if (!str) return '';
-        return str.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\"');
-    }
+        var action = target.closest('[data-gx-wizard]');
+        if (action) {
+            switch (action.getAttribute('data-gx-wizard')) {
+                case 'open': openWizard(); break;
+                case 'close': closeWizard(); break;
+                case 'prev': goPrevious(); break;
+                case 'next':
+                case 'skip': advance(); break;
+                case 'clear-comment': clearComment(); break;
+                case 'retry': retryGuide(); break;
+                case 'submit-guide': submitGuide(); break;
+                case 'review-unanswered': goToFirstUnanswered(); break;
+                default: break;
+            }
+            return;
+        }
+        var card = target.closest('[data-gx-wizard-answer]');
+        if (card) {
+            selectAnswer(card.getAttribute('data-gx-wizard-answer'), card.getAttribute('data-answer-text'));
+            return;
+        }
+        var pill = target.closest('[data-gx-wizard-pill]');
+        if (pill) {
+            guidePill(pill);
+            return;
+        }
+        var dot = target.closest('[data-gx-wizard-goto]');
+        if (dot) goTo(parseInt(dot.getAttribute('data-gx-wizard-goto'), 10));
+    });
 
+    document.addEventListener('DOMContentLoaded', function () {
+        var dialog = document.getElementById('wizard-dialog');
+        if (dialog) dialog.addEventListener('cancel', onCancel);
+    });
+
+    window.addEventListener('load', function () {
+        var id = null;
+        try {
+            id = window.sessionStorage.getItem(FOCUS_KEY);
+            window.sessionStorage.removeItem(FOCUS_KEY);
+        } catch (e) { /* storage unavailable */ }
+        var opener = id ? document.getElementById(id) : null;
+        if (opener) opener.focus();
+    });
+
+    ui.openWizard = openWizard;
 })();

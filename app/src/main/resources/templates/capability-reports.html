@@ -1,137 +1,94 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title>Capability Reports</title>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta name="_csrf" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{capabilityReports.pageTitle}">Capability reports</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title">Capability Reports</h1>
-    <p class="text-muted">Capability reports aggregate assessment scores across org units scoped to your defined security capabilities.</p>
 
-    <div class="general-button-bar">
-        <a href="/capability-report/create" class="btn-action">Create New Report</a>
-    </div>
-
-    <div th:if="${#lists.isEmpty(reports)}" class="no-results">
-        <p>No capability reports defined yet.</p>
-        <a href="/capability-report/create">Create the first one</a>
-    </div>
-
-    <table th:if="${not #lists.isEmpty(reports)}" class="table" id="reportsTable">
-        <thead>
-            <tr>
-                <th>Name</th>
-                <th>Description</th>
-                <th>Catalog</th>
-                <th>Org Unit</th>
-                <th>Capabilities</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr th:each="report : ${reports}">
-                <td th:text="${report.name}"></td>
-                <td th:text="${report.description}"></td>
-                <td th:text="${report.securityCatalog != null ? report.securityCatalog.name : '—'}"></td>
-                <td th:text="${report.orgUnit != null ? report.orgUnit.name : '—'}"></td>
-                <td th:text="${#lists.size(report.capabilities)}"></td>
-                <td>
-                    <div class="flex-row gap-sm">
-                        <a th:href="@{'/capability-report/calculate-progress'(id=${report.id})}" class="btn-action">Calculate</a>
-                        <a th:href="@{'/capability-report/edit'(id=${report.id})}" class="btn-edit">Edit</a>
-                        <button type="button" class="btn-danger"
-                                th:data-id="${report.id}"
-                                th:data-name="${report.name}"
-                                onclick="handleDeleteClick(event)">Delete</button>
-                    </div>
-                </td>
-            </tr>
-        </tbody>
-    </table>
-</div>
-
-<!-- Delete Confirmation Modal -->
-<div id="deleteModal" class="modal-bg">
-    <div class="modal-popup-confirmation">
-        <h3>Confirm Deletion</h3>
-        <p>Are you sure you want to delete <strong id="reportName"></strong>?</p>
-        <p class="text-muted">This action cannot be undone.</p>
-        <div class="modal-btn-row">
-            <button type="button" class="btn-cancel" onclick="closeDeleteModal()">Cancel</button>
-            <button type="button" class="btn-danger" onclick="confirmDelete()">Delete</button>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{capabilityReports.pageTitle}">Capability reports</h1>
+            <p class="gx-page-header__subtitle" th:text="#{capabilityReports.subtitle}">Capability reports aggregate assessment scores across org units, scoped to your defined security capabilities.</p>
         </div>
-    </div>
-</div>
-
-<!-- Result Modal -->
-<div id="resultModal" class="modal-bg">
-    <div class="modal-popup-confirmation">
-        <h3 id="resultTitle">Success</h3>
-        <p id="resultMessage"></p>
-        <div class="modal-btn-row">
-            <button type="button" class="btn-action" onclick="closeResultModal()">Close</button>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--primary" href="/capability-report/create">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{capabilityReports.action.create}">Create report</span>
+            </a>
         </div>
-    </div>
-</div>
+    </header>
 
-<script>
-    let pendingDeleteId = null;
+    <section class="gx-card" aria-labelledby="capabilityReportsTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="capabilityReportsTitle" th:text="#{capabilityReports.list.title}">Defined reports</h2>
+                <p class="gx-card__subtitle" th:text="#{capabilityReports.list.subtitle}">Calculate a report to see the current scores per capability.</p>
+            </div>
+            <span class="gx-toolbar__meta" th:text="#{capabilityReports.count(${#lists.size(reports)})}"></span>
+        </div>
 
-    function handleDeleteClick(event) {
-        const btn = event.currentTarget;
-        pendingDeleteId = btn.getAttribute('data-id');
-        document.getElementById('reportName').textContent = btn.getAttribute('data-name');
-        document.getElementById('deleteModal').style.display = 'flex';
-    }
+        <div th:if="${#lists.isEmpty(reports)}" class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-target"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{capabilityReports.empty.title}">No capability reports defined yet</h3>
+            <p th:text="#{capabilityReports.empty.text}">Create a report to see how well your security capabilities are covered.</p>
+            <a class="gx-btn gx-btn--primary" href="/capability-report/create" th:text="#{capabilityReports.empty.action}">Create the first report</a>
+        </div>
 
-    function closeDeleteModal() {
-        document.getElementById('deleteModal').style.display = 'none';
-        pendingDeleteId = null;
-    }
+        <div th:if="${not #lists.isEmpty(reports)}" class="gx-table-wrap">
+            <table class="gx-table" id="reportsTable" data-gx-sortable>
+                <caption class="gx-sr-only" th:text="#{capabilityReports.list.title}">Defined reports</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" data-sort="text" th:text="#{capabilityReports.col.name}">Name</th>
+                        <th scope="col" data-sort="text" th:text="#{capabilityReports.col.description}">Description</th>
+                        <th scope="col" data-sort="text" th:text="#{capabilityReports.col.catalog}">Catalog</th>
+                        <th scope="col" data-sort="text" th:text="#{capabilityReports.col.orgUnit}">Org unit</th>
+                        <th scope="col" data-sort="number" class="gx-table__num" th:text="#{capabilityReports.col.capabilities}">Capabilities</th>
+                        <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="report : ${reports}">
+                        <td class="gx-table__primary" th:text="${report.name}"></td>
+                        <td th:text="${report.description}"></td>
+                        <td th:text="${report.securityCatalog != null ? report.securityCatalog.name : '—'}"></td>
+                        <td th:text="${report.orgUnit != null ? report.orgUnit.name : '—'}"></td>
+                        <td class="gx-table__num" th:text="${#lists.size(report.capabilities)}"></td>
+                        <td class="gx-table__actions">
+                            <a class="gx-btn gx-btn--secondary gx-btn--sm"
+                               th:href="@{'/capability-report/calculate-progress'(id=${report.id})}"
+                               th:aria-label="#{capabilityReports.action.calculateNamed(${report.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-gauge"/></svg>
+                                <span th:text="#{capabilityReports.action.calculate}">Calculate</span>
+                            </a>
+                            <a class="gx-btn gx-btn--ghost gx-btn--sm"
+                               th:href="@{'/capability-report/edit'(id=${report.id})}"
+                               th:aria-label="#{capabilityReports.action.editNamed(${report.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>
+                                <span th:text="#{common.edit}">Edit</span>
+                            </a>
+                            <button type="button" class="gx-btn gx-btn--danger-ghost gx-btn--sm" data-gx-delete
+                                    th:data-id="${report.id}" th:data-name="${report.name}"
+                                    th:aria-label="#{capabilityReports.action.deleteNamed(${report.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                                <span th:text="#{common.delete}">Delete</span>
+                            </button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
 
-    function confirmDelete() {
-        if (!pendingDeleteId) return;
-        const idToDelete = pendingDeleteId;
-        closeDeleteModal();
-
-        const csrfToken = document.querySelector('meta[name="_csrf"]').getAttribute('content');
-        const csrfHeader = document.querySelector('meta[name="_csrf_header"]').getAttribute('content');
-
-        fetch('/capability-report/delete', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                [csrfHeader]: csrfToken
-            },
-            body: 'id=' + encodeURIComponent(idToDelete)
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                showResultModal('Deleted', 'The capability report has been deleted.', true);
-            } else {
-                showResultModal(data.title || 'Error', data.message || 'Delete failed.', false);
-            }
-        })
-        .catch(() => showResultModal('Error', 'An unexpected error occurred.', false));
-    }
-
-    function showResultModal(title, message, reload) {
-        document.getElementById('resultTitle').textContent = title;
-        document.getElementById('resultMessage').textContent = message;
-        document.getElementById('resultModal').style.display = 'flex';
-        if (reload) setTimeout(() => location.reload(), 1500);
-    }
-
-    function closeResultModal() {
-        document.getElementById('resultModal').style.display = 'none';
-    }
-</script>
+<script th:src="@{/ui/pages/capability-reports.js(v=${appVersion})}"></script>
 </body>
 </html>

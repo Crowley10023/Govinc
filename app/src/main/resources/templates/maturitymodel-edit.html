@@ -1,55 +1,63 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}"
+      th:with="isEdit=${maturityModel.id != null and maturityModel.id > 0}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title>Edit Maturity Model</title>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="${isEdit} ? #{maturityModels.edit.title} : #{maturityModels.create.title}">Maturity model</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title" th:text="${maturityModel.id != null && maturityModel.id > 0 ? 'Edit Maturity Model' : 'Create Maturity Model'}"></h1>
-    <div style="max-width:600px;">
-        <form th:object="${maturityModel}" action="/maturitymodel/save" method="post">
+
+<main id="gx-main" class="gx gx-page gx-form-page">
+    <header class="gx-page-header">
+        <div>
+            <nav th:aria-label="#{common.breadcrumb}">
+                <ol class="gx-breadcrumb">
+                    <li><a href="/maturitymodel/list" th:text="#{maturityModels.pageTitle}">Maturity models</a></li>
+                    <li aria-current="page" th:text="${isEdit} ? #{maturityModels.edit.title} : #{maturityModels.create.title}">Maturity model</li>
+                </ol>
+            </nav>
+            <h1 class="gx-page-header__title" th:text="${isEdit} ? #{maturityModels.edit.title} : #{maturityModels.create.title}">Maturity model</h1>
+            <p class="gx-page-header__subtitle" th:text="#{maturityModels.edit.subtitle}">Name the model and choose the maturity answers it offers.</p>
+        </div>
+    </header>
+
+    <section class="gx-card gx-card--narrow">
+        <form class="gx-form gx-card__body gx-card__body--pad" th:object="${maturityModel}" th:action="@{/maturitymodel/save}" method="post">
             <input type="hidden" th:field="*{id}" />
-            <div class="form-group">
-                <label for="name">Name</label>
-                <input id="name" th:field="*{name}" required/>
+
+            <div class="gx-field">
+                <label class="gx-label" for="name"><span th:text="#{maturityModels.field.name}">Name</span><span class="gx-required" aria-hidden="true">*</span></label>
+                <input class="gx-input" type="text" id="name" th:field="*{name}" required />
             </div>
-            <div class="form-group">
-                <label for="description">Description</label>
-                <textarea id="description" th:field="*{description}" required></textarea>
+
+            <div class="gx-field">
+                <label class="gx-label" for="description"><span th:text="#{maturityModels.field.description}">Description</span><span class="gx-required" aria-hidden="true">*</span></label>
+                <textarea class="gx-textarea" id="description" rows="3" th:field="*{description}" required></textarea>
             </div>
-            <div class="form-group">
-                <label for="maturityAnswers">Maturity Answers</label>
-                <select id="maturityAnswers" name="maturityAnswers[]" multiple size="7">
-                    <option th:each="ans : ${allAnswers}"
-                            th:value="${ans.id}"
-                            th:text="${ans.answer} + ' (' + ${ans.description} + ')'"
-                            th:selected="${maturityModel.maturityAnswers.contains(ans)}">
-                    </option>
-                </select>
+
+            <div class="gx-field" role="group" aria-labelledby="maturityAnswersLabel" aria-describedby="maturityAnswersHint">
+                <span class="gx-label" id="maturityAnswersLabel" th:text="#{maturityModels.field.answers}">Maturity answers</span>
+                <div class="gx-checklist" id="maturityAnswers" th:unless="${#lists.isEmpty(allAnswers)}">
+                    <label class="gx-check-row" th:each="ans : ${allAnswers}">
+                        <input type="checkbox" name="maturityAnswers" th:value="${ans.id}"
+                               th:checked="${maturityModel.maturityAnswers.contains(ans)}">
+                        <span th:text="#{maturityModels.field.answers.option(${ans.answer}, ${ans.description})}"></span>
+                    </label>
+                </div>
+                <p class="gx-hint" th:if="${#lists.isEmpty(allAnswers)}" th:text="#{maturityModels.field.answers.empty}">No maturity answers defined yet.</p>
+                <span class="gx-hint" id="maturityAnswersHint" th:text="#{maturityModels.field.answers.hint}">Tick every answer that belongs to this model.</span>
             </div>
-            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
-            <div class="form-actions">
-                <button type="submit" class="btn-submit">Save</button>
-                <a href="/maturitymodel/list" class="btn-cancel">Cancel</a>
+
+            <div class="gx-form-actions">
+                <a class="gx-btn gx-btn--secondary" href="/maturitymodel/list" th:text="#{common.cancel}">Cancel</a>
+                <button type="submit" class="gx-btn gx-btn--primary" th:text="#{common.save}">Save</button>
             </div>
         </form>
-    </div>
-</div>
-<script>
-// Debug code to display form data on submit
-const form = document.querySelector('form');
-if(form) {
-  form.addEventListener('submit', function(e) {
-    const formData = new FormData(form);
-    const entries = Array.from(formData.entries());
-    console.log('Submitting form data:', entries);
-    // alert('JS FormData Debug (see browser console):\n' + JSON.stringify(entries));
-  });
-}
-</script>
+    </section>
+</main>
 </body>
 </html>

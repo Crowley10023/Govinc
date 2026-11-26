@@ -1,192 +1,165 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <title>API Key Management</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="_csrf" th:content="${_csrf.token}" />
+    <meta name="_csrf_header" th:content="${_csrf.headerName}" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{apiKeys.pageTitle}">API keys</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
 
-<div id="statusMessage" class="status-message-bar" style="display:none;"></div>
-
-<div class="container">
-    <h1 class="page-title">API Key Management</h1>
-    <p class="text-muted">Create and manage API keys for external systems using the assessment export API.</p>
-
-    <div class="section-card" style="max-width:900px; margin-bottom:1.5em;">
-        <h3>Create API Key</h3>
-        <div style="display:flex; gap:0.6em; align-items:flex-end; flex-wrap:wrap;">
-            <div class="form-group" style="min-width:320px; margin:0;">
-                <label for="keyName">Name</label>
-                <input id="keyName" class="form-control" type="text" maxlength="120" placeholder="Example: PowerBI Integration">
-            </div>
-            <button type="button" class="btn-submit" onclick="createApiKey()">Generate API Key</button>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{apiKeys.pageTitle}">API keys</h1>
+            <p class="gx-page-header__subtitle" th:text="#{apiKeys.subtitle}">Create and manage API keys for external systems using the assessment export API.</p>
         </div>
+    </header>
 
-        <div id="newKeyPanel" style="display:none; margin-top:1em; padding:1em; background:#eef8ff; border:1px solid #b7dfff; border-radius:6px;">
-            <div style="font-weight:700; margin-bottom:0.4em;">New API key generated (shown only once)</div>
-            <div style="display:flex; gap:0.5em; align-items:center; flex-wrap:wrap;">
-                <input id="newKeyValue" class="form-control" type="text" readonly style="font-family:monospace; min-width:360px;">
-                <button type="button" class="btn-action" onclick="copyNewKey()">Copy</button>
+    <div class="gx-stack">
+        <section class="gx-card" aria-labelledby="apiKeysCreateTitle">
+            <div class="gx-card__head">
+                <h2 class="gx-card__title" id="apiKeysCreateTitle" th:text="#{apiKeys.create.title}">Create API key</h2>
+                <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-key"/></svg>
             </div>
-        </div>
+            <div class="gx-card__body gx-card__body--pad gx-form">
+                <form id="apiKeyCreateForm" class="gx-form">
+                    <div class="gx-field">
+                        <label class="gx-label" for="keyName" th:text="#{apiKeys.field.name}">Name</label>
+                        <input id="keyName" class="gx-input" type="text" maxlength="120" autocomplete="off"
+                               aria-describedby="keyNameHint"
+                               th:placeholder="#{apiKeys.field.name.placeholder}">
+                        <span class="gx-hint" id="keyNameHint" th:text="#{apiKeys.field.name.hint}">A descriptive name helps you recognise the key later.</span>
+                    </div>
+                    <div class="gx-form-actions gx-form-actions--start">
+                        <button type="submit" id="apiKeyCreateBtn" class="gx-btn gx-btn--primary">
+                            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                            <span th:text="#{apiKeys.action.generate}">Generate API key</span>
+                        </button>
+                    </div>
+                </form>
+
+                <div id="newKeyPanel" class="gx-form" role="status" hidden>
+                    <div class="gx-alert gx-alert--success">
+                        <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-lock"/></svg>
+                        <div>
+                            <span class="gx-alert__title" th:text="#{apiKeys.new.title}">New API key generated</span>
+                            <span class="gx-alert__body" th:text="#{apiKeys.new.hint}">Copy the key now. For security reasons it is shown only once and cannot be displayed again.</span>
+                        </div>
+                    </div>
+                    <div class="gx-field">
+                        <label class="gx-label" for="newKeyValue" th:text="#{apiKeys.new.label}">Your new API key</label>
+                        <div class="gx-searchrow">
+                            <input id="newKeyValue" class="gx-input" type="text" readonly autocomplete="off" spellcheck="false">
+                            <button type="button" id="copyNewKeyBtn" class="gx-btn gx-btn--secondary">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-copy"/></svg>
+                                <span th:text="#{apiKeys.action.copy}">Copy</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="gx-form-actions gx-form-actions--start">
+                        <button type="button" id="newKeyDoneBtn" class="gx-btn gx-btn--secondary">
+                            <span th:text="#{apiKeys.action.done}">I have saved the key</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="gx-card" aria-labelledby="apiKeysListTitle">
+            <div class="gx-card__head">
+                <h2 class="gx-card__title" id="apiKeysListTitle" th:text="#{apiKeys.list.title}">Existing API keys</h2>
+                <span class="gx-card__subtitle" th:text="#{apiKeys.count(${#lists.size(apiKeys)})}">0 keys</span>
+            </div>
+            <div class="gx-card__body gx-card__body--flush">
+                <div th:if="${#lists.isEmpty(apiKeys)}" class="gx-empty gx-empty--compact">
+                    <span class="gx-empty__icon"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-key"/></svg></span>
+                    <h3 class="gx-empty__title" th:text="#{apiKeys.empty.title}">No API keys created yet</h3>
+                    <p th:text="#{apiKeys.empty.text}">Generate a key to give an external system access to the export API.</p>
+                </div>
+                <div th:unless="${#lists.isEmpty(apiKeys)}" class="gx-table-wrap">
+                    <table class="gx-table" id="apiKeysTable">
+                        <caption class="gx-sr-only" th:text="#{apiKeys.list.title}">Existing API keys</caption>
+                        <thead>
+                        <tr>
+                            <th scope="col" th:text="#{apiKeys.col.name}">Name</th>
+                            <th scope="col" th:text="#{apiKeys.col.prefix}">Prefix</th>
+                            <th scope="col" th:text="#{apiKeys.col.status}">Status</th>
+                            <th scope="col" th:text="#{apiKeys.col.created}">Created</th>
+                            <th scope="col" th:text="#{apiKeys.col.lastUsed}">Last used</th>
+                            <th scope="col" class="gx-table__actions" th:text="#{common.actions}">Actions</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="k : ${apiKeys}">
+                            <td class="gx-table__primary gx-break" th:text="${k.name}"></td>
+                            <td><code class="gx-code" th:text="${k.keyPrefix}"></code></td>
+                            <td>
+                                <span th:if="${k.active}" class="gx-badge gx-badge--success" th:text="#{apiKeys.status.active}">Active</span>
+                                <span th:unless="${k.active}" class="gx-badge gx-badge--neutral" th:text="#{apiKeys.status.revoked}">Revoked</span>
+                            </td>
+                            <td th:text="${k.createdAt != null ? #temporals.format(k.createdAt, 'yyyy-MM-dd HH:mm') : '-'}"></td>
+                            <td th:text="${k.lastUsedAt != null ? #temporals.format(k.lastUsedAt, 'yyyy-MM-dd HH:mm') : #messages.msg('apiKeys.lastUsed.never')}"></td>
+                            <td class="gx-table__actions">
+                                <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" th:if="${k.active}"
+                                        data-gx-key-revoke th:attr="data-id=${k.id},data-name=${k.name}"
+                                        th:aria-label="#{apiKeys.action.revokeNamed(${k.name})}">
+                                    <span th:text="#{apiKeys.action.revoke}">Revoke</span>
+                                </button>
+                                <button type="button" class="gx-btn gx-btn--danger-ghost gx-btn--sm"
+                                        data-gx-key-delete th:attr="data-id=${k.id},data-name=${k.name}"
+                                        th:aria-label="#{apiKeys.action.deleteNamed(${k.name})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                                    <span th:text="#{common.delete}">Delete</span>
+                                </button>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section class="gx-card" aria-labelledby="apiKeysDocTitle">
+            <div class="gx-card__head">
+                <h2 class="gx-card__title" id="apiKeysDocTitle" th:text="#{apiKeys.doc.title}">External API description</h2>
+            </div>
+            <div class="gx-card__body gx-card__body--pad gx-form">
+                <div class="gx-field">
+                    <span class="gx-label" th:text="#{apiKeys.doc.auth}">Authentication for all endpoints</span>
+                    <pre class="gx-pre">X-API-Key: &lt;your generated api key&gt;</pre>
+                </div>
+                <div class="gx-field">
+                    <span class="gx-label" th:text="#{apiKeys.doc.catalogs}">1) List available security catalogs</span>
+                    <pre class="gx-pre">GET /public-api/v1/catalogs</pre>
+                </div>
+                <div class="gx-field">
+                    <span class="gx-label" th:text="#{apiKeys.doc.assessments}">2) List assessments for one security catalog</span>
+                    <pre class="gx-pre">GET /public-api/v1/catalogs/{catalogId}/assessments</pre>
+                </div>
+                <div class="gx-field">
+                    <span class="gx-label" th:text="#{apiKeys.doc.answers}">3) Get all control answers for one assessment</span>
+                    <pre class="gx-pre">GET /public-api/v1/assessments/{assessmentId}/answers</pre>
+                </div>
+                <div class="gx-field">
+                    <span class="gx-label" th:text="#{apiKeys.doc.example}">Example curl call</span>
+                    <pre class="gx-pre">curl -H "X-API-Key: YOUR_KEY" http://localhost:8080/public-api/v1/catalogs</pre>
+                </div>
+                <p>
+                    <a class="gx-link" href="/docs/external-assessment-api.md" target="_blank" rel="noopener">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-book"/></svg>
+                        <span th:text="#{apiKeys.doc.link}">Detailed documentation: external-assessment-api.md</span>
+                    </a>
+                </p>
+            </div>
+        </section>
     </div>
+</main>
 
-    <div class="section-card" style="max-width:900px; margin-bottom:1.5em;">
-        <h3>Existing API Keys</h3>
-        <table class="table card">
-            <thead>
-            <tr>
-                <th>Name</th>
-                <th>Prefix</th>
-                <th>Status</th>
-                <th>Created</th>
-                <th>Last Used</th>
-                <th>Actions</th>
-            </tr>
-            </thead>
-            <tbody>
-            <tr th:if="${#lists.isEmpty(apiKeys)}">
-                <td colspan="6" class="text-muted">No API keys created yet.</td>
-            </tr>
-            <tr th:each="k : ${apiKeys}">
-                <td th:text="${k.name}"></td>
-                <td><code th:text="${k.keyPrefix}"></code></td>
-                <td>
-                    <span th:if="${k.active}" class="badge-success" style="display:inline-block;padding:0.25em 0.55em;border-radius:4px;">Active</span>
-                    <span th:unless="${k.active}" class="text-muted">Revoked</span>
-                </td>
-                <td th:text="${k.createdAt != null ? #temporals.format(k.createdAt, 'yyyy-MM-dd HH:mm') : '-'}"></td>
-                <td th:text="${k.lastUsedAt != null ? #temporals.format(k.lastUsedAt, 'yyyy-MM-dd HH:mm') : 'Never'}"></td>
-                <td>
-                    <button type="button" class="btn-secondary" th:if="${k.active}" th:attr="data-id=${k.id}" onclick="revokeKey(this)">Revoke</button>
-                    <button type="button" class="btn-danger" th:attr="data-id=${k.id}" onclick="deleteKey(this)">Delete</button>
-                </td>
-            </tr>
-            </tbody>
-        </table>
-    </div>
-
-    <div class="section-card" style="max-width:900px;">
-        <h3>External API Description</h3>
-        <p class="text-muted">Authentication for all endpoints:</p>
-        <pre style="overflow:auto;"><code>X-API-Key: &lt;your generated api key&gt;</code></pre>
-
-        <p class="text-muted">1) List available security catalogs</p>
-        <pre style="overflow:auto;"><code>GET /public-api/v1/catalogs</code></pre>
-
-        <p class="text-muted">2) List assessments for one security catalog</p>
-        <pre style="overflow:auto;"><code>GET /public-api/v1/catalogs/{catalogId}/assessments</code></pre>
-
-        <p class="text-muted">3) Get all control answers for one assessment</p>
-        <pre style="overflow:auto;"><code>GET /public-api/v1/assessments/{assessmentId}/answers</code></pre>
-
-        <p class="text-muted">Example curl call:</p>
-        <pre style="overflow:auto;"><code>curl -H "X-API-Key: YOUR_KEY" http://localhost:8080/public-api/v1/catalogs</code></pre>
-
-        <p>Detailed documentation file: <a href="/docs/external-assessment-api.md" target="_blank">external-assessment-api.md</a></p>
-    </div>
-</div>
-
-<script th:inline="javascript">
-    /*<![CDATA[*/
-    var csrfToken = /*[[${_csrf.token}]]*/ '';
-    var csrfHeader = /*[[${_csrf.headerName}]]*/ 'X-CSRF-TOKEN';
-    /*]]>*/
-
-    function createApiKey() {
-        var name = document.getElementById('keyName').value || '';
-        fetch('/config/api-keys/create', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                [csrfHeader]: csrfToken
-            },
-            body: JSON.stringify({ name: name })
-        })
-        .then(function(res) { return res.json(); })
-        .then(function(data) {
-            if (data.success) {
-                document.getElementById('newKeyPanel').style.display = 'block';
-                document.getElementById('newKeyValue').value = data.apiKey;
-                showBar('API key created successfully.', 'success');
-                setTimeout(function() { window.location.reload(); }, 1100);
-            } else {
-                showBar('Failed to create API key.', 'error');
-            }
-        })
-        .catch(function(err) {
-            showBar('Request failed: ' + err, 'error');
-        });
-    }
-
-    function revokeKey(btn) {
-        var id = btn.getAttribute('data-id');
-        fetch('/config/api-keys/' + id + '/revoke', {
-            method: 'POST',
-            headers: {
-                [csrfHeader]: csrfToken
-            }
-        })
-        .then(function(res) { return res.json(); })
-        .then(function(data) {
-            if (data.success) {
-                showBar('API key revoked.', 'success');
-                setTimeout(function() { window.location.reload(); }, 800);
-            } else {
-                showBar(data.error || 'Failed to revoke API key.', 'error');
-            }
-        })
-        .catch(function(err) {
-            showBar('Request failed: ' + err, 'error');
-        });
-    }
-
-    function deleteKey(btn) {
-        if (!confirm('Delete this API key? This cannot be undone.')) {
-            return;
-        }
-        var id = btn.getAttribute('data-id');
-        fetch('/config/api-keys/' + id, {
-            method: 'DELETE',
-            headers: {
-                [csrfHeader]: csrfToken
-            }
-        })
-        .then(function(res) { return res.json(); })
-        .then(function(data) {
-            if (data.success) {
-                showBar('API key deleted.', 'success');
-                setTimeout(function() { window.location.reload(); }, 800);
-            } else {
-                showBar(data.error || 'Failed to delete API key.', 'error');
-            }
-        })
-        .catch(function(err) {
-            showBar('Request failed: ' + err, 'error');
-        });
-    }
-
-    function copyNewKey() {
-        var key = document.getElementById('newKeyValue').value;
-        if (!key) {
-            return;
-        }
-        navigator.clipboard.writeText(key).then(function() {
-            showBar('API key copied to clipboard.', 'success');
-        }).catch(function() {
-            showBar('Copy failed. Please copy manually.', 'error');
-        });
-    }
-
-    function showBar(msg, type) {
-        var bar = document.getElementById('statusMessage');
-        bar.textContent = msg;
-        bar.className = 'status-message-bar alert alert-' + type;
-        bar.style.display = 'block';
-        setTimeout(function() { bar.style.display = 'none'; }, 5000);
-    }
-</script>
+<script th:src="@{/ui/pages/api-key-management.js(v=${appVersion})}"></script>
 </body>
 </html>

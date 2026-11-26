@@ -1,66 +1,78 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title th:text="${capability.id != null} ? 'Edit Security Capability' : 'Create Security Capability'"></title>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="${capability.id != null} ? #{securityCapabilities.edit.title} : #{securityCapabilities.create.title}">Security capability</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title"
-        th:text="${capability.id != null} ? 'Edit Security Capability' : 'Create Security Capability'"></h1>
 
-    <form th:action="@{'/security-capability/save'}" method="post">
-        <input type="hidden" name="id" th:value="${capability.id}" />
-        <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
-
-        <div class="form-group">
-            <label for="name">Name <span class="text-danger">*</span></label>
-            <input type="text" id="name" name="name" th:value="${capability.name}" required />
-            <span class="help-text">Descriptive name for this security capability</span>
+<main id="gx-main" class="gx gx-page gx-form-page">
+    <header class="gx-page-header">
+        <div>
+            <nav th:aria-label="#{common.breadcrumb}">
+                <ol class="gx-breadcrumb">
+                    <li><a href="/security-capability/list" th:text="#{securityCapabilities.pageTitle}">Security capabilities</a></li>
+                    <li aria-current="page" th:text="${capability.id != null} ? #{securityCapabilities.edit.title} : #{securityCapabilities.create.title}">Security capability</li>
+                </ol>
+            </nav>
+            <h1 class="gx-page-header__title" th:text="${capability.id != null} ? #{securityCapabilities.edit.title} : #{securityCapabilities.create.title}">Security capability</h1>
+            <p class="gx-page-header__subtitle" th:text="#{securityCapabilities.edit.subtitle}">Define the capability and the security control domains it groups.</p>
         </div>
+    </header>
 
-        <div class="form-group">
-            <label for="description">Description</label>
-            <textarea id="description" name="description" rows="4"
-                      th:text="${capability.description}"></textarea>
-            <span class="help-text">Optional description of the scope and intent of this capability</span>
-        </div>
+    <section class="gx-card gx-card--narrow">
+        <form class="gx-form gx-card__body gx-card__body--pad" th:action="@{'/security-capability/save'}" method="post">
+            <input type="hidden" name="id" th:value="${capability.id}" />
+            <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
 
-        <div class="form-row">
-            <div class="form-group">
-                <label for="catalogId">Related Security Catalog</label>
-                <select id="catalogId" name="catalogId">
-                    <option value="">(none)</option>
+            <div class="gx-field">
+                <label class="gx-label" for="name"><span th:text="#{securityCapabilities.field.name}">Name</span><span class="gx-required" aria-hidden="true">*</span></label>
+                <input class="gx-input" type="text" id="name" name="name" th:value="${capability.name}" required aria-describedby="nameHint" />
+                <span class="gx-hint" id="nameHint" th:text="#{securityCapabilities.field.name.hint}">Descriptive name for this security capability</span>
+            </div>
+
+            <div class="gx-field">
+                <label class="gx-label" for="description" th:text="#{securityCapabilities.field.description}">Description</label>
+                <textarea class="gx-textarea" id="description" name="description" rows="4" aria-describedby="descriptionHint"
+                          th:text="${capability.description}"></textarea>
+                <span class="gx-hint" id="descriptionHint" th:text="#{securityCapabilities.field.description.hint}">Optional description of the scope and intent of this capability</span>
+            </div>
+
+            <div class="gx-field">
+                <label class="gx-label" for="catalogId" th:text="#{securityCapabilities.field.catalog}">Related security catalog</label>
+                <select class="gx-select" id="catalogId" name="catalogId" aria-describedby="catalogHint">
+                    <option value="" th:text="#{securityCapabilities.field.catalog.none}">(none)</option>
                     <option th:each="cat : ${allCatalogs}"
                             th:value="${cat.id}"
                             th:text="${cat.name}"
                             th:selected="${capability.securityCatalog != null and cat.id == capability.securityCatalog.id}">
                     </option>
                 </select>
-                <span class="help-text">Optionally associate this capability with a security catalog</span>
+                <span class="gx-hint" id="catalogHint" th:text="#{securityCapabilities.field.catalog.hint}">Optionally associate this capability with a security catalog</span>
             </div>
-        </div>
 
-        <div class="form-group">
-            <label for="domainIds">Security Control Domains</label>
-            <select id="domainIds" name="domainIds" multiple size="8">
-                <option th:each="domain : ${allDomains}"
-                        th:value="${domain.id}"
-                        th:text="${domain.name}"
-                        th:selected="${capability.domains != null and capability.domains.contains(domain)}">
-                </option>
-            </select>
-            <span class="help-text">Hold Ctrl / Cmd to select multiple domains. A domain can be shared across capabilities.</span>
-        </div>
+            <fieldset class="gx-field">
+                <legend class="gx-label" th:text="#{securityCapabilities.field.domains}">Security control domains</legend>
+                <div class="gx-checklist" id="domainIds" aria-describedby="domainsHint">
+                    <label class="gx-check-row" th:each="domain : ${allDomains}">
+                        <input type="checkbox" name="domainIds" th:value="${domain.id}"
+                               th:checked="${capability.domains != null and capability.domains.contains(domain)}" />
+                        <span th:text="${domain.name}"></span>
+                    </label>
+                </div>
+                <span class="gx-hint" id="domainsHint" th:text="#{securityCapabilities.field.domains.hint}">A domain can be shared across capabilities.</span>
+            </fieldset>
 
-        <div class="form-actions">
-            <button type="submit" class="btn-submit">Save Capability</button>
-            <a th:href="@{'/security-capability/list'}" class="btn-cancel">Cancel</a>
-        </div>
-    </form>
-</div>
+            <div class="gx-form-actions">
+                <a th:href="@{'/security-capability/list'}" class="gx-btn gx-btn--secondary" th:text="#{common.cancel}">Cancel</a>
+                <button type="submit" class="gx-btn gx-btn--primary" th:text="#{securityCapabilities.action.save}">Save capability</button>
+            </div>
+        </form>
+    </section>
+</main>
 </body>
 </html>

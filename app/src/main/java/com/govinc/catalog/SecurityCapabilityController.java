@@ -2,6 +2,7 @@ package com.govinc.catalog;
 
 import com.govinc.authorization.AuthorizationService;
 import com.govinc.authorization.UnauthorizedException;
+import com.govinc.i18n.Messages;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Controller;
@@ -35,10 +36,13 @@ public class SecurityCapabilityController {
     @Autowired
     private AuthorizationService authorizationService;
 
+    @Autowired
+    private Messages msg;
+
     @GetMapping("/list")
     public String list(Model model) {
         if (!authorizationService.canAccessSecurityFramework()) {
-            throw new UnauthorizedException("You do not have permission to view security capabilities.");
+            throw new UnauthorizedException(msg.getOrDefault("srv.catalog.capability.permView", "You do not have permission to view security capabilities."));
         }
         model.addAttribute("capabilities", service.findAll());
         return "security-capabilities";
@@ -47,7 +51,7 @@ public class SecurityCapabilityController {
     @GetMapping("/create")
     public String createForm(Model model) {
         if (!authorizationService.canAccessSecurityFramework()) {
-            throw new UnauthorizedException("You do not have permission to create security capabilities.");
+            throw new UnauthorizedException(msg.getOrDefault("srv.catalog.capability.permCreate", "You do not have permission to create security capabilities."));
         }
         model.addAttribute("capability", new SecurityCapability());
         model.addAttribute("allCatalogs", catalogService.findAll());
@@ -58,7 +62,7 @@ public class SecurityCapabilityController {
     @GetMapping("/edit")
     public String editForm(@RequestParam(required = false) Long id, Model model) {
         if (!authorizationService.canAccessSecurityFramework()) {
-            throw new UnauthorizedException("You do not have permission to edit security capabilities.");
+            throw new UnauthorizedException(msg.getOrDefault("srv.catalog.capability.permEdit", "You do not have permission to edit security capabilities."));
         }
         SecurityCapability capability = id != null
                 ? service.findById(id).orElse(new SecurityCapability())
@@ -75,7 +79,7 @@ public class SecurityCapabilityController {
             @RequestParam(value = "catalogId", required = false) Long catalogId,
             @RequestParam(value = "domainIds", required = false) List<Long> domainIds) {
         if (!authorizationService.canAccessSecurityFramework()) {
-            throw new UnauthorizedException("You do not have permission to save security capabilities.");
+            throw new UnauthorizedException(msg.getOrDefault("srv.catalog.capability.permSave", "You do not have permission to save security capabilities."));
         }
         if (catalogId != null) {
             catalogService.findById(catalogId).ifPresent(capability::setSecurityCatalog);
@@ -96,7 +100,7 @@ public class SecurityCapabilityController {
     @GetMapping("/mapping")
     public String mappingPage(Model model) {
         if (!authorizationService.canAccessSecurityFramework()) {
-            throw new UnauthorizedException("You do not have permission to manage capability mappings.");
+            throw new UnauthorizedException(msg.getOrDefault("srv.catalog.capability.permMapping", "You do not have permission to manage capability mappings."));
         }
         List<SecurityControlDomain> allDomains = domainService.findAll();
         List<SecurityCatalog> allCatalogs = catalogService.findAll();
@@ -137,17 +141,20 @@ public class SecurityCapabilityController {
     @ResponseBody
     public String mappingAdd(@RequestParam Long capabilityId, @RequestParam Long domainId) {
         if (!authorizationService.canAccessSecurityFramework()) {
-            return JsonResponseUtil.buildErrorResponse("Forbidden", "You do not have permission to manage capability mappings.");
+            return JsonResponseUtil.buildErrorResponse(msg.getOrDefault("srv.common.forbidden", "Forbidden"),
+                    msg.getOrDefault("srv.catalog.capability.permMapping", "You do not have permission to manage capability mappings."));
         }
         try {
             SecurityControlDomain domain = domainService.findById(domainId)
-                    .orElseThrow(() -> new NoSuchElementException("Domain not found: " + domainId));
+                    .orElseThrow(() -> new NoSuchElementException(
+                            msg.getOrDefault("srv.catalog.capability.domainNotFound", "Domain not found: {0}", String.valueOf(domainId))));
             service.addDomainToCapability(capabilityId, domain);
-            return JsonResponseUtil.buildSuccessResponse("Mapping added successfully");
+            return JsonResponseUtil.buildSuccessResponse(msg.getOrDefault("srv.catalog.capability.mappingAdded", "Mapping added successfully"));
         } catch (NoSuchElementException e) {
-            return JsonResponseUtil.buildErrorResponse("Not Found", e.getMessage());
+            return JsonResponseUtil.buildErrorResponse(msg.getOrDefault("srv.common.notFound", "Not Found"), e.getMessage());
         } catch (Exception e) {
-            return JsonResponseUtil.buildErrorResponse("Error", "Unable to add mapping.");
+            return JsonResponseUtil.buildErrorResponse(msg.getOrDefault("srv.common.error", "Error"),
+                    msg.getOrDefault("srv.catalog.capability.mappingAddFailed", "Unable to add mapping."));
         }
     }
 
@@ -155,15 +162,17 @@ public class SecurityCapabilityController {
     @ResponseBody
     public String mappingRemove(@RequestParam Long capabilityId, @RequestParam Long domainId) {
         if (!authorizationService.canAccessSecurityFramework()) {
-            return JsonResponseUtil.buildErrorResponse("Forbidden", "You do not have permission to manage capability mappings.");
+            return JsonResponseUtil.buildErrorResponse(msg.getOrDefault("srv.common.forbidden", "Forbidden"),
+                    msg.getOrDefault("srv.catalog.capability.permMapping", "You do not have permission to manage capability mappings."));
         }
         try {
             service.removeDomainFromCapability(capabilityId, domainId);
-            return JsonResponseUtil.buildSuccessResponse("Mapping removed successfully");
+            return JsonResponseUtil.buildSuccessResponse(msg.getOrDefault("srv.catalog.capability.mappingRemoved", "Mapping removed successfully"));
         } catch (NoSuchElementException e) {
-            return JsonResponseUtil.buildErrorResponse("Not Found", e.getMessage());
+            return JsonResponseUtil.buildErrorResponse(msg.getOrDefault("srv.common.notFound", "Not Found"), e.getMessage());
         } catch (Exception e) {
-            return JsonResponseUtil.buildErrorResponse("Error", "Unable to remove mapping.");
+            return JsonResponseUtil.buildErrorResponse(msg.getOrDefault("srv.common.error", "Error"),
+                    msg.getOrDefault("srv.catalog.capability.mappingRemoveFailed", "Unable to remove mapping."));
         }
     }
 
@@ -173,19 +182,22 @@ public class SecurityCapabilityController {
     @ResponseBody
     public String delete(@RequestParam(required = false) Long id) {
         if (!authorizationService.canAccessSecurityFramework()) {
-            return JsonResponseUtil.buildErrorResponse("Forbidden", "You do not have permission to delete security capabilities.");
+            return JsonResponseUtil.buildErrorResponse(msg.getOrDefault("srv.common.forbidden", "Forbidden"),
+                    msg.getOrDefault("srv.catalog.capability.permDelete", "You do not have permission to delete security capabilities."));
         }
         if (id == null) {
-            return JsonResponseUtil.buildErrorResponse("Invalid ID", "The provided capability ID is invalid.");
+            return JsonResponseUtil.buildErrorResponse(msg.getOrDefault("srv.common.invalidId", "Invalid ID"),
+                    msg.getOrDefault("srv.catalog.capability.invalidId", "The provided capability ID is invalid."));
         }
         try {
             service.deleteById(id);
-            return JsonResponseUtil.buildSuccessResponse("Capability deleted successfully");
+            return JsonResponseUtil.buildSuccessResponse(msg.getOrDefault("srv.catalog.capability.deleted", "Capability deleted successfully"));
         } catch (DataIntegrityViolationException e) {
-            return JsonResponseUtil.buildErrorResponse("Cannot Delete Capability",
-                    "This capability cannot be deleted because it is referenced by a capability report.");
+            return JsonResponseUtil.buildErrorResponse(msg.getOrDefault("srv.catalog.capability.cannotDeleteTitle", "Cannot Delete Capability"),
+                    msg.getOrDefault("srv.catalog.capability.cannotDelete", "This capability cannot be deleted because it is referenced by a capability report."));
         } catch (Exception e) {
-            return JsonResponseUtil.buildErrorResponse("Deletion Error", "An error occurred while deleting the capability.");
+            return JsonResponseUtil.buildErrorResponse(msg.getOrDefault("srv.catalog.capability.deleteErrorTitle", "Deletion Error"),
+                    msg.getOrDefault("srv.catalog.capability.deleteError", "An error occurred while deleting the capability."));
         }
     }
 }

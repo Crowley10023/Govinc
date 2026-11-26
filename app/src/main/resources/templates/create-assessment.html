@@ -1,293 +1,163 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title>Create Assessment</title>
     <meta charset="UTF-8">
-    <th:block th:replace="~{navigation :: navHead}"></th:block></head>
-<body>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{assessmentCreate.pageTitle}">Create assessment</title>
+    <th:block th:replace="~{navigation :: navHead}"></th:block>
+</head>
+<body class="gx-body">
     <div th:replace="~{navigation :: mainNav}"></div>
-    <div class="container">
-        <h1 class="page-title">Create Assessment</h1>
 
-        <form th:action="@{/assessment/create}" method="post" id="createAssessmentForm">
-            <div style="max-width:800px;">
-                <!-- Row 1: Name + Catalog side by side -->
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="name">Assessment Name</label>
-                        <input type="text" id="name" name="name" required placeholder="Enter assessment name">
-                        <span id="nameError" class="form-error d-none">Please enter an assessment name.</span>
-                    </div>
-                    <div class="form-group">
-                        <label for="catalog">Security Catalog</label>
-                        <select id="catalog" name="catalogId" required>
-                            <option value="" disabled selected>-- Select a Catalog --</option>
-                            <option th:each="catalog: ${catalogs}"
-                                    th:value="${catalog.id}"
-                                    th:text="${catalog.name}"></option>
-                        </select>
-                        <span id="catalogError" class="form-error d-none">Please select a catalog.</span>
-                    </div>
-                </div>
-
-                <!-- Org Unit Selection -->
-                <div class="form-group">
-                    <label>Organizational Unit</label>
-                    <input type="hidden" id="orgUnitId" name="orgUnitId">
-                    <div style="display:flex;gap:1em;align-items:center;">
-                        <button type="button" id="openOrgUnitModal" class="btn-action">Select Org Unit</button>
-                        <span id="selectedOrgUnitName" class="text-muted">No org unit selected</span>
-                    </div>
-                    <span id="orgUnitError" class="form-error d-none">Please select an organizational unit.</span>
-                </div>
-
-                <!-- Compliance Check Selection (shown when catalog is selected and checks exist) -->
-                <div class="form-group" id="complianceCheckGroup" style="display:none;">
-                    <label for="complianceCheckId">Compliance Check</label>
-                    <select id="complianceCheckId" name="complianceCheckId">
-                        <option value="">-- None --</option>
-                    </select>
-                    <span class="help-text">Select an applicable compliance check for the chosen catalog.</span>
-                </div>
-
-                <!-- Predecessor Assessment (shown when catalog + org unit selected) -->
-                <div class="form-group" id="predecessorGroup" style="display:none;">
-                    <label>Copy from Predecessor Assessment</label>
-                    <input type="hidden" id="predecessorId" name="predecessorId">
-                    <div style="display:flex;gap:1em;align-items:center;">
-                        <button type="button" id="openPredecessorModal" class="btn-action" disabled>Copy from Predecessor</button>
-                        <span id="selectedPredecessorName" class="text-muted">None selected</span>
-                        <button type="button" id="clearPredecessorBtn" class="btn-cancel" style="display:none;">Clear</button>
-                    </div>
-                    <span class="help-text">Answers from the predecessor will be copied into the new assessment.</span>
-                </div>
-
-                <!-- Guide visibility in direct view -->
-                <div class="form-group">
-                    <label style="display:flex;align-items:center;gap:0.7em;cursor:pointer;">
-                        <input type="checkbox" name="guideVisibleInDirect" value="true" id="guideVisibleInDirect">
-                        <span>Show AI answering guide in direct assessment URL view</span>
-                    </label>
-                    <span class="help-text">When enabled, assessors accessing via a direct link can use the AI guide to answer controls.</span>
-                </div>
-
-                <!-- Row 2: Org Services + Users side by side -->
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="orgService">Organizational Services</label>
-                        <select name="orgServiceIds" id="orgService" multiple style="min-height:120px;">
-                            <option th:each="orgService : ${orgServices}"
-                                    th:value="${orgService.id}"
-                                    th:text="${orgService.name}"></option>
-                        </select>
-                        <span class="help-text">Hold Ctrl/Cmd to select multiple</span>
-                    </div>
-                    <div class="form-group">
-                        <label for="users">Assign IS Manager</label>
-                        <select name="userIds" id="users" multiple style="min-height:120px;">
-                            <option th:each="user : ${users}"
-                                    th:value="${user.id}"
-                                    th:text="${user.name + ' (' + user.email + ')'}"></option>
-                        </select>
-                        <span class="help-text">Hold Ctrl/Cmd to select multiple</span>
-                    </div>
-                </div>
-
-                <div class="form-actions">
-                    <button type="submit" class="btn-submit">Create Assessment</button>
-                </div>
+    <main id="gx-main" class="gx gx-page">
+        <header class="gx-page-header">
+            <div>
+                <h1 class="gx-page-header__title" th:text="#{assessmentCreate.pageTitle}">Create assessment</h1>
+                <p class="gx-page-header__subtitle" th:text="#{assessmentCreate.subtitle}"></p>
             </div>
-        </form>
-
-        <!-- Org Unit Modal -->
-        <div id="orgUnitModal" class="modal-bg" style="display:none;" aria-hidden="true">
-            <div class="modal-popup ou-wizard-modal-inner">
-                <div class="modal-header-row">
-                    <h3 class="m-0">Choose Organizational Unit</h3>
-                    <button type="button" id="closeOrgUnitModal" class="btn-cancel">Close</button>
-                </div>
-                <div id="createOrgUnitWizardViewport" class="ou-wizard-viewport"></div>
+            <div class="gx-page-header__actions">
+                <a class="gx-btn gx-btn--secondary" href="/assessment/list">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-list-check"/></svg>
+                    <span th:text="#{assessmentCreate.action.list}">All assessments</span>
+                </a>
             </div>
+        </header>
+
+        <section class="gx-card" aria-labelledby="gxCreateTitle">
+            <div class="gx-card__head">
+                <div>
+                    <h2 class="gx-card__title" id="gxCreateTitle" th:text="#{assessmentCreate.card.title}">Assessment details</h2>
+                    <p class="gx-card__subtitle" th:text="#{assessmentCreate.card.subtitle}"></p>
+                </div>
+                <span class="gx-toolbar__meta"><span class="gx-required" aria-hidden="true">*</span> <span th:text="#{common.required}">Required</span></span>
+            </div>
+            <div class="gx-card__body--pad">
+                <form th:action="@{/assessment/create}" method="post" id="createAssessmentForm" class="gx-form" novalidate>
+                    <div class="gx-form-grid">
+                        <div class="gx-field">
+                            <label class="gx-label" for="name">
+                                <span th:text="#{assessmentCreate.field.name}">Assessment name</span><span class="gx-required" aria-hidden="true">*</span>
+                            </label>
+                            <input type="text" id="name" name="name" class="gx-input" required aria-describedby="nameError"
+                                   th:placeholder="#{assessmentCreate.field.name.placeholder}">
+                            <span id="nameError" class="gx-field-error" role="alert" hidden th:text="#{assessmentCreate.error.name}">Please enter an assessment name.</span>
+                        </div>
+                        <div class="gx-field">
+                            <label class="gx-label" for="catalog">
+                                <span th:text="#{assessmentCreate.field.catalog}">Security catalog</span><span class="gx-required" aria-hidden="true">*</span>
+                            </label>
+                            <select id="catalog" name="catalogId" class="gx-select" required aria-describedby="catalogError">
+                                <option value="" disabled selected th:text="#{assessmentCreate.field.catalog.placeholder}">Select a catalog</option>
+                                <option th:each="catalog: ${catalogs}"
+                                        th:value="${catalog.id}"
+                                        th:text="${catalog.name}"></option>
+                            </select>
+                            <span id="catalogError" class="gx-field-error" role="alert" hidden th:text="#{assessmentCreate.error.catalog}">Please select a catalog.</span>
+                        </div>
+
+                        <div class="gx-field gx-field--wide" role="group" aria-labelledby="orgUnitLabel">
+                            <span class="gx-label" id="orgUnitLabel">
+                                <span th:text="#{assessmentCreate.field.orgUnit}">Organizational unit</span><span class="gx-required" aria-hidden="true">*</span>
+                            </span>
+                            <input type="hidden" id="orgUnitId" name="orgUnitId">
+                            <div class="gx-toolbar__row">
+                                <button type="button" id="openOrgUnitModal" class="gx-btn gx-btn--secondary">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-building"/></svg>
+                                    <span th:text="#{assessmentCreate.orgUnit.select}">Select org unit</span>
+                                </button>
+                                <span id="selectedOrgUnitName" class="gx-hint" aria-live="polite"
+                                      th:text="#{assessmentCreate.orgUnit.none}">No org unit selected</span>
+                            </div>
+                            <span id="orgUnitError" class="gx-field-error" role="alert" hidden th:text="#{assessmentCreate.error.orgUnit}">Please select an organizational unit.</span>
+                        </div>
+
+                        <div class="gx-field gx-field--wide" id="complianceCheckGroup" hidden>
+                            <label class="gx-label" for="complianceCheckId" th:text="#{assessmentCreate.field.complianceCheck}">Compliance check</label>
+                            <select id="complianceCheckId" name="complianceCheckId" class="gx-select" aria-describedby="complianceCheckHint">
+                                <option value="" th:text="#{assessmentCreate.field.complianceCheck.none}">None</option>
+                            </select>
+                            <span id="complianceCheckHint" class="gx-hint" th:text="#{assessmentCreate.field.complianceCheck.hint}"></span>
+                        </div>
+
+                        <div class="gx-field gx-field--wide" id="predecessorGroup" role="group" aria-labelledby="predecessorLabel" hidden>
+                            <span class="gx-label" id="predecessorLabel" th:text="#{assessmentCreate.field.predecessor}">Copy from predecessor assessment</span>
+                            <input type="hidden" id="predecessorId" name="predecessorId">
+                            <div class="gx-toolbar__row">
+                                <button type="button" id="openPredecessorModal" class="gx-btn gx-btn--secondary" disabled>
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-copy"/></svg>
+                                    <span th:text="#{assessmentCreate.predecessor.select}">Copy from predecessor</span>
+                                </button>
+                                <span id="selectedPredecessorName" class="gx-hint" aria-live="polite"
+                                      th:data-empty="#{assessmentCreate.predecessor.none}"
+                                      th:text="#{assessmentCreate.predecessor.none}">None selected</span>
+                                <button type="button" id="clearPredecessorBtn" class="gx-btn gx-btn--ghost gx-btn--sm" hidden>
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-x"/></svg>
+                                    <span th:text="#{assessmentCreate.predecessor.clear}">Clear</span>
+                                </button>
+                            </div>
+                            <span class="gx-hint" th:text="#{assessmentCreate.field.predecessor.hint}"></span>
+                        </div>
+
+                        <div class="gx-field gx-field--wide">
+                            <label class="gx-switch" for="guideVisibleInDirect">
+                                <input type="checkbox" name="guideVisibleInDirect" value="true" id="guideVisibleInDirect" aria-describedby="guideHint">
+                                <span class="gx-switch__track" aria-hidden="true"></span>
+                                <span th:text="#{assessmentCreate.field.guide}">Show AI answering guide in direct assessment URL view</span>
+                            </label>
+                            <span id="guideHint" class="gx-hint" th:text="#{assessmentCreate.field.guide.hint}"></span>
+                        </div>
+
+                        <div class="gx-field">
+                            <label class="gx-label" for="orgService" th:text="#{assessmentCreate.field.orgServices}">Organizational services</label>
+                            <select name="orgServiceIds" id="orgService" class="gx-select" multiple aria-describedby="orgServiceHint">
+                                <option th:each="orgService : ${orgServices}"
+                                        th:value="${orgService.id}"
+                                        th:text="${orgService.name}"></option>
+                            </select>
+                            <span id="orgServiceHint" class="gx-hint" th:text="#{assessmentCreate.field.multiselect.hint}">Hold Ctrl/Cmd to select multiple</span>
+                        </div>
+                        <div class="gx-field">
+                            <label class="gx-label" for="users" th:text="#{assessmentCreate.field.users}">Assign IS manager</label>
+                            <select name="userIds" id="users" class="gx-select" multiple aria-describedby="usersHint">
+                                <option th:each="user : ${users}"
+                                        th:value="${user.id}"
+                                        th:text="${user.name + ' (' + user.email + ')'}"></option>
+                            </select>
+                            <span id="usersHint" class="gx-hint" th:text="#{assessmentCreate.field.multiselect.hint}">Hold Ctrl/Cmd to select multiple</span>
+                        </div>
+                    </div>
+
+                    <div class="gx-form-actions">
+                        <a class="gx-btn gx-btn--secondary" href="/assessment/list" th:text="#{common.cancel}">Cancel</a>
+                        <button type="submit" class="gx-btn gx-btn--primary">
+                            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                            <span th:text="#{assessmentCreate.action.submit}">Create assessment</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+    </main>
+
+    <th:block th:replace="~{fragments/org-unit-picker :: picker(id='orgUnitModal', title=#{assessmentCreate.orgUnitModal.title})}"></th:block>
+
+    <!-- Predecessor picker -->
+    <dialog id="predecessorModal" class="gx gx-modal" aria-labelledby="predecessorModalTitle">
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="predecessorModalTitle" th:text="#{assessmentCreate.predecessorModal.title}">Select predecessor assessment</h2>
         </div>
-
-        <!-- Predecessor Assessment Modal -->
-        <div id="predecessorModal" class="modal-bg" style="display:none;" aria-hidden="true">
-            <div class="modal-popup" style="max-height:70vh;display:flex;flex-direction:column;width:520px;">
-                <div class="modal-header-row">
-                    <h3 class="m-0">Select Predecessor Assessment</h3>
-                    <button type="button" id="closePredecessorModal" class="btn-cancel">Close</button>
-                </div>
-                <p class="text-sm text-muted" style="margin:0.3em 0 0.7em;">Assessments with the same catalog and org unit. Answers will be copied to the new assessment.</p>
-                <ul id="predecessorList" class="list-unstyled" style="max-height:30vh;min-height:10vh;overflow-y:auto;margin:0;padding:0;">
-                    <li id="predecessorLoading" style="padding:0.5em;color:#888;">Loading...</li>
-                </ul>
-            </div>
+        <div class="gx-modal__body">
+            <p class="gx-modal__text" th:text="#{assessmentCreate.predecessorModal.text}"></p>
+            <p id="predecessorLoading" class="gx-status-text" role="status" th:text="#{common.loading}">Loading…</p>
+            <div id="predecessorList" class="gx-list"></div>
         </div>
-    </div>
+        <div class="gx-modal__foot">
+            <button type="button" id="closePredecessorModal" class="gx-btn gx-btn--secondary" th:text="#{common.close}">Close</button>
+        </div>
+    </dialog>
 
-    <script src="/org-unit-wizard.js"></script>
-    <script>
-        (function(){
-            var modal = document.getElementById('orgUnitModal');
-            var hiddenInput = document.getElementById('orgUnitId');
-            var selectedName = document.getElementById('selectedOrgUnitName');
-
-            if (window.createOrgUnitWizard && modal) {
-                window.createOrgUnitWizard({
-                    modalId: 'orgUnitModal',
-                    viewportId: 'createOrgUnitWizardViewport',
-                    openButtonId: 'openOrgUnitModal',
-                    cancelButtonId: 'closeOrgUnitModal',
-                    closeOnSelect: true,
-                    selectedId: function () { return hiddenInput.value || ''; },
-                    onSelect: function (unit) {
-                        hiddenInput.value = String(unit.id);
-                        selectedName.textContent = unit.name;
-                        updatePredecessorButton();
-                    }
-                });
-            }
-        })();
-
-        // --- Compliance Check Logic ---
-        (function(){
-            var catalogSelect = document.getElementById('catalog');
-            var complianceGroup = document.getElementById('complianceCheckGroup');
-            var complianceSelect = document.getElementById('complianceCheckId');
-
-            function loadComplianceChecks(catalogId) {
-                complianceSelect.innerHTML = '<option value="">-- None --</option>';
-                complianceGroup.style.display = 'none';
-                if (!catalogId) return;
-                fetch('/assessment/compliance-checks?catalogId=' + encodeURIComponent(catalogId))
-                    .then(function(r){ return r.json(); })
-                    .then(function(checks){
-                        if (checks && checks.length > 0) {
-                            checks.forEach(function(cc){
-                                var opt = document.createElement('option');
-                                opt.value = cc.id;
-                                opt.textContent = cc.name + (cc.description ? ' – ' + cc.description : '');
-                                complianceSelect.appendChild(opt);
-                            });
-                            complianceGroup.style.display = '';
-                        }
-                    })
-                    .catch(function(){});
-            }
-
-            catalogSelect.addEventListener('change', function(){
-                loadComplianceChecks(this.value);
-                updatePredecessorButton();
-            });
-        })();
-
-        // --- Predecessor Logic ---
-        (function(){
-            var predecessorGroup = document.getElementById('predecessorGroup');
-            var predecessorBtn = document.getElementById('openPredecessorModal');
-            var clearBtn = document.getElementById('clearPredecessorBtn');
-            var predecessorModal = document.getElementById('predecessorModal');
-            var closeBtn = document.getElementById('closePredecessorModal');
-            var predecessorList = document.getElementById('predecessorList');
-            var predecessorHidden = document.getElementById('predecessorId');
-            var predecessorName = document.getElementById('selectedPredecessorName');
-
-            window.updatePredecessorButton = function(){
-                var catalogId = document.getElementById('catalog').value;
-                var orgUnitId = document.getElementById('orgUnitId').value;
-                predecessorGroup.style.display = (catalogId && orgUnitId) ? '' : 'none';
-                predecessorBtn.disabled = !(catalogId && orgUnitId);
-            };
-
-            predecessorBtn.addEventListener('click', function(){
-                var catalogId = document.getElementById('catalog').value;
-                var orgUnitId = document.getElementById('orgUnitId').value;
-                if (!catalogId || !orgUnitId) return;
-                predecessorList.innerHTML = '<li style="padding:0.5em;color:#888;">Loading...</li>';
-                predecessorModal.style.display = 'flex';
-                fetch('/assessment/predecessors?catalogId=' + encodeURIComponent(catalogId) + '&orgUnitId=' + encodeURIComponent(orgUnitId))
-                    .then(function(r){ return r.json(); })
-                    .then(function(items){
-                        predecessorList.innerHTML = '';
-                        if (!items || items.length === 0) {
-                            predecessorList.innerHTML = '<li style="padding:0.5em;color:#888;">No matching assessments found.</li>';
-                            return;
-                        }
-                        items.forEach(function(item){
-                            var li = document.createElement('li');
-                            li.className = 'org-unit-list-item';
-                            li.style.cssText = 'padding:0.5em 0.8em;cursor:pointer;display:flex;justify-content:space-between;align-items:center;';
-                            li.innerHTML = '<span>' + item.name + '</span><span style="font-size:0.85em;color:#888;">' + item.status + ' &bull; ' + (item.creationDate || '') + '</span>';
-                            li.addEventListener('click', function(){
-                                predecessorHidden.value = item.id;
-                                predecessorName.textContent = item.name;
-                                clearBtn.style.display = '';
-                                predecessorModal.style.display = 'none';
-                            });
-                            predecessorList.appendChild(li);
-                        });
-                    })
-                    .catch(function(){
-                        predecessorList.innerHTML = '<li style="padding:0.5em;color:#c00;">Error loading predecessors.</li>';
-                    });
-            });
-
-            closeBtn.addEventListener('click', function(){ predecessorModal.style.display = 'none'; });
-            predecessorModal.addEventListener('click', function(e){ if(e.target === this) this.style.display = 'none'; });
-
-            clearBtn.addEventListener('click', function(){
-                predecessorHidden.value = '';
-                predecessorName.textContent = 'None selected';
-                clearBtn.style.display = 'none';
-            });
-        })();
-
-        (function(){
-            var form = document.getElementById('createAssessmentForm');
-            if(!form) return;
-            var nameInput = document.getElementById('name');
-            var catalog = document.getElementById('catalog');
-            var orgUnitId = document.getElementById('orgUnitId');
-            var nameError = document.getElementById('nameError');
-            var catalogError = document.getElementById('catalogError');
-            var orgUnitError = document.getElementById('orgUnitError');
-
-            function clearErrors(){
-                [nameError,catalogError,orgUnitError].forEach(function(el){ if(el) el.classList.add('d-none'); });
-                if(catalog) catalog.classList.remove('input-error');
-                if(nameInput) nameInput.classList.remove('input-error');
-                var sel = document.getElementById('selectedOrgUnitName');
-                if(sel) sel.classList.remove('input-error');
-            }
-
-            form.addEventListener('submit', function(e){
-                clearErrors();
-                var valid = true;
-                if(!nameInput || !nameInput.value.trim()){
-                    if(nameError) nameError.classList.remove('d-none');
-                    if(nameInput) nameInput.classList.add('input-error');
-                    valid = false;
-                }
-                if(!catalog || !catalog.value || catalog.selectedIndex === 0){
-                    if(catalogError) catalogError.classList.remove('d-none');
-                    if(catalog) catalog.classList.add('input-error');
-                    valid = false;
-                }
-                if(!orgUnitId || !orgUnitId.value.trim()){
-                    if(orgUnitError) orgUnitError.classList.remove('d-none');
-                    var sel = document.getElementById('selectedOrgUnitName');
-                    if(sel) sel.classList.add('input-error');
-                    valid = false;
-                }
-                if(!valid){
-                    e.preventDefault();
-                    if(!nameInput.value.trim()) nameInput.focus();
-                    else if(!catalog.value) catalog.focus();
-                    else document.getElementById('openOrgUnitModal').focus();
-                }
-            });
-        })();
-    </script>
+    <script th:src="@{/org-unit-wizard.js(v=${appVersion})}"></script>
+    <script th:src="@{/ui/pages/assessment-create.js(v=${appVersion})}"></script>
 </body>
 </html>

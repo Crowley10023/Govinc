@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  Management dialogs of the assessment page (native <dialog>). Behaviour: static/assessment-details.js (GXD helper, users/compliance/org services/URL)
+  and static/ui/pages/assessment-actions.js (rename, status, stereotypes, interviewees, governance task, word-report progress).
+  data-gx-open="<dialog id>" opens, data-gx-close closes the surrounding dialog.
+-->
+<th:block th:fragment="dialogs">
+
+    <!-- Rename -->
+    <dialog id="rename-dialog" class="gx gx-modal" aria-labelledby="rename-dialog-title">
+        <form id="rename-form" novalidate>
+            <div class="gx-modal__head">
+                <h2 class="gx-modal__title" id="rename-dialog-title" th:text="#{assessmentDetails.rename.title}">Rename assessment</h2>
+                <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+            </div>
+            <div class="gx-modal__body">
+                <div class="gx-field">
+                    <label class="gx-label" for="rename-input" th:text="#{assessmentDetails.rename.label}">New name</label>
+                    <input type="text" id="rename-input" class="gx-input" maxlength="255" th:placeholder="#{assessmentDetails.rename.placeholder}">
+                    <p id="rename-error" class="gx-field-error" role="alert" hidden></p>
+                </div>
+            </div>
+            <div class="gx-modal__foot">
+                <button type="button" id="rename-cancel-btn" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+                <button type="submit" id="rename-confirm-btn" class="gx-btn gx-btn--primary" th:text="#{assessmentDetails.action.rename}">Rename</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Stereotypes -->
+    <dialog id="stereotype-dialog" class="gx gx-modal" aria-labelledby="stereotype-dialog-title">
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="stereotype-dialog-title" th:text="#{assessmentDetails.stereotypes.title}">Choose stereotypes</h2>
+            <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+        </div>
+        <div class="gx-modal__body">
+            <p class="gx-hint" th:text="#{assessmentDetails.stereotypes.hint}">Select the stereotypes that apply to this assessment.</p>
+            <div id="stereotype-check-list" class="gx-checklist"></div>
+        </div>
+        <div class="gx-modal__foot">
+            <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+            <button type="button" id="stereotype-save-btn" class="gx-btn gx-btn--primary" th:text="#{common.save}">Save</button>
+        </div>
+    </dialog>
+
+    <!-- Direct URL created -->
+    <dialog id="create-url-dialog" class="gx gx-modal" aria-labelledby="create-url-dialog-title">
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="create-url-dialog-title" th:text="#{assessmentDetails.url.title}">Assessment URL created</h2>
+            <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+        </div>
+        <div class="gx-modal__body">
+            <p th:text="#{assessmentDetails.url.intro}">The following link grants direct access to this assessment:</p>
+            <div class="gx-ad-urlrow">
+                <a id="create-url-modal-link" class="gx-link" href="#" target="_blank" rel="noopener"></a>
+                <button type="button" id="create-url-copy-btn" class="gx-btn gx-btn--secondary gx-btn--sm"
+                        th:title="#{assessmentDetails.url.copy}" th:aria-label="#{assessmentDetails.url.copy}">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-copy"/></svg>
+                </button>
+                <span id="create-url-copy-status" class="gx-hint" role="status" aria-live="polite"></span>
+            </div>
+            <p class="gx-hint"><span th:text="#{assessmentDetails.url.expires}">Expiration date</span>: <strong id="create-url-modal-expiry"></strong></p>
+        </div>
+        <div class="gx-modal__foot">
+            <button type="button" id="create-url-modal-close" class="gx-btn gx-btn--primary" data-gx-close th:text="#{common.close}">Close</button>
+        </div>
+    </dialog>
+
+    <!-- Change status -->
+    <dialog id="change-status-dialog" class="gx gx-modal" aria-labelledby="change-status-dialog-title">
+        <form th:action="@{'/assessment/' + ${assessment.id} + '/change-status'}" method="post">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+            <div class="gx-modal__head">
+                <h2 class="gx-modal__title" id="change-status-dialog-title" th:text="#{assessmentDetails.status.title}">Change assessment status</h2>
+                <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+            </div>
+            <div class="gx-modal__body">
+                <div class="gx-field">
+                    <label class="gx-label" for="change-status-select" th:text="#{assessmentDetails.status.label}">Set status to</label>
+                    <select id="change-status-select" name="newStatus" class="gx-select">
+                        <option value="OPEN" th:selected="${assessment.isOpen}" th:text="#{assessmentDetails.status.option.OPEN}">Open</option>
+                        <option value="REVIEW" th:selected="${assessment.isReview}" th:text="#{assessmentDetails.status.option.REVIEW}">In review</option>
+                        <option value="CLOSED" th:selected="${assessment.status.name() == 'CLOSED'}" th:text="#{assessmentDetails.status.option.CLOSED}">Closed</option>
+                    </select>
+                </div>
+                <p class="gx-hint" th:text="#{assessmentDetails.status.hint(${#messages.msg('assessment.status.CLOSED')})}">Closing records the close date and locks all editing.</p>
+            </div>
+            <div class="gx-modal__foot">
+                <button type="button" id="change-status-cancel-btn" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+                <button type="submit" id="change-status-confirm-btn" class="gx-btn gx-btn--primary" th:text="#{common.save}">Save</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Org unit picker: shared dialog (fragments/org-unit-picker.html); the hidden form carries the choice to the server -->
+    <th:block th:replace="~{fragments/org-unit-picker :: picker(id='orgunit-modal-bg', title=#{assessmentDetails.orgUnit.title})}"></th:block>
+    <form id="orgunit-form" th:action="@{'/assessment/' + ${assessment.id} + '/set-orgunit'}" method="post" hidden>
+        <input type="hidden" id="orgunit-hidden" name="orgUnitId">
+    </form>
+
+    <!-- IS managers / assessors -->
+    <dialog id="users-dialog" class="gx gx-modal" aria-labelledby="users-dialog-title">
+        <form id="users-modal-form">
+            <div class="gx-modal__head">
+                <h2 class="gx-modal__title" id="users-dialog-title"
+                    th:text="${canManageAssessors} ? #{assessmentDetails.users.titleAdd} : #{assessmentDetails.users.titleChoose}">Choose users for assessment</h2>
+                <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+            </div>
+            <div class="gx-modal__body">
+                <select id="users-multiselect" name="userIds" multiple size="8" class="gx-select gx-select--multi" aria-labelledby="users-dialog-title">
+                    <option th:each="user : ${users}" th:value="${user.id}"
+                            th:selected="${assessment.users != null and assessment.users.contains(user)}"
+                            th:text="${user.name + ' (' + user.email + ')'}"></option>
+                </select>
+                <p id="users-modal-error" class="gx-field-error" role="alert" hidden></p>
+            </div>
+            <div class="gx-modal__foot">
+                <button id="users-modal-cancel-btn" type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+                <button id="users-modal-save-btn" type="submit" class="gx-btn gx-btn--primary"
+                        th:text="${canManageAssessors} ? #{assessmentDetails.action.addUserShort} : #{common.save}">Save</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Compliance check -->
+    <dialog id="compliance-check-dialog" class="gx gx-modal" aria-labelledby="compliance-check-dialog-title">
+        <form id="compliance-check-form">
+            <div class="gx-modal__head">
+                <h2 class="gx-modal__title" id="compliance-check-dialog-title" th:text="#{assessmentDetails.compliance.dialogTitle}">Select compliance check</h2>
+                <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+            </div>
+            <div class="gx-modal__body">
+                <div class="gx-field">
+                    <label class="gx-label" for="compliance-check-select" th:text="#{assessmentDetails.field.complianceCheck}">Compliance check</label>
+                    <select id="compliance-check-select" name="complianceCheckId" class="gx-select">
+                        <option value="" th:text="#{assessmentDetails.compliance.dialogNone}">-- None --</option>
+                    </select>
+                    <span class="gx-hint" th:text="#{assessmentDetails.compliance.dialogHint}">Choose the compliance check that applies to this assessment's security catalog.</span>
+                </div>
+                <p id="compliance-check-modal-error" class="gx-field-error" role="alert" hidden></p>
+            </div>
+            <div class="gx-modal__foot">
+                <button id="compliance-check-cancel-btn" type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+                <button id="compliance-check-save-btn" type="submit" class="gx-btn gx-btn--primary" th:text="#{common.save}">Save</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Org services -->
+    <dialog id="orgservice-dialog" class="gx gx-modal" aria-labelledby="orgservice-dialog-title">
+        <form id="orgservice-form">
+            <div class="gx-modal__head">
+                <h2 class="gx-modal__title" id="orgservice-dialog-title" th:text="#{assessmentDetails.orgServices.title}">Choose org services</h2>
+                <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+            </div>
+            <div class="gx-modal__body">
+                <div id="orgservice-list" class="gx-checklist" aria-live="polite"></div>
+            </div>
+            <div class="gx-modal__foot">
+                <button type="button" id="orgservice-modal-cancel" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+                <button type="submit" id="orgservice-modal-save" class="gx-btn gx-btn--primary" th:text="#{common.save}">Save</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Interviewees -->
+    <dialog id="interviewee-dialog" class="gx gx-modal" aria-labelledby="interviewee-dialog-title">
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="interviewee-dialog-title" th:text="#{assessmentDetails.interviewees.title}">Assign interviewees</h2>
+            <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+        </div>
+        <div class="gx-modal__body">
+            <p class="gx-hint" th:text="#{assessmentDetails.interviewees.hint}">Select users to assign as interviewees for this assessment:</p>
+            <div class="gx-checklist">
+                <label th:each="u : ${allUsers}" class="gx-check-row">
+                    <input type="checkbox" class="interviewee-cb"
+                           th:value="${u.id}"
+                           th:checked="${assessment.interviewees != null && assessment.interviewees.contains(u)}">
+                    <span th:text="${u.name}"></span>
+                </label>
+            </div>
+        </div>
+        <div class="gx-modal__foot">
+            <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+            <button type="button" id="interviewee-save-btn" class="gx-btn gx-btn--primary" th:text="#{common.save}">Save</button>
+        </div>
+    </dialog>
+
+    <!-- Governance task for a control -->
+    <dialog id="ctrl-task-dialog" class="gx gx-modal" aria-labelledby="ctrl-task-dialog-title" data-gx-modal-static>
+        <form id="ctrl-task-form" novalidate>
+            <div class="gx-modal__head">
+                <h2 class="gx-modal__title" id="ctrl-task-dialog-title" th:text="#{assessmentDetails.task.title}">New governance task</h2>
+                <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+            </div>
+            <div class="gx-modal__body">
+                <input type="hidden" id="ctrlTaskControlId">
+                <p class="gx-badge gx-badge--neutral gx-badge--plain gx-ad-taskctx"><svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-list-check"/></svg><span id="ctrlTaskControlName"></span></p>
+                <div class="gx-form-grid">
+                    <div class="gx-field gx-field--wide">
+                        <label class="gx-label" for="ctrlTaskTitle"><span th:text="#{assessmentDetails.task.titleLabel}">Task title</span><span class="gx-required" aria-hidden="true">*</span></label>
+                        <input type="text" id="ctrlTaskTitle" class="gx-input" required th:placeholder="#{assessmentDetails.task.titlePlaceholder}">
+                    </div>
+                    <div class="gx-field gx-field--wide">
+                        <label class="gx-label" for="ctrlTaskDescription" th:text="#{assessmentDetails.task.description}">Description</label>
+                        <textarea id="ctrlTaskDescription" class="gx-textarea" rows="3" th:placeholder="#{assessmentDetails.task.descriptionPlaceholder}"></textarea>
+                    </div>
+                    <div class="gx-field">
+                        <label class="gx-label" for="ctrlTaskProject"><span th:text="#{assessmentDetails.task.project}">Project</span><span class="gx-required" aria-hidden="true">*</span></label>
+                        <select id="ctrlTaskProject" class="gx-select" required>
+                            <option value="" th:text="#{assessmentDetails.task.selectProject}">Select project</option>
+                            <option th:each="p : ${governanceProjects}"
+                                    th:value="${p.id}"
+                                    th:text="${p.name}"
+                                    th:data-owner-id="${p.owner != null ? p.owner.id : ''}"></option>
+                        </select>
+                    </div>
+                    <div class="gx-field">
+                        <label class="gx-label" for="ctrlTaskDueDate" th:text="#{assessmentDetails.task.dueDate}">Due date</label>
+                        <input type="date" id="ctrlTaskDueDate" class="gx-input">
+                    </div>
+                    <div class="gx-field gx-field--wide">
+                        <label class="gx-label" for="ctrlTaskUser" th:text="#{assessmentDetails.task.assignTo}">Assign to</label>
+                        <select id="ctrlTaskUser" class="gx-select">
+                            <option value="" th:text="#{assessmentDetails.task.selectUser}">Select user</option>
+                            <option th:each="u : ${allUsers}" th:value="${u.id}" th:text="${u.name}"></option>
+                        </select>
+                    </div>
+                </div>
+                <p id="ctrlTaskError" class="gx-field-error" role="alert" hidden></p>
+            </div>
+            <div class="gx-modal__foot">
+                <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+                <button type="submit" id="ctrl-task-submit-btn" class="gx-btn gx-btn--primary" th:text="#{assessmentDetails.task.submit}">Create task</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Word report progress (cannot be dismissed while running) -->
+    <dialog id="word-report-progress-dialog" class="gx gx-modal" aria-labelledby="word-report-progress-title" data-gx-modal-static>
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="word-report-progress-title" th:text="#{assessmentDetails.report.progressTitle}">Generating Word report</h2>
+        </div>
+        <div class="gx-modal__body">
+            <div class="gx-progress">
+                <span class="gx-progress__track"><span class="gx-progress__bar" id="progress-bar-fill" style="width:0%"></span></span>
+                <span class="gx-progress__value" id="progress-percentage">0%</span>
+            </div>
+            <p id="progress-status" class="gx-hint" role="status" aria-live="polite" th:text="#{assessmentDetails.report.initializing}">Initializing…</p>
+        </div>
+        <div class="gx-modal__foot" id="word-report-progress-foot" hidden>
+            <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.close}">Close</button>
+        </div>
+    </dialog>
+</th:block>
+</body>
+</html>

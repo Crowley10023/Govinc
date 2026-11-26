@@ -1,0 +1,20 @@
+/* governance-project-detail.css - change history, linked assessments dialog of /governance/projects/{id} */
+.gx-linked-dialog { width: min(920px, calc(100vw - 32px)); }
+.gx-linked-orgunit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gx-space-3); }
+.gx-linked-submit { display: flex; justify-content: flex-end; margin-top: var(--gx-space-3); }
+.gx-linked-add { padding-bottom: var(--gx-space-5); border-bottom: 1px solid var(--gx-border); }
+.gx-linked-add .gx-form-grid { margin-top: var(--gx-space-3); }
+.gx-linked-dialog .gx-modal__body section > .gx-hint { margin: 0 0 var(--gx-space-2); }
+
+.gx-change-tools { margin-left: 0; display: flex; gap: var(--gx-space-2); }
+.gx-change { border: 1px solid var(--gx-border); border-radius: var(--gx-radius-md); background: var(--gx-surface); }
+.gx-change + .gx-change { margin-top: var(--gx-space-2); }
+.gx-change__summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gx-space-2); padding: var(--gx-space-3) var(--gx-space-4); cursor: pointer; }
+.gx-change__summary:hover { background: var(--gx-surface-hover); }
+.gx-change__meta { font-size: var(--gx-fs-sm); color: var(--gx-text-3); }
+.gx-change__body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gx-space-4) var(--gx-space-5); padding: var(--gx-space-3) var(--gx-space-4) var(--gx-space-4); border-top: 1px solid var(--gx-border); }
+.gx-change__col h4 { margin-bottom: var(--gx-space-2); font-size: var(--gx-fs-md); font-weight: var(--gx-fw-semibold); }
+.gx-change__col .gx-dl { grid-template-columns: max-content minmax(0, 1fr); font-size: var(--gx-fs-sm); }
+@media (max-width: 700px) {
+    .gx-change__body { grid-template-columns: 1fr; }
+}

@@ -184,6 +184,23 @@ public class LandingController {
             // Show all assessments that fit access rights and sorting criteria
             model.addAttribute("latestAssessments", filtered);
 
+            // Dashboard KPIs over the visible assessments
+            int activeCount = 0, reviewCount = 0, completedCount = 0, activeProgressSum = 0;
+            for (Assessment a : filtered) {
+                com.govinc.assessment.AssessmentStatus status = a.getStatus();
+                if (status == com.govinc.assessment.AssessmentStatus.COMPLETED || status == com.govinc.assessment.AssessmentStatus.CLOSED) {
+                    completedCount++;
+                } else {
+                    activeCount++;
+                    activeProgressSum += assessmentCompletionPercent.getOrDefault(a.getId(), 0);
+                    if (status == com.govinc.assessment.AssessmentStatus.REVIEW) reviewCount++;
+                }
+            }
+            model.addAttribute("kpiActive", activeCount);
+            model.addAttribute("kpiReview", reviewCount);
+            model.addAttribute("kpiCompleted", completedCount);
+            model.addAttribute("kpiAvgProgress", activeCount == 0 ? 0 : Math.round((float) activeProgressSum / activeCount));
+
             // Add computed maps to model
             model.addAttribute("assessmentTotalControls", assessmentTotalControls);
             model.addAttribute("assessmentAnsweredControls", assessmentAnsweredControls);
@@ -200,6 +217,12 @@ public class LandingController {
                 if (currentUser != null) {
                     List<GovernanceTask> myTasks = governanceTaskRepository.findByAssignedUserId(currentUser.getId());
                     model.addAttribute("myTasks", myTasks);
+                    List<GovernanceTask> myOpenTasks = new ArrayList<>();
+                    for (GovernanceTask t : myTasks) {
+                        if (t.getStatus() != com.govinc.governance.TaskStatus.DONE) myOpenTasks.add(t);
+                    }
+                    myOpenTasks.sort(Comparator.comparing(GovernanceTask::getDueDate, Comparator.nullsLast(Comparator.naturalOrder())));
+                    model.addAttribute("myOpenTasks", myOpenTasks);
                     model.addAttribute("currentUserName", currentUser.getName());
                 } else {
                     model.addAttribute("myTasks", new ArrayList<>());
@@ -223,7 +246,8 @@ public class LandingController {
 
     @GetMapping("/create-assessment")
     public String createAssessment() {
-        return "create-assessment";
+        // Legacy URL: the form (with the catalog list) lives at /assessment/create
+        return "redirect:/assessment/create";
     }
 
 }

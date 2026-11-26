@@ -1,0 +1,65 @@
+/*
+ * Page styles of the org service assessment pages (orgservice-assessment.html, orgservice-assessment-simple.html,
+ * fragments osa-guide.html / orgservice-assessment-version-bar.html, static/osa-versions.js, ui/pages/osa-*.js).
+ * Only what the shared GX components cannot express; all values are GX tokens. Prefix: gx-osa-*.
+ */
+
+/* ---------------------------------------------------------------- header, versions, status */
+.gx-osa-service { font-size: var(--gx-fs-xl); font-weight: var(--gx-fw-semibold); overflow-wrap: anywhere; }
+.gx-osa-summary { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--gx-space-4) var(--gx-space-6); }
+.gx-osa-stat { display: grid; gap: 2px; }
+.gx-osa-stat__value { font-size: var(--gx-fs-2xl); font-weight: var(--gx-fw-bold); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.gx-osa-versions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--gx-space-3); }
+.gx-osa-versions__select { flex: 0 1 280px; min-width: 200px; }
+.gx-osa-status { min-height: 1.5em; font-size: var(--gx-fs-sm); color: var(--gx-text-3); }
+.gx-osa-status.is-error { color: var(--gx-danger); font-weight: var(--gx-fw-medium); }
+.gx-osa-status.is-success { color: var(--gx-success); font-weight: var(--gx-fw-medium); }
+.gx-osa-filterchecks { display: flex; flex-wrap: wrap; gap: var(--gx-space-2) var(--gx-space-5); align-items: center; align-self: flex-end; min-height: 36px; }
+.gx-osa-toolbar-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gx-space-3); width: 100%; }
+.gx-osa-toolbar-foot .gx-toolbar__meta { margin-left: 0; }
+
+/* ---------------------------------------------------------------- controls table */
+.gx-osa-table td { vertical-align: top; }
+.gx-osa-table thead th { position: static; }
+.gx-osa-col-control { width: 38%; min-width: 240px; }
+.gx-osa-col-applicable { width: 150px; }
+.gx-osa-col-answer { width: 230px; }
+.gx-osa-col-comment { min-width: 260px; }
+.gx-osa-name { font-weight: var(--gx-fw-semibold); overflow-wrap: anywhere; }
+.gx-osa-detail { margin-top: var(--gx-space-1); color: var(--gx-text-2); white-space: pre-line; overflow-wrap: anywhere; }
+.gx-osa-ref { margin-top: var(--gx-space-1); font-size: var(--gx-fs-sm); color: var(--gx-text-3); }
+.gx-osa-linked { margin-top: var(--gx-space-1); font-size: var(--gx-fs-sm); color: var(--gx-text-2); overflow-wrap: anywhere; }
+.gx-osa-percent { width: 110px; }
+.gx-osa-answer { display: flex; align-items: center; gap: var(--gx-space-2); }
+.gx-osa-answer .gx-select { flex: 1; min-width: 0; }
+.gx-osa-comment { min-height: 64px; }
+.gx-osa-comment.is-pending { background: var(--gx-warning-bg); }
+.gx-osa-table tr.is-linked > td { background: var(--gx-surface-2); }
+
+/* ---------------------------------------------------------------- change badges + history tooltip (static/osa-versions.js) */
+.gx-osa-delta { display: inline-flex; align-items: center; gap: 4px; margin-top: var(--gx-space-1); height: 22px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--gx-warning) 40%, transparent); border-radius: var(--gx-radius-pill); background: var(--gx-warning-bg); color: var(--gx-warning); font-size: var(--gx-fs-xs); font-weight: var(--gx-fw-semibold); cursor: help; }
+.gx-osa-delta:hover, .gx-osa-delta:focus-visible { background: color-mix(in srgb, var(--gx-warning) 22%, var(--gx-warning-bg)); outline: none; box-shadow: var(--gx-focus); }
+.gx-osa-tip { position: fixed; z-index: 10030; min-width: 300px; max-width: 380px; box-sizing: border-box; padding: var(--gx-space-3); background: var(--gx-surface); color: var(--gx-text); border: 1px solid var(--gx-border-strong); border-radius: var(--gx-radius-md); box-shadow: var(--gx-shadow-lg); font-size: var(--gx-fs-sm); line-height: 1.4; pointer-events: none; }
+.gx-osa-tip[hidden] { display: none; }
+.gx-osa-tip__title { font-weight: var(--gx-fw-bold); margin-bottom: var(--gx-space-2); }
+.gx-osa-tip__frame { margin-bottom: var(--gx-space-2); padding: var(--gx-space-2); background: var(--gx-surface-2); border: 1px solid var(--gx-border); border-radius: var(--gx-radius-sm); }
+.gx-osa-tip__key { color: var(--gx-text-3); font-size: var(--gx-fs-xs); margin-bottom: 2px; }
+.gx-osa-tip__text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.gx-osa-tip__now { margin-top: var(--gx-space-2); padding-top: var(--gx-space-2); border-top: 1px solid var(--gx-border); font-weight: var(--gx-fw-semibold); }
+
+/* ---------------------------------------------------------------- dialogs */
+dialog.gx-modal--guide[open] { display: flex; flex-direction: column; width: min(1000px, 96vw); height: min(88vh, 780px); max-height: none; overflow: hidden; }
+
+/* ---------------------------------------------------------------- e-mail dialogs (simple view) */
+dialog.gx-modal--email[open] { display: flex; flex-direction: column; width: min(1200px, 96vw); height: min(92vh, 860px); max-height: none; overflow: hidden; }
+.gx-osa-email { flex: 1; min-height: 0; display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--gx-space-5); padding: var(--gx-space-5); overflow: auto; }
+.gx-osa-email__side, .gx-osa-email__main { display: flex; flex-direction: column; gap: var(--gx-space-4); min-height: 0; min-width: 0; }
+.gx-osa-email__side .gx-select[multiple] { min-height: 140px; max-height: 220px; }
+.gx-osa-email__buttons { display: flex; flex-wrap: wrap; gap: var(--gx-space-2); }
+.gx-osa-email__editor { flex: 1; display: flex; flex-direction: column; min-height: 260px; }
+.gx-osa-email__editor #osa-email-body-editor { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--gx-surface); }
+.gx-osa-email__editor .ql-container { flex: 1; display: flex; flex-direction: column; min-height: 0; font-family: inherit; font-size: var(--gx-fs-md); }
+.gx-osa-email__editor .ql-editor { flex: 1; min-height: 200px; overflow-y: auto; }
+.gx-osa-email-foot { display: grid; gap: var(--gx-space-2); padding: var(--gx-space-3) var(--gx-space-5) 0; }
+.gx-osa-email-foot:empty { display: none; }
+@media (max-width: 900px) { .gx-osa-email { grid-template-columns: 1fr; } }

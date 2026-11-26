@@ -1,6 +1,7 @@
 package com.govinc.controller;
 
 import com.govinc.entity.GeneralConfig;
+import com.govinc.i18n.I18nService;
 import com.govinc.repository.GeneralConfigRepository;
 import com.govinc.service.GeneralConfigService;
 import jakarta.servlet.http.HttpSession;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Locale;
 import java.util.Map;
 
 @Controller
@@ -20,6 +22,9 @@ public class GeneralConfigController {
 
     @Autowired
     private GeneralConfigRepository generalConfigRepository;
+
+    @Autowired
+    private I18nService i18nService;
 
     @GetMapping("/config/general")
     public String getConfigPage(Model model) {
@@ -50,6 +55,17 @@ public class GeneralConfigController {
                 config.setAssessmentUrlLifetimeDays(Math.max(1, Math.min(3650, n.intValue())));
             }
 
+            // Blank resets to the first supported language; unsupported values are ignored
+            Object defaultLanguage = data.get("defaultLanguage");
+            if (defaultLanguage instanceof String code) {
+                if (code.isBlank()) {
+                    config.setDefaultLanguage(null);
+                } else {
+                    Locale supported = i18nService.findSupported(code);
+                    if (supported != null) config.setDefaultLanguage(supported.toLanguageTag());
+                }
+            }
+
             generalConfigRepository.save(config);
 
             // Refresh in-memory cache so subsequent requests see new value
@@ -60,7 +76,8 @@ public class GeneralConfigController {
 
             return ResponseEntity.ok(Map.of("success", true,
                     "sessionTimeoutMinutes", config.getSessionTimeoutMinutes(),
-                    "assessmentUrlLifetimeDays", config.getAssessmentUrlLifetimeDays()));
+                    "assessmentUrlLifetimeDays", config.getAssessmentUrlLifetimeDays(),
+                    "defaultLanguage", i18nService.getDefaultLocale().toLanguageTag()));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }

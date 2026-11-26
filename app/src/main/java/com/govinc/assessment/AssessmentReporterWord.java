@@ -5,10 +5,12 @@ import com.govinc.compliance.ComplianceCheck;
 import com.govinc.compliance.ComplianceThreshold;
 import com.govinc.entity.OrganisationDetails;
 import com.govinc.entity.OrganisationDetailsRepository;
+import com.govinc.i18n.Messages;
 import com.govinc.organization.OrgUnit;
 import com.govinc.user.User;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Component;
 
 import org.docx4j.openpackaging.packages.WordprocessingMLPackage;
@@ -64,7 +66,7 @@ import com.govinc.util.OpenAIUtil;
 public class AssessmentReporterWord {
 
     private final OrganisationDetailsRepository organisationDetailsRepository;
-
+    private final Messages msg;
     // Progress tracking
     private final Map<Long, ReportProgress> progressMap = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -101,12 +103,33 @@ public class AssessmentReporterWord {
     private static final java.awt.Font CHART_FONT_TICK  = new java.awt.Font("Segoe UI", java.awt.Font.PLAIN, 10);
 
     @Autowired
-    public AssessmentReporterWord(OrganisationDetailsRepository organisationDetailsRepository) {
+    public AssessmentReporterWord(OrganisationDetailsRepository organisationDetailsRepository, Messages msg) {
         this.organisationDetailsRepository = organisationDetailsRepository;
+        this.msg = msg;
+    }
+
+    private String t(String key, String fallback, Object... args) {
+        return msg.getOrDefault(key, fallback, args);
+    }
+
+    private DateTimeFormatter shortDateFormat() {
+        return DateTimeFormatter.ofPattern("dd MMM yyyy", LocaleContextHolder.getLocale());
+    }
+
+    private String fmt1(double value) {
+        return String.format(LocaleContextHolder.getLocale(), "%.1f", value);
+    }
+
+    private String statusText(AssessmentStatus status) {
+        return status == null ? "-" : t("report.status." + status.name(), status.toString());
+    }
+
+    private String uncategorized() {
+        return t("report.word.uncategorized", "Uncategorized");
     }
 
     public ReportProgress getProgress(Long assessmentId) {
-        return progressMap.getOrDefault(assessmentId, new ReportProgress(0, "Not started"));
+        return progressMap.getOrDefault(assessmentId, new ReportProgress(0, t("report.word.progress.notStarted", "Not started")));
     }
 
     private void updateProgress(Long assessmentId, int percent, String status) {
@@ -124,10 +147,10 @@ public class AssessmentReporterWord {
     public byte[] createWordReport(Assessment assessment, AssessmentDetails details, java.util.List<User> users,
                                    OrgUnit orgUnit, java.util.List<AssessmentControlAnswer> answers, String templatePath) throws Exception {
         Long assessmentId = assessment.getId();
-        updateProgress(assessmentId, 5, "Initializing report generation...");
+        updateProgress(assessmentId, 5, t("report.word.progress.initializing", "Initializing report generation..."));
 
         // Step 1: Load template
-        updateProgress(assessmentId, 10, "Loading template...");
+        updateProgress(assessmentId, 10, t("report.word.progress.loadingTemplate", "Loading template..."));
         String tplPath = templatePath;
         WordStyleMapping styleMapping = new WordStyleMapping();
         OrganisationDetails orgDetails = null;
@@ -169,7 +192,7 @@ public class AssessmentReporterWord {
                     wordMLPackage = WordprocessingMLPackage.load(tplFile);
 
                     // Step 2: Analyze template BEFORE building prompt
-                    updateProgress(assessmentId, 15, "Analyzing template structure...");
+                    updateProgress(assessmentId, 15, t("report.word.progress.analyzingTemplate", "Analyzing template structure..."));
                     TemplateAnalyzer analyzer = new TemplateAnalyzer(wordMLPackage);
                     templateAnalysis = analyzer.analyze();
                     templateAnalysis.applyStyleMapping(styleMapping);
@@ -205,12 +228,12 @@ public class AssessmentReporterWord {
                 wordMLPackage = WordprocessingMLPackage.createPackage();
             }
         } else {
-            updateProgress(assessmentId, 10, "No template configured, creating empty document");
+            updateProgress(assessmentId, 10, t("report.word.progress.noTemplate", "No template configured, creating empty document"));
             wordMLPackage = WordprocessingMLPackage.createPackage();
         }
 
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            updateProgress(assessmentId, 30, "Building report content...");
+            updateProgress(assessmentId, 30, t("report.word.progress.building", "Building report content..."));
             ObjectFactory factory = new ObjectFactory();
             final TemplateAnalysis ta = templateAnalysis;
 
@@ -218,7 +241,7 @@ public class AssessmentReporterWord {
             final Map<String, P> namedPH = ta.getNamedPlaceholders();
             final Map<String, P> namedHFPH = ta.getNamedHeaderFooterPlaceholders();
             // Compute replacement values once (used for both body and header/footer markers)
-            String titleVal = assessment.getName() != null ? assessment.getName() : "Assessment Report";
+            String titleVal = assessment.getName() != null ? assessment.getName() : t("report.word.title", "Assessment Report");
             String authorVal = "";
             if (assessment.getCreatedBy() != null && assessment.getCreatedBy().getName() != null) {
                 authorVal = assessment.getCreatedBy().getName();
@@ -391,23 +414,23 @@ public class AssessmentReporterWord {
             boolean hasTemplateTitlePH = namedPH.containsKey("{{TITLE}}") || namedPH.containsKey("{{REPORT_TITLE}}")
                     || namedHFPH.containsKey("{{TITLE}}") || namedHFPH.containsKey("{{REPORT_TITLE}}");
             if (!hasTemplateTitlePH) {
-                elements.add(createParagraphWithStyle(factory, assessment.getName() != null ? assessment.getName() : "Assessment Report", "Title", ta));
+                elements.add(createParagraphWithStyle(factory, assessment.getName() != null ? assessment.getName() : t("report.word.title", "Assessment Report"), "Title", ta));
             }
 
             final String tblStyle = styleMapping.getTableStyle() != null ? styleMapping.getTableStyle() : "";
 
             // --- Introduction ---
-            elements.add(createParagraphWithStyle(factory, "Introduction", "Heading1", ta));
+            elements.add(createParagraphWithStyle(factory, t("report.word.introduction", "Introduction"), "Heading1", ta));
             elements.add(setFullWidth(factory, buildIntroductionTable(factory, assessment, details, users), tblStyle));
 
             // --- Assessment Details ---
             elements.add(createPageBreak(factory));
-            elements.add(createParagraphWithStyle(factory, "Assessment Details", "Heading1", ta));
+            elements.add(createParagraphWithStyle(factory, t("report.word.assessmentDetails", "Assessment Details"), "Heading1", ta));
             elements.add(setFullWidth(factory, buildDetailsTable(factory, assessment, details, users), tblStyle));
 
             // --- Summary of Answers ---
             elements.add(createPageBreak(factory));
-            elements.add(createParagraphWithStyle(factory, "Summary of Answers", "Heading1", ta));
+            elements.add(createParagraphWithStyle(factory, t("report.word.summaryOfAnswers", "Summary of Answers"), "Heading1", ta));
             Map<String, Integer> maturityCounts = new LinkedHashMap<>();
             int totalAnswered = 0;
             for (AssessmentControlAnswer aca : answerMap.values()) {
@@ -420,7 +443,7 @@ public class AssessmentReporterWord {
                 try {
                     String[] pieLabels = maturityCounts.keySet().toArray(new String[0]);
                     double[] pieValues = maturityCounts.values().stream().mapToDouble(Integer::doubleValue).toArray();
-                    P pieChart = createPieChart(factory, wordMLPackage, "Summary of Answers", pieLabels, pieValues);
+                    P pieChart = createPieChart(factory, wordMLPackage, t("report.word.summaryOfAnswers", "Summary of Answers"), pieLabels, pieValues);
                     if (pieChart != null) elements.add(pieChart);
                 } catch (Exception e) {
                     System.err.println("[AssessmentReporterWord] Could not create pie chart: " + e.getMessage());
@@ -430,10 +453,10 @@ public class AssessmentReporterWord {
 
             // --- Average Maturity Rating by Domain ---
             elements.add(createPageBreak(factory));
-            elements.add(createParagraphWithStyle(factory, "Average Maturity Rating by Domain", "Heading1", ta));
+            elements.add(createParagraphWithStyle(factory, t("report.word.avgMaturityByDomain", "Average Maturity Rating by Domain"), "Heading1", ta));
             Map<String, double[]> domainStats = new LinkedHashMap<>();
             for (SecurityControl sc : allControls) {
-                String dn = sc.getSecurityControlDomain() != null ? sc.getSecurityControlDomain().getName() : "Uncategorized";
+                String dn = sc.getSecurityControlDomain() != null ? sc.getSecurityControlDomain().getName() : uncategorized();
                 AssessmentControlAnswer aca = answerMap.get(sc.getId());
                 int score = aca != null ? aca.getScore() : 0;
                 double[] stats = domainStats.computeIfAbsent(dn, k -> new double[]{0.0, 0.0});
@@ -446,7 +469,7 @@ public class AssessmentReporterWord {
                     double[] domainAvgs = Arrays.stream(domainNames)
                             .mapToDouble(n -> { double[] s = domainStats.get(n); return s[1] > 0 ? s[0] / s[1] : 0; })
                             .toArray();
-                    P barChart = createBarChart(factory, wordMLPackage, "Average Maturity Rating by Domain", domainNames, domainAvgs, true);
+                    P barChart = createBarChart(factory, wordMLPackage, t("report.word.avgMaturityByDomain", "Average Maturity Rating by Domain"), domainNames, domainAvgs, true);
                     if (barChart != null) elements.add(barChart);
                 } catch (Exception e) {
                     System.err.println("[AssessmentReporterWord] Could not create bar chart: " + e.getMessage());
@@ -458,38 +481,38 @@ public class AssessmentReporterWord {
             if (assessment.getComplianceCheck() != null && details != null) {
                 ComplianceCheck cc = assessment.getComplianceCheck();
                 elements.add(createPageBreak(factory));
-                elements.add(createParagraphWithStyle(factory, "Compliance Check: " + cc.getName(), "Heading1", ta));
+                elements.add(createParagraphWithStyle(factory, t("report.word.complianceCheck", "Compliance Check: {0}", cc.getName()), "Heading1", ta));
                 elements.add(setFullWidth(factory, buildComplianceTable(factory, assessment, details, answerMap), tblStyle));
             }
 
             // --- Management Summary ---
             elements.add(createPageBreak(factory));
-            elements.add(createParagraphWithStyle(factory, "Management Summary", "Heading1", ta));
+            elements.add(createParagraphWithStyle(factory, t("report.word.managementSummary", "Management Summary"), "Heading1", ta));
             String mgmtSummary = assessment.getManagementSummary();
             if (mgmtSummary != null && !mgmtSummary.isBlank()) {
                 for (P htmlPara : createHtmlParagraphs(factory, mgmtSummary, "Normal", ta)) {
                     elements.add(htmlPara);
                 }
             } else {
-                elements.add(createParagraphWithStyle(factory, "(No management summary available)", "Normal", ta));
+                elements.add(createParagraphWithStyle(factory, t("report.word.noManagementSummary", "(No management summary available)"), "Normal", ta));
             }
 
             // --- Per-domain control sections (extra chapter) ---
             Map<String, List<SecurityControl>> controlsByDomain = new LinkedHashMap<>();
             for (SecurityControl sc : allControls) {
-                String dn = sc.getSecurityControlDomain() != null ? sc.getSecurityControlDomain().getName() : "Uncategorized";
+                String dn = sc.getSecurityControlDomain() != null ? sc.getSecurityControlDomain().getName() : uncategorized();
                 controlsByDomain.computeIfAbsent(dn, k -> new ArrayList<>()).add(sc);
             }
             if (!controlsByDomain.isEmpty()) {
                 elements.add(createPageBreak(factory));
-                elements.add(createParagraphWithStyle(factory, "Security Domain Details", "Heading1", ta));
+                elements.add(createParagraphWithStyle(factory, t("report.word.domainDetails", "Security Domain Details"), "Heading1", ta));
                 for (Map.Entry<String, List<SecurityControl>> entry : controlsByDomain.entrySet()) {
                     elements.add(createParagraphWithStyle(factory, entry.getKey(), "Heading2", ta));
                     elements.add(setFullWidth(factory, buildDomainControlsTable(factory, entry.getValue(), answerMap), tblStyle));
                 }
             }
 
-            updateProgress(assessmentId, 60, "Inserting content into template...");
+            updateProgress(assessmentId, 60, t("report.word.progress.inserting", "Inserting content into template..."));
             // Insert at {{REPORT_CONTENT}} placeholder, or append
             MainDocumentPart mdp = wordMLPackage.getMainDocumentPart();
             List<P> placeholders = templateAnalysis.getPlaceholders();
@@ -512,9 +535,9 @@ public class AssessmentReporterWord {
                 mdp.getContent().addAll(elements);
             }
 
-            updateProgress(assessmentId, 90, "Saving document...");
+            updateProgress(assessmentId, 90, t("report.word.progress.saving", "Saving document..."));
             wordMLPackage.save(baos);
-            updateProgress(assessmentId, 100, "Report generation complete");
+            updateProgress(assessmentId, 100, t("report.word.progress.complete", "Report generation complete"));
 
             return baos.toByteArray();
         } finally {
@@ -544,22 +567,22 @@ public class AssessmentReporterWord {
 
     private Tbl buildIntroductionTable(ObjectFactory factory, Assessment assessment, AssessmentDetails details, List<User> users) {
         Tbl tbl = factory.createTbl();
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd MMM yyyy");
+        DateTimeFormatter fmt = shortDateFormat();
 
         // What was done
-        addDetailRow(tbl, factory, "Assessment", assessment.getName() != null ? assessment.getName() : "-");
+        addDetailRow(tbl, factory, t("report.word.row.assessment", "Assessment"), assessment.getName() != null ? assessment.getName() : "-");
         if (assessment.getSecurityCatalog() != null) {
-            addDetailRow(tbl, factory, "Security Catalog", assessment.getSecurityCatalog().getName());
+            addDetailRow(tbl, factory, t("report.word.row.securityCatalog", "Security Catalog"), assessment.getSecurityCatalog().getName());
         }
-        addDetailRow(tbl, factory, "Organization Unit", assessment.getOrgUnit() != null ? assessment.getOrgUnit().getName() : "-");
-        addDetailRow(tbl, factory, "Status", assessment.getStatus() != null ? assessment.getStatus().toString() : "-");
+        addDetailRow(tbl, factory, t("report.word.row.orgUnit", "Organization Unit"), assessment.getOrgUnit() != null ? assessment.getOrgUnit().getName() : "-");
+        addDetailRow(tbl, factory, t("report.word.row.status", "Status"), statusText(assessment.getStatus()));
 
         // When
-        addDetailRow(tbl, factory, "Started", assessment.getCreationDate() != null ? assessment.getCreationDate().format(fmt) : "-");
+        addDetailRow(tbl, factory, t("report.word.row.started", "Started"), assessment.getCreationDate() != null ? assessment.getCreationDate().format(fmt) : "-");
         if (details != null && details.getCompletedDate() != null) {
-            addDetailRow(tbl, factory, "Completed", details.getCompletedDate().format(fmt));
+            addDetailRow(tbl, factory, t("report.word.row.completed", "Completed"), details.getCompletedDate().format(fmt));
         } else if (assessment.getCloseDate() != null) {
-            addDetailRow(tbl, factory, "Closed", assessment.getCloseDate().format(fmt));
+            addDetailRow(tbl, factory, t("report.word.row.closed", "Closed"), assessment.getCloseDate().format(fmt));
         }
 
         // IS Managers
@@ -569,42 +592,42 @@ public class AssessmentReporterWord {
         } else if (assessment.getUsers() != null && !assessment.getUsers().isEmpty()) {
             ismStr = assessment.getUsers().stream().map(User::getName).filter(Objects::nonNull).collect(Collectors.joining(", "));
         }
-        addDetailRow(tbl, factory, "IS Manager(s)", ismStr);
+        addDetailRow(tbl, factory, t("report.word.row.isManagers", "IS Manager(s)"), ismStr);
 
         // Interviewees
         if (assessment.getInterviewees() != null && !assessment.getInterviewees().isEmpty()) {
             String iStr = assessment.getInterviewees().stream()
                     .map(User::getName).filter(Objects::nonNull).collect(Collectors.joining(", "));
-            addDetailRow(tbl, factory, "Interviewees", iStr);
+            addDetailRow(tbl, factory, t("report.word.row.interviewees", "Interviewees"), iStr);
         } else {
-            addDetailRow(tbl, factory, "Interviewees", "-");
+            addDetailRow(tbl, factory, t("report.word.row.interviewees", "Interviewees"), "-");
         }
 
         // Prepared by
-        addDetailRow(tbl, factory, "Prepared By", assessment.getCreatedBy() != null ? assessment.getCreatedBy().getName() : "-");
+        addDetailRow(tbl, factory, t("report.word.row.preparedBy", "Prepared By"), assessment.getCreatedBy() != null ? assessment.getCreatedBy().getName() : "-");
 
         return tbl;
     }
 
     private Tbl buildDetailsTable(ObjectFactory factory, Assessment assessment, AssessmentDetails details, List<User> users) {
         Tbl tbl = factory.createTbl();
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd MMM yyyy");
-        addDetailRow(tbl, factory, "Assessment Name", assessment.getName());
-        addDetailRow(tbl, factory, "Creation Date", assessment.getCreationDate() != null ? assessment.getCreationDate().format(fmt) : "-");
-        addDetailRow(tbl, factory, "Created By", assessment.getCreatedBy() != null ? assessment.getCreatedBy().getName() : "-");
+        DateTimeFormatter fmt = shortDateFormat();
+        addDetailRow(tbl, factory, t("report.word.row.assessmentName", "Assessment Name"), assessment.getName());
+        addDetailRow(tbl, factory, t("report.word.row.creationDate", "Creation Date"), assessment.getCreationDate() != null ? assessment.getCreationDate().format(fmt) : "-");
+        addDetailRow(tbl, factory, t("report.word.row.createdBy", "Created By"), assessment.getCreatedBy() != null ? assessment.getCreatedBy().getName() : "-");
         if (assessment.getCloseDate() != null) {
-            addDetailRow(tbl, factory, "Close Date", assessment.getCloseDate().format(fmt));
+            addDetailRow(tbl, factory, t("report.word.row.closeDate", "Close Date"), assessment.getCloseDate().format(fmt));
         }
-        addDetailRow(tbl, factory, "Organization Unit", assessment.getOrgUnit() != null ? assessment.getOrgUnit().getName() : "-");
+        addDetailRow(tbl, factory, t("report.word.row.orgUnit", "Organization Unit"), assessment.getOrgUnit() != null ? assessment.getOrgUnit().getName() : "-");
         if (assessment.getSecurityCatalog() != null) {
-            addDetailRow(tbl, factory, "Security Catalog", assessment.getSecurityCatalog().getName());
+            addDetailRow(tbl, factory, t("report.word.row.securityCatalog", "Security Catalog"), assessment.getSecurityCatalog().getName());
         }
         if (assessment.getComplianceCheck() != null) {
-            addDetailRow(tbl, factory, "Compliance Check", assessment.getComplianceCheck().getName());
+            addDetailRow(tbl, factory, t("report.word.row.complianceCheck", "Compliance Check"), assessment.getComplianceCheck().getName());
         }
-        addDetailRow(tbl, factory, "Status", assessment.getStatus() != null ? assessment.getStatus().toString() : "-");
+        addDetailRow(tbl, factory, t("report.word.row.status", "Status"), statusText(assessment.getStatus()));
         if (details != null && details.getCompletedDate() != null) {
-            addDetailRow(tbl, factory, "Completed Date", details.getCompletedDate().format(fmt));
+            addDetailRow(tbl, factory, t("report.word.row.completedDate", "Completed Date"), details.getCompletedDate().format(fmt));
         }
         String usersStr = "-";
         if (users != null && !users.isEmpty()) {
@@ -612,11 +635,11 @@ public class AssessmentReporterWord {
         } else if (assessment.getUsers() != null && !assessment.getUsers().isEmpty()) {
             usersStr = assessment.getUsers().stream().map(User::getName).filter(Objects::nonNull).collect(Collectors.joining(", "));
         }
-        addDetailRow(tbl, factory, "Assessors", usersStr);
+        addDetailRow(tbl, factory, t("report.word.row.assessors", "Assessors"), usersStr);
         if (assessment.getInterviewees() != null && !assessment.getInterviewees().isEmpty()) {
             String iStr = assessment.getInterviewees().stream()
                     .map(User::getName).filter(Objects::nonNull).collect(Collectors.joining(", "));
-            addDetailRow(tbl, factory, "Interviewees", iStr);
+            addDetailRow(tbl, factory, t("report.word.row.interviewees", "Interviewees"), iStr);
         }
         return tbl;
     }
@@ -631,16 +654,16 @@ public class AssessmentReporterWord {
     private Tbl buildMaturityCountsTable(ObjectFactory factory, Map<String, Integer> maturityCounts, int total) {
         Tbl tbl = factory.createTbl();
         Tr header = factory.createTr();
-        header.getContent().add(createTableCell(factory, "Maturity Level", null, true));
-        header.getContent().add(createTableCell(factory, "Count", null, true));
-        header.getContent().add(createTableCell(factory, "Percentage", null, true));
+        header.getContent().add(createTableCell(factory, t("report.word.col.maturityLevel", "Maturity Level"), null, true));
+        header.getContent().add(createTableCell(factory, t("report.word.col.count", "Count"), null, true));
+        header.getContent().add(createTableCell(factory, t("report.word.col.percentage", "Percentage"), null, true));
         tbl.getContent().add(header);
         for (Map.Entry<String, Integer> e : maturityCounts.entrySet()) {
             double pct = total > 0 ? (e.getValue() * 100.0 / total) : 0.0;
             Tr row = factory.createTr();
             row.getContent().add(createTableCell(factory, e.getKey(), null, false));
             row.getContent().add(createTableCell(factory, String.valueOf(e.getValue()), null, false));
-            row.getContent().add(createTableCell(factory, String.format("%.1f%%", pct), null, false));
+            row.getContent().add(createTableCell(factory, String.format(LocaleContextHolder.getLocale(), "%.1f%%", pct), null, false));
             tbl.getContent().add(row);
         }
         return tbl;
@@ -649,16 +672,16 @@ public class AssessmentReporterWord {
     private Tbl buildDomainAveragesTable(ObjectFactory factory, Map<String, double[]> domainStats) {
         Tbl tbl = factory.createTbl();
         Tr header = factory.createTr();
-        header.getContent().add(createTableCell(factory, "Domain", null, true));
-        header.getContent().add(createTableCell(factory, "Average Score", null, true));
-        header.getContent().add(createTableCell(factory, "Controls", null, true));
+        header.getContent().add(createTableCell(factory, t("report.word.col.domain", "Domain"), null, true));
+        header.getContent().add(createTableCell(factory, t("report.word.col.averageScore", "Average Score"), null, true));
+        header.getContent().add(createTableCell(factory, t("report.word.col.controls", "Controls"), null, true));
         tbl.getContent().add(header);
         for (Map.Entry<String, double[]> e : domainStats.entrySet()) {
             double avg = e.getValue()[1] > 0 ? e.getValue()[0] / e.getValue()[1] : 0.0;
             int count = (int) e.getValue()[1];
             Tr row = factory.createTr();
             row.getContent().add(createTableCell(factory, e.getKey(), null, false));
-            row.getContent().add(createTableCell(factory, String.format("%.1f", avg), null, false));
+            row.getContent().add(createTableCell(factory, fmt1(avg), null, false));
             row.getContent().add(createTableCell(factory, String.valueOf(count), null, false));
             tbl.getContent().add(row);
         }
@@ -719,19 +742,20 @@ public class AssessmentReporterWord {
                         t.getRuleDescription() != null ? t.getRuleDescription() : "-",
                         t.getType() != null ? t.getType() : "-",
                         String.valueOf(t.getValue()),
-                        passed ? "Yes" : "No"
+                        passed ? t("report.word.yes", "Yes") : t("report.word.no", "No")
                 });
             }
         }
         Tbl tbl = factory.createTbl();
-        addDetailRow(tbl, factory, "Controls Answered", answered + " / " + applicableControls);
-        addDetailRow(tbl, factory, "Coverage", String.format("%.1f%%", coverage));
-        addDetailRow(tbl, factory, "Average Score", String.format("%.1f", Math.round(avgScore * 10.0) / 10.0));
-        addDetailRow(tbl, factory, "Result", compliant ? "Compliant" : "Not Compliant");
+        addDetailRow(tbl, factory, t("report.word.row.controlsAnswered", "Controls Answered"), answered + " / " + applicableControls);
+        addDetailRow(tbl, factory, t("report.word.row.coverage", "Coverage"), String.format(LocaleContextHolder.getLocale(), "%.1f%%", coverage));
+        addDetailRow(tbl, factory, t("report.word.col.averageScore", "Average Score"), fmt1(Math.round(avgScore * 10.0) / 10.0));
+        addDetailRow(tbl, factory, t("report.word.row.result", "Result"),
+                compliant ? t("report.word.compliant", "Compliant") : t("report.word.notCompliant", "Not Compliant"));
         if (!thresholdRows.isEmpty()) {
             Tr thHdr = factory.createTr();
-            thHdr.getContent().add(createTableCell(factory, "Rule", null, true));
-            thHdr.getContent().add(createTableCell(factory, "Type / Target / Passed", null, true));
+            thHdr.getContent().add(createTableCell(factory, t("report.word.col.rule", "Rule"), null, true));
+            thHdr.getContent().add(createTableCell(factory, t("report.word.col.typeTargetPassed", "Type / Target / Passed"), null, true));
             tbl.getContent().add(thHdr);
             for (String[] tr : thresholdRows) {
                 Tr row = factory.createTr();
@@ -747,10 +771,10 @@ public class AssessmentReporterWord {
                                           Map<Long, AssessmentControlAnswer> answerMap) {
         Tbl tbl = factory.createTbl();
         Tr header = factory.createTr();
-        header.getContent().add(createTableCell(factory, "Control", null, true));
-        header.getContent().add(createTableCell(factory, "Reference", null, true));
-        header.getContent().add(createTableCell(factory, "Answer", null, true));
-        header.getContent().add(createTableCell(factory, "Comment", null, true));
+        header.getContent().add(createTableCell(factory, t("report.word.col.control", "Control"), null, true));
+        header.getContent().add(createTableCell(factory, t("report.word.col.reference", "Reference"), null, true));
+        header.getContent().add(createTableCell(factory, t("report.word.col.answer", "Answer"), null, true));
+        header.getContent().add(createTableCell(factory, t("report.word.col.comment", "Comment"), null, true));
         tbl.getContent().add(header);
         for (SecurityControl sc : controls) {
             AssessmentControlAnswer aca = answerMap.get(sc.getId());
@@ -805,10 +829,10 @@ public class AssessmentReporterWord {
                               String title, String[] categories, double[] values, boolean horizontal) throws Exception {
         DefaultCategoryDataset dataset = new DefaultCategoryDataset();
         for (int i = 0; i < Math.min(categories.length, values.length); i++) {
-            dataset.addValue(values[i], "Score", categories[i]);
+            dataset.addValue(values[i], t("report.word.chart.score", "Score"), categories[i]);
         }
         PlotOrientation orientation = horizontal ? PlotOrientation.HORIZONTAL : PlotOrientation.VERTICAL;
-        JFreeChart chart = ChartFactory.createBarChart(title, "", "Score", dataset, orientation, false, true, false);
+        JFreeChart chart = ChartFactory.createBarChart(title, "", t("report.word.chart.score", "Score"), dataset, orientation, false, true, false);
         chart.setBackgroundPaint(java.awt.Color.WHITE);
         chart.setBorderVisible(false);
         if (chart.getTitle() != null) {
@@ -873,7 +897,7 @@ public class AssessmentReporterWord {
             case "assessment.createdBy.name": return assessment.getCreatedBy() != null ? assessment.getCreatedBy().getName() : "";
             case "assessment.orgUnit.name": return assessment.getOrgUnit() != null ? assessment.getOrgUnit().getName() : "";
             case "assessment.status": return assessment.getStatus() != null ? assessment.getStatus().toString() : "";
-            case "assessment.managementSummary": return assessment.getManagementSummary();
+            case "assessment.managementSummary": return com.govinc.util.HtmlSanitizer.toPlainText(assessment.getManagementSummary());
             case "assessment.securityCatalog.name": return assessment.getSecurityCatalog() != null ? assessment.getSecurityCatalog().getName() : "";
             case "org.organisationName": return org != null ? org.getOrganisationName() : "";
             default: return null;
@@ -1624,13 +1648,14 @@ public class AssessmentReporterWord {
 
         // Extract <p>...</p> and <li>...</li> blocks
         java.util.regex.Pattern blockPattern = java.util.regex.Pattern.compile(
-                "<(p|li)(?:\\s[^>]*)?>([\\s\\S]*?)</\\1>", java.util.regex.Pattern.CASE_INSENSITIVE);
+                "<(p|li|h3|h4|h5)(?:\\s[^>]*)?>([\\s\\S]*?)</\\1>", java.util.regex.Pattern.CASE_INSENSITIVE);
         java.util.regex.Matcher bm = blockPattern.matcher(src);
         boolean found = false;
         while (bm.find()) {
             found = true;
             String tag = bm.group(1).toLowerCase(java.util.Locale.ROOT);
-            String inner = bm.group(2).trim();
+            String inner = bm.group(2).trim().replaceAll("(?i)<br\\s*/?>", " ");
+            if (tag.startsWith("h")) inner = "<strong>" + inner + "</strong>";
             // Convert <strong> to custom <style bold="true">
             inner = inner.replaceAll("(?i)<strong>([\\s\\S]*?)</strong>", "<style bold=\"true\">$1</style>");
             inner = inner.replaceAll("(?i)<em>([\\s\\S]*?)</em>", "<style bold=\"true\">$1</style>");

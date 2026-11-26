@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  CSV import wizard of /security-control/list (5 steps). Behaviour: static/ui/pages/security-controls-import.js.
+  Steps are shown/hidden with the hidden attribute; the stepper reflects the current step.
+-->
+<dialog th:fragment="importWizard" id="csvImportModal" class="gx gx-modal gx-sc-wizard" aria-labelledby="wizardTitle" data-gx-modal-static>
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" id="wizardTitle">
+            <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-upload"/></svg>
+            <span th:text="#{securityControls.import.title}">Import security controls from CSV</span>
+        </h2>
+        <button type="button" class="gx-iconbtn" id="wizardCloseBtn" th:aria-label="#{common.close}">
+            <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+        </button>
+    </div>
+
+    <div class="gx-modal__body">
+        <ol class="gx-stepper" id="wizardStepper" th:aria-label="#{securityControls.import.steps.label}">
+            <li class="gx-step is-current" data-step="1" aria-current="step" th:text="#{securityControls.import.step.file}">Choose file</li>
+            <li class="gx-step" data-step="2" th:text="#{securityControls.import.step.language}">Language</li>
+            <li class="gx-step" data-step="3" th:text="#{securityControls.import.step.preview}">Review data</li>
+            <li class="gx-step" data-step="4" th:text="#{securityControls.import.step.catalog}">Catalog</li>
+            <li class="gx-step" data-step="5" th:text="#{securityControls.import.step.confirm}">Confirm</li>
+        </ol>
+        <div id="wizardError" class="gx-alert gx-alert--danger" role="alert" hidden></div>
+
+        <!-- Step 1: file selection -->
+        <section id="step1" class="gx-stack" aria-labelledby="step1Title">
+            <h3 class="gx-sc-step-title" id="step1Title" th:text="#{securityControls.import.step1.title}">Choose the file to import</h3>
+            <div class="gx-alert gx-alert--info">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-info"/></svg>
+                <div class="gx-alert__body">
+                    <span class="gx-alert__title" th:text="#{securityControls.import.format.title}">CSV format requirements</span>
+                    <p th:text="#{securityControls.import.format.intro}">Make sure your CSV file follows this format:</p>
+                </div>
+            </div>
+            <div>
+                <h4 class="gx-sc-subtitle" th:text="#{securityControls.import.format.columns}">Required columns (in this exact order)</h4>
+                <p><code class="gx-code">name</code> <code class="gx-code">detail</code> <code class="gx-code">reference</code> <code class="gx-code">domain</code></p>
+            </div>
+            <div>
+                <h4 class="gx-sc-subtitle" th:text="#{securityControls.import.format.example}">Example CSV (quoted fields may contain line breaks)</h4>
+                <pre class="gx-pre" tabindex="0">name,detail,reference,domain
+"Access Control Policy","Implement comprehensive
+access control policies","AC-1","Access Control"
+"Account Management","Manage user accounts
+and access rights","AC-2","Access Control"
+"Network Segmentation","Implement proper
+network segmentation","SC-7","Network"</pre>
+            </div>
+            <div>
+                <h4 class="gx-sc-subtitle" th:text="#{securityControls.import.format.notes.title}">Important notes</h4>
+                <ul class="gx-sc-notes">
+                    <li th:text="#{securityControls.import.format.note1}">The first row must contain the column headers exactly as shown.</li>
+                    <li th:text="#{securityControls.import.format.note2}">Use double quotes around values that contain commas or line breaks.</li>
+                    <li th:text="#{securityControls.import.format.note3}">Line breaks inside quoted fields are allowed.</li>
+                    <li th:text="#{securityControls.import.format.note4}">Escape quotes inside quoted fields by doubling them.</li>
+                    <li th:text="#{securityControls.import.format.note5}">The domain column should match existing domain names; new domains are created otherwise.</li>
+                    <li th:text="#{securityControls.import.format.note6}">Empty fields are allowed but not recommended.</li>
+                    <li th:text="#{securityControls.import.format.note7}">UTF-8 encoding is recommended for special characters.</li>
+                </ul>
+            </div>
+            <div class="gx-field">
+                <label class="gx-label" for="csvFile" th:text="#{securityControls.import.file.label}">Select your CSV file</label>
+                <input type="file" id="csvFile" class="gx-file" accept=".csv" required />
+            </div>
+            <div class="gx-form-actions">
+                <button type="button" id="cancelBtn" class="gx-btn gx-btn--secondary" th:text="#{common.cancel}">Cancel</button>
+                <button type="button" id="step1NextBtn" class="gx-btn gx-btn--primary" disabled th:text="#{securityControls.import.step1.next}">Next: detect language</button>
+            </div>
+        </section>
+
+        <!-- Step 2: language detection and translation offer -->
+        <section id="step2" class="gx-stack" aria-labelledby="step2Title" hidden>
+            <h3 class="gx-sc-step-title" id="step2Title" th:text="#{securityControls.import.step2.title}">Language detection and translation</h3>
+            <div class="gx-alert gx-alert--info" id="languageDetectionResult" role="status" aria-live="polite">
+                <div class="gx-alert__body">
+                    <p><strong th:text="#{securityControls.import.lang.detected}">Detected CSV language</strong>: <span id="detectedLanguage" th:text="#{securityControls.import.lang.detecting}">Detecting…</span></p>
+                    <p class="gx-hint" id="confidenceText"></p>
+                </div>
+            </div>
+            <div class="gx-stack" role="group" aria-labelledby="translateQuestion">
+                <div>
+                    <p id="translateQuestion"><strong th:text="#{securityControls.import.translate.question}">Would you like to translate the content to other languages?</strong></p>
+                    <p class="gx-hint" th:text="#{securityControls.import.translate.hint}">Select the languages to translate to. If none is selected, the content is used as is.</p>
+                </div>
+                <label class="gx-check-row" for="translateDE">
+                    <input type="checkbox" id="translateDE" name="languages" value="de" />
+                    <span th:text="#{securityControls.import.lang.de}">German (Deutsch)</span>
+                </label>
+                <label class="gx-check-row" for="translateEN">
+                    <input type="checkbox" id="translateEN" name="languages" value="en" />
+                    <span th:text="#{securityControls.import.lang.en}">English</span>
+                </label>
+            </div>
+            <div id="translationProgress" class="gx-stack" role="status" aria-live="polite" hidden>
+                <p><strong th:text="#{securityControls.import.translate.progress}">Translating content with AI…</strong></p>
+                <div class="gx-progress">
+                    <span class="gx-progress__track"><span class="gx-progress__bar" id="translationProgressBar"></span></span>
+                </div>
+                <p class="gx-hint" id="translationProgressText"></p>
+            </div>
+            <div class="gx-form-actions">
+                <button type="button" id="step2BackBtn" class="gx-btn gx-btn--secondary" th:text="#{common.back}">Back</button>
+                <button type="button" id="step2NextBtn" class="gx-btn gx-btn--primary" th:text="#{securityControls.import.step2.next}">Next: preview data</button>
+            </div>
+        </section>
+
+        <!-- Step 3: preview and optional AI similarity analysis -->
+        <section id="step3" class="gx-stack" aria-labelledby="step3Title" hidden>
+            <h3 class="gx-sc-step-title" id="step3Title" th:text="#{securityControls.import.step3.title}">Review data with applied translation</h3>
+            <div class="gx-sc-stats" id="previewStats" role="status" aria-live="polite"></div>
+            <div id="previewWarnings" class="gx-alert gx-alert--warning" hidden>
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+                <div class="gx-alert__body" id="previewWarningText"></div>
+            </div>
+
+            <div id="previewTableSection" class="gx-table-wrap gx-sc-scroll">
+                <table class="gx-table gx-table--compact" id="previewTable">
+                    <caption class="gx-sr-only" th:text="#{securityControls.import.step3.title}">Review data with applied translation</caption>
+                    <thead>
+                    <tr>
+                        <th scope="col" th:text="#{securityControls.import.col.row}">Row</th>
+                        <th scope="col" th:text="#{securityControls.col.name}">Name</th>
+                        <th scope="col" th:text="#{securityControls.col.detail}">Detail</th>
+                        <th scope="col" th:text="#{securityControls.col.reference}">Reference</th>
+                        <th scope="col" th:text="#{securityControls.col.domain}">Domain</th>
+                        <th scope="col" th:text="#{common.status}">Status</th>
+                    </tr>
+                    </thead>
+                    <tbody id="previewTableBody"></tbody>
+                </table>
+            </div>
+
+            <div id="previewButtonGroup" class="gx-form-actions">
+                <button type="button" id="step3BackBtn" class="gx-btn gx-btn--secondary" th:text="#{common.back}">Back</button>
+                <button type="button" id="step3SkipBtn" class="gx-btn gx-btn--secondary" th:text="#{securityControls.import.analysis.skip}">Skip similarity check</button>
+                <button type="button" id="step3AnalysisBtn" class="gx-btn gx-btn--primary">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-sparkles"/></svg>
+                    <span th:text="#{securityControls.import.analysis.start}">Run AI similarity check</span>
+                </button>
+            </div>
+
+            <div id="analysisProgress" class="gx-stack" role="status" aria-live="polite" hidden>
+                <p><strong th:text="#{securityControls.import.analysis.running}">Analyzing controls for similarity with AI…</strong></p>
+                <div class="gx-progress">
+                    <span class="gx-progress__track"><span class="gx-progress__bar" id="progressBar"></span></span>
+                </div>
+                <p class="gx-hint" id="progressText"></p>
+            </div>
+
+            <div id="analysisResultsSection" class="gx-stack" hidden>
+                <h4 class="gx-sc-subtitle" th:text="#{securityControls.import.analysis.results}">Analysis results with merge/new options</h4>
+                <div id="analysisUnavailable" class="gx-alert gx-alert--warning" role="alert" hidden>
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+                    <div class="gx-alert__body"><span id="analysisUnavailableText"></span></div>
+                </div>
+                <div class="gx-table-wrap gx-sc-scroll">
+                    <table class="gx-table gx-table--compact" id="analysisResultsTable">
+                        <caption class="gx-sr-only" th:text="#{securityControls.import.analysis.results}">Analysis results with merge/new options</caption>
+                        <thead>
+                        <tr>
+                            <th scope="col" th:text="#{securityControls.import.col.row}">Row</th>
+                            <th scope="col" th:text="#{securityControls.col.name}">Name</th>
+                            <th scope="col" th:text="#{securityControls.col.detail}">Detail</th>
+                            <th scope="col" th:text="#{securityControls.col.reference}">Reference</th>
+                            <th scope="col" th:text="#{securityControls.col.domain}">Domain</th>
+                            <th scope="col" th:text="#{securityControls.import.col.match}">Match</th>
+                            <th scope="col" th:text="#{securityControls.import.col.action}">Action</th>
+                            <th scope="col" th:text="#{common.status}">Status</th>
+                        </tr>
+                        </thead>
+                        <tbody id="analysisResultsTableBody"></tbody>
+                    </table>
+                </div>
+                <p class="gx-hint" th:text="#{securityControls.import.analysis.help}">Open a match badge to see the details. Merge combines the row with the existing control; Create new adds a new control. Merge is preselected whenever a match was found.</p>
+                <div id="analysisButtonGroup" class="gx-form-actions">
+                    <button type="button" id="step3BackFromAnalysisBtn" class="gx-btn gx-btn--secondary" th:text="#{common.back}">Back</button>
+                    <button type="button" id="step3ContinueBtn" class="gx-btn gx-btn--primary" th:text="#{securityControls.import.analysis.next}">Next: catalog and approval</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Step 4: final review and catalog assignment -->
+        <section id="step4" class="gx-stack" aria-labelledby="step4Title" hidden>
+            <h3 class="gx-sc-step-title" id="step4Title" th:text="#{securityControls.import.step4.title}">Final review and catalog assignment</h3>
+            <div id="step4Summary" role="status" aria-live="polite"></div>
+
+            <fieldset class="gx-stack gx-sc-fieldset">
+                <legend class="gx-sc-subtitle" th:text="#{securityControls.import.catalog.title}">Link security controls to a catalog</legend>
+                <p class="gx-hint" th:text="#{securityControls.import.catalog.intro}">Choose how you want to organize the imported security controls:</p>
+
+                <label class="gx-check-row" for="noCatalog">
+                    <input type="radio" id="noCatalog" name="catalogOption" value="none" checked />
+                    <span>
+                        <strong th:text="#{securityControls.import.catalog.none}">No catalog assignment</strong><br>
+                        <small class="gx-hint" th:text="#{securityControls.import.catalog.none.hint}">Import controls without linking them to a security catalog</small>
+                    </span>
+                </label>
+                <label class="gx-check-row" for="existingCatalog">
+                    <input type="radio" id="existingCatalog" name="catalogOption" value="existing" disabled />
+                    <span>
+                        <strong th:text="#{securityControls.import.catalog.existing}">Add to existing catalog</strong><br>
+                        <small class="gx-hint" id="existingCatalogStatus" th:text="#{common.loading}">Loading…</small>
+                    </span>
+                </label>
+                <label class="gx-check-row" for="newCatalog">
+                    <input type="radio" id="newCatalog" name="catalogOption" value="new" />
+                    <span>
+                        <strong th:text="#{securityControls.import.catalog.new}">Create new catalog</strong><br>
+                        <small class="gx-hint" th:text="#{securityControls.import.catalog.new.hint}">Create a new security catalog and link all imported controls to it</small>
+                    </span>
+                </label>
+            </fieldset>
+
+            <div id="existingCatalogFields" class="gx-field" hidden>
+                <label class="gx-label" for="catalogSelect" th:text="#{securityControls.import.catalog.select}">Select existing catalog</label>
+                <select id="catalogSelect" name="existingCatalogId" class="gx-select">
+                    <option value="" th:text="#{securityControls.import.catalog.select.placeholder}">-- Select a security catalog --</option>
+                </select>
+            </div>
+
+            <div id="newCatalogFields" class="gx-form-grid" hidden>
+                <div class="gx-field">
+                    <label class="gx-label" for="catalogName" th:text="#{securityControls.import.catalog.name}">Catalog name</label>
+                    <input type="text" id="catalogName" name="catalogName" class="gx-input" th:placeholder="#{securityControls.import.catalog.name.placeholder}" />
+                </div>
+                <div class="gx-field">
+                    <label class="gx-label" for="catalogRevision" th:text="#{securityControls.import.catalog.revision}">Revision</label>
+                    <input type="text" id="catalogRevision" name="catalogRevision" class="gx-input" th:placeholder="#{securityControls.import.catalog.revision.placeholder}" />
+                </div>
+                <div class="gx-field gx-field--wide">
+                    <label class="gx-label" for="catalogDescription" th:text="#{securityControls.import.catalog.description}">Description</label>
+                    <textarea id="catalogDescription" name="catalogDescription" rows="3" class="gx-textarea" th:placeholder="#{securityControls.import.catalog.description.placeholder}"></textarea>
+                </div>
+            </div>
+
+            <div class="gx-form-actions">
+                <button type="button" id="step4BackBtn" class="gx-btn gx-btn--secondary" th:text="#{common.back}">Back</button>
+                <button type="button" id="step4NextBtn" class="gx-btn gx-btn--primary" th:text="#{securityControls.import.step4.next}">Next: confirm and import</button>
+            </div>
+        </section>
+
+        <!-- Step 5: approve and import -->
+        <section id="step5" class="gx-stack" aria-labelledby="step5Title" hidden>
+            <h3 class="gx-sc-step-title" id="step5Title" th:text="#{securityControls.import.step5.title}">Approve and import</h3>
+            <div id="step5Summary" role="status" aria-live="polite"></div>
+            <div class="gx-form-actions">
+                <button type="button" id="step5BackBtn" class="gx-btn gx-btn--secondary" th:text="#{common.back}">Back</button>
+                <button type="button" id="submitImportBtn" class="gx-btn gx-btn--primary">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-check"/></svg>
+                    <span th:text="#{securityControls.import.submit}">Confirm and import</span>
+                </button>
+            </div>
+        </section>
+    </div>
+</dialog>
+</body>
+</html>

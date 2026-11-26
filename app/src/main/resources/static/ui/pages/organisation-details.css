@@ -1,0 +1,17 @@
+/* organisation-details.css - tall "Analyse template" dialog on /config/organisation-details */
+dialog.od-modal { width: min(960px, calc(100vw - 32px)); max-height: min(90vh, 900px); }
+dialog.od-modal[open] { display: flex; flex-direction: column; }
+.od-modal__scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--gx-space-5); display: grid; gap: var(--gx-space-4); align-content: start; }
+.od-modal__content { display: grid; gap: var(--gx-space-3); }
+.od-modal__foot { justify-content: space-between; align-items: center; }
+.od-modal__status { flex: 1 1 auto; min-width: 0; font-size: var(--gx-fs-sm); }
+.od-modal__status .gx-alert { padding: var(--gx-space-2) var(--gx-space-3); }
+.od-split { justify-content: space-between; }
+.od-role-input { min-width: 120px; }
+.od-attr-cell { display: flex; align-items: center; gap: var(--gx-space-2); }
+.od-attr-cell .gx-select { min-width: 190px; }
+.od-candidate { min-width: 200px; }
+.od-muted { color: var(--gx-text-3); }
+.od-details-section { display: grid; gap: var(--gx-space-2); }
+.od-details-title { font-size: var(--gx-fs-md); font-weight: var(--gx-fw-semibold); color: var(--gx-text); }
+.od-row-textbox td { background: var(--gx-warning-bg); }

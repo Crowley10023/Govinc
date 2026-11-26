@@ -1,73 +1,129 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
     <meta charset="UTF-8">
-    <title th:text="${#strings.isEmpty(check.id) ? 'Create' : 'Edit'} + ' Compliance Check'"></title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="${check.id == null} ? #{complianceCheckEdit.create.title} : #{complianceCheckEdit.edit.title}">Compliance check</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/pages/compliance-check-edit.css(v=${appVersion})}">
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title" th:text="${#strings.isEmpty(check.id) ? 'Create' : 'Edit'} + ' Compliance Check'"></h1>
-    <div style="max-width:900px;">
-    <form th:action="@{/compliance/save}" method="post">
-        <input type="hidden" name="id" th:value="${check.id}" />
-        <div class="form-group">
-            <label>Name</label>
-            <input type="text" name="name" th:value="${check.name}" required/>
+
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <nav th:aria-label="#{common.breadcrumb}">
+                <ol class="gx-breadcrumb">
+                    <li><a href="/compliance/checks" th:text="#{complianceChecks.pageTitle}">Compliance checks</a></li>
+                    <li aria-current="page" th:text="${check.id == null} ? #{complianceCheckEdit.create.title} : #{complianceCheckEdit.edit.title}">Compliance check</li>
+                </ol>
+            </nav>
+            <h1 class="gx-page-header__title" th:text="${check.id == null} ? #{complianceCheckEdit.create.title} : #{complianceCheckEdit.edit.title}">Compliance check</h1>
+            <p class="gx-page-header__subtitle" th:text="#{complianceCheckEdit.subtitle}">Select a security catalog and define the maturity thresholds an assessment has to reach.</p>
         </div>
-        <div class="form-group">
-            <label>Description</label>
-            <input type="text" name="description" th:value="${check.description}" />
-        </div>
-        <div class="form-group">
-            <label>Security Catalog</label>
-            <select name="securityCatalogId" required>
-                <option th:each="cat : ${catalogs}" th:value="${cat.id}" th:text="${cat.name}" th:selected="${cat.id == check.securityCatalog?.id}"></option>
-            </select>
-        </div>
-        <hr/>
-        <h3>Thresholds</h3>
-        <div id="thresholds-list">
-            <div th:each="thresh,iter : ${check.thresholds}" class="threshold-entry" style="display:flex;gap:0.7em;align-items:center;margin-bottom:0.7em;flex-wrap:wrap;">
-                <select th:name="'thresholds[' + ${iter.index} + '].type'" style="flex:2;min-width:180px;">
-                    <option th:selected="${thresh.type == 'ALL_ABOVE'}" value="ALL_ABOVE">All maturity answers above</option>
-                    <option th:selected="${thresh.type == 'AVERAGE_ABOVE'}" value="AVERAGE_ABOVE">Average maturity answer above</option>
-                </select>
-                <input type="number" th:name="'thresholds[' + ${iter.index} + '].value'" th:value="${thresh.value}" style="width:70px;" min="0" max="100" required/>
-                <span>%</span>
-                <input type="text" th:name="'thresholds[' + ${iter.index} + '].ruleDescription'" th:value="${thresh.ruleDescription}" placeholder="Rule Description" required style="flex:3;min-width:160px;"/>
-                <button type="button" class="btn-danger btn-sm" onclick="this.parentElement.remove();">Remove</button>
+    </header>
+
+    <section class="gx-card">
+        <form class="gx-form gx-card__body gx-card__body--pad" id="complianceCheckForm" th:action="@{/compliance/save}" method="post">
+            <input type="hidden" name="id" th:value="${check.id}" />
+
+            <div class="gx-form-grid">
+                <div class="gx-field">
+                    <label class="gx-label" for="checkName"><span th:text="#{complianceCheckEdit.field.name}">Name</span><span class="gx-required" aria-hidden="true">*</span></label>
+                    <input class="gx-input" type="text" id="checkName" name="name" th:value="${check.name}" required />
+                </div>
+
+                <div class="gx-field">
+                    <label class="gx-label" for="checkCatalog"><span th:text="#{complianceCheckEdit.field.catalog}">Security catalog</span><span class="gx-required" aria-hidden="true">*</span></label>
+                    <select class="gx-select" id="checkCatalog" name="securityCatalogId" required>
+                        <option th:each="cat : ${catalogs}" th:value="${cat.id}" th:text="${cat.name}"
+                                th:selected="${check.securityCatalog != null and cat.id == check.securityCatalog.id}"></option>
+                    </select>
+                </div>
+
+                <div class="gx-field gx-field--wide">
+                    <label class="gx-label" for="checkDescription" th:text="#{complianceCheckEdit.field.description}">Description</label>
+                    <input class="gx-input" type="text" id="checkDescription" name="description" th:value="${check.description}" />
+                </div>
             </div>
-        </div>
-        <div style="margin:1em 0">
-            <button type="button" class="btn-action" onclick="addThreshold();">Add Threshold</button>
-        </div>
-        <hr/>
-        <div class="form-actions">
-            <button type="submit" class="btn-submit">Save</button>
-            <a href="/compliance/checks" class="btn-cancel">Cancel</a>
-        </div>
-    </form>
+
+            <fieldset class="gx-threshold-set">
+                <legend class="gx-fieldset__title" th:text="#{complianceCheckEdit.thresholds.title}">Thresholds</legend>
+                <p class="gx-hint" th:text="#{complianceCheckEdit.thresholds.hint}">An assessment is compliant when all thresholds are met.</p>
+
+                <div id="thresholds-list" class="gx-threshold-list">
+                    <div th:each="thresh, iter : ${check.thresholds}" class="gx-threshold" data-gx-threshold>
+                        <label class="gx-field">
+                            <span class="gx-label" th:text="#{complianceCheckEdit.threshold.type}">Rule</span>
+                            <select class="gx-select" data-gx-field="type" th:name="'thresholds[' + ${iter.index} + '].type'">
+                                <option value="ALL_ABOVE" th:selected="${thresh.type == 'ALL_ABOVE'}" th:text="#{complianceCheckEdit.type.ALL_ABOVE}">All maturity answers above</option>
+                                <option value="AVERAGE_ABOVE" th:selected="${thresh.type == 'AVERAGE_ABOVE'}" th:text="#{complianceCheckEdit.type.AVERAGE_ABOVE}">Average maturity answer above</option>
+                            </select>
+                        </label>
+                        <label class="gx-field">
+                            <span class="gx-label" th:text="#{complianceCheckEdit.threshold.value}">Value (%)</span>
+                            <input class="gx-input" type="number" min="0" max="100" required data-gx-field="value"
+                                   th:name="'thresholds[' + ${iter.index} + '].value'" th:value="${thresh.value}" />
+                        </label>
+                        <label class="gx-field">
+                            <span class="gx-label" th:text="#{complianceCheckEdit.threshold.description}">Rule description</span>
+                            <input class="gx-input" type="text" required data-gx-field="ruleDescription"
+                                   th:name="'thresholds[' + ${iter.index} + '].ruleDescription'" th:value="${thresh.ruleDescription}"
+                                   th:placeholder="#{complianceCheckEdit.threshold.description.placeholder}" />
+                        </label>
+                        <button type="button" class="gx-btn gx-btn--danger-ghost gx-btn--sm" data-gx-remove-threshold>
+                            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                            <span th:text="#{complianceCheckEdit.threshold.remove}">Remove</span>
+                        </button>
+                    </div>
+                </div>
+
+                <p class="gx-hint" id="thresholdsEmpty" role="status" th:hidden="${check.thresholds != null and not #lists.isEmpty(check.thresholds)}"
+                   th:text="#{complianceCheckEdit.thresholds.empty}">No thresholds defined yet.</p>
+
+                <div>
+                    <button type="button" class="gx-btn gx-btn--secondary" id="addThresholdBtn">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                        <span th:text="#{complianceCheckEdit.threshold.add}">Add threshold</span>
+                    </button>
+                </div>
+            </fieldset>
+
+            <div class="gx-form-actions">
+                <a class="gx-btn gx-btn--secondary" href="/compliance/checks" th:text="#{common.cancel}">Cancel</a>
+                <button type="submit" class="gx-btn gx-btn--primary" th:text="#{common.save}">Save</button>
+            </div>
+        </form>
+    </section>
+</main>
+
+<template id="thresholdTemplate">
+    <div class="gx-threshold" data-gx-threshold>
+        <label class="gx-field">
+            <span class="gx-label" th:text="#{complianceCheckEdit.threshold.type}">Rule</span>
+            <select class="gx-select" data-gx-field="type">
+                <option value="ALL_ABOVE" th:text="#{complianceCheckEdit.type.ALL_ABOVE}">All maturity answers above</option>
+                <option value="AVERAGE_ABOVE" th:text="#{complianceCheckEdit.type.AVERAGE_ABOVE}">Average maturity answer above</option>
+            </select>
+        </label>
+        <label class="gx-field">
+            <span class="gx-label" th:text="#{complianceCheckEdit.threshold.value}">Value (%)</span>
+            <input class="gx-input" type="number" min="0" max="100" value="50" required data-gx-field="value" />
+        </label>
+        <label class="gx-field">
+            <span class="gx-label" th:text="#{complianceCheckEdit.threshold.description}">Rule description</span>
+            <input class="gx-input" type="text" required data-gx-field="ruleDescription"
+                   th:placeholder="#{complianceCheckEdit.threshold.description.placeholder}" />
+        </label>
+        <button type="button" class="gx-btn gx-btn--danger-ghost gx-btn--sm" data-gx-remove-threshold>
+            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+            <span th:text="#{complianceCheckEdit.threshold.remove}">Remove</span>
+        </button>
     </div>
-</div>
-<script>
-function addThreshold() {
-    const container = document.getElementById('thresholds-list');
-    let idx = container.children.length;
-    let entry = document.createElement('div');
-    entry.classList.add('threshold-entry');
-    entry.style.cssText = 'display:flex;gap:0.7em;align-items:center;margin-bottom:0.7em;flex-wrap:wrap;';
-    entry.innerHTML = `<select name="thresholds[${idx}].type" style="flex:2;min-width:180px;">
-                    <option value="ALL_ABOVE">All maturity answers above</option>
-                    <option value="AVERAGE_ABOVE">Average maturity answer above</option>
-                </select>
-                <input type="number" name="thresholds[${idx}].value" style="width:70px;" min="0" max="100" value="50" required/>
-                <span>%</span>
-                <input type="text" name="thresholds[${idx}].ruleDescription" placeholder="Rule Description" required style="flex:3;min-width:160px;"/>
-                <button type="button" class="btn-danger btn-sm" onclick="this.parentElement.remove();">Remove</button>`;
-    container.appendChild(entry);
-}
-</script>
+</template>
+
+<script th:src="@{/ui/pages/compliance-check-edit.js(v=${appVersion})}"></script>
 </body>
 </html>

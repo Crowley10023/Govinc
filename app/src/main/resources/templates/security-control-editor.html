@@ -1,26 +1,35 @@
-﻿<!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title th:text="${securityControl.id == null ? 'Create Security Control' : 'Edit Security Control'}">Security Control</title>
     <meta charset="UTF-8">
-    <th:block th:replace="~{fragments/theme-css :: themeCss}" />
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="${securityControl.id == null} ? #{securityControlEdit.create.title} : #{securityControlEdit.edit.title}">Security control</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/pages/security-control-edit.css(v=${appVersion})}">
 </head>
-<body>
-    <div th:replace="~{navigation :: mainNav}"></div>
-    <div class="container">
-        <h1 class="page-title" th:text="${securityControl.id == null ? 'Create Security Control' : 'Edit Security Control'}">Security Control</h1>
-        <th:block th:replace="~{edit-security-control}"></th:block>
-    </div>
-    <script src="/general.js"></script>
-    <script src="/authorization.js"></script>
-    <script>
-    // In standalone page context, closeEditModal() navigates back using returnUrl
-    function closeEditModal() {
-        var input = document.getElementById('returnUrlInput');
-        window.location.href = (input && input.value) ? input.value : '/security-control/list';
-    }
-    </script>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
+
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <nav th:aria-label="#{common.breadcrumb}">
+                <ol class="gx-breadcrumb">
+                    <li><a href="/security-control/list" th:text="#{securityControls.pageTitle}">Security controls</a></li>
+                    <li aria-current="page" th:text="${securityControl.id == null} ? #{securityControlEdit.create.title} : #{securityControlEdit.edit.title}">Security control</li>
+                </ol>
+            </nav>
+            <h1 class="gx-page-header__title" th:text="${securityControl.id == null} ? #{securityControlEdit.create.title} : #{securityControlEdit.edit.title}">Security control</h1>
+            <p class="gx-page-header__subtitle" th:text="${securityControl.id == null} ? #{securityControlEdit.create.subtitle} : #{securityControlEdit.edit.subtitle}"></p>
+        </div>
+    </header>
+
+    <section class="gx-card">
+        <th:block th:replace="~{edit-security-control :: securityControlForm}"></th:block>
+    </section>
+</main>
+
+<script th:src="@{/ui/pages/security-control-edit.js(v=${appVersion})}"></script>
 </body>
 </html>

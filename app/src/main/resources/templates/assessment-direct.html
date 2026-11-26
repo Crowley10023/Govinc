@@ -1,1085 +1,231 @@
 <!DOCTYPE html>
-<html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta charset="UTF-8">
-    <title>Assessment Direct Link</title>
-    <link rel="stylesheet" type="text/css" href="/style.css">    <th:block th:replace="~{fragments/theme-css :: themeCss}" />
-    <style>
-        #direct-feedback-filter-section[hidden] { display: none; }
-        .na-control-row {
-            background: #f2f2f2;
-            color: #7a7a7a;
-        }
-        .na-control-row * {
-            color: #7a7a7a !important;
-        }
-        .na-control-row .answer-select,
-        .na-control-row .comment-textarea,
-        .na-control-row .answering-guide-btn {
-            opacity: 0.7;
-        }
-        .direct-feedback-pill {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            box-sizing: border-box;
-            flex: 0 0 10.5rem;
-            width: 10.5rem;
-            min-height: 2rem;
-            padding: 0.3rem 0.65rem;
-            border-radius: 999px;
-            font-size: 0.82rem;
-            font-weight: 600;
-            line-height: 1.2;
-            text-align: center;
-            color: var(--feedback-text) !important;
-            background: var(--feedback-background);
-        }
-        .direct-feedback-more-detail { --feedback-text: #805100; --feedback-background: #fff1ca; }
-        .direct-feedback-revision { --feedback-text: #9c2c32; --feedback-background: #ffe4e3; }
-        .direct-feedback-accepted { --feedback-text: #17613c; --feedback-background: #dff3e7; }
-        .direct-feedback-unset { --feedback-text: #59636b; --feedback-background: #e9edef; }
-        @media (max-width: 600px) {
-            .dropdown-row { flex-wrap: wrap; }
-        }
-    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{assessmentDirect.page.title}">Assessment</title>
+    <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/pages/assessment-direct.css(v=${appVersion})}">
 </head>
 
-<body>
-    <nav class="main-navigation fancy-shine">
+<body class="gx-body"
+      th:with="hasLogo=${layoutConfig != null and layoutConfig.imageData != null and layoutConfig.imageData.length > 0}">
+    <th:block th:replace="~{navigation :: standalone}"></th:block>
+    <a class="gx-skip" href="#gx-main" th:text="#{app.skipToContent}">Skip to main content</a>
 
-        <div class="nav-row">
-            <div class="landing-image">
-                <img th:if="${layoutConfig != null and layoutConfig.imageData != null and layoutConfig.imageData.length > 0}" src="/config/image-upload/preview"
-                    alt="Compliance Incubator Logo" class="ci-logo-img-visible" />
-                <img th:unless="${layoutConfig != null and layoutConfig.imageData != null and layoutConfig.imageData.length > 0}" src="/title.png"
-                    alt="Default Compliance Incubator Logo" class="ci-logo-img-visible" />
+    <!-- Public header (no application shell) -->
+    <header class="gx gx-direct-header">
+        <div class="gx-direct-header__inner">
+            <div class="gx-direct-brand">
+                <span class="gx-direct-brand__logo">
+                    <img th:if="${hasLogo}" src="/config/image-upload/preview" data-gx-fallback="/title.png" th:alt="#{nav.logoAlt}">
+                    <img th:unless="${hasLogo}" src="/title.png" th:alt="#{nav.logoAlt}">
+                </span>
+                <span class="gx-direct-brand__text">
+                    <span class="gx-direct-brand__org"
+                          th:text="${organisationDetails != null and organisationDetails.organisationName != null ? organisationDetails.organisationName : ''}"></span>
+                    <span class="gx-direct-brand__tool"
+                          th:text="${organisationDetails != null and organisationDetails.toolName != null ? organisationDetails.toolName : ''}"></span>
+                </span>
             </div>
-            <div class="org-details">
-                <span class="org-name"
-                    th:text="${organisationDetails != null and organisationDetails.organisationName != null ? organisationDetails.organisationName : ''}"></span>
-                <span class="tool-name"
-                    th:text="${organisationDetails != null and organisationDetails.toolName != null ? organisationDetails.toolName : ''}"></span>
-            </div>
+            <nav class="gx-langpicker" th:aria-label="#{personalSettings.language}">
+                <a th:each="lang : ${@i18n.languages()}" th:href="'?lang=' + ${lang.code}" th:attr="data-gx-lang=${lang.code}"
+                   th:lang="${lang.code}" th:aria-current="${lang.active} ? 'true'" th:text="${lang.nativeName}"></a>
+            </nav>
         </div>
-    </nav>
-    
-    <!-- Full-Page Password Gate -->
-    <div id="passwordGatePage" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999;background:linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);align-items:center;justify-content:center;">
-        <div style="background:white;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,0.2);padding:2.5em;max-width:420px;width:90%;text-align:center;">
-            <h2 style="margin:0 0 1em 0;color:#333;font-size:1.8em;">Password Protected Assessment</h2>
-            <p style="color:#666;margin:0 0 2em 0;font-size:1em;line-height:1.5;">This assessment requires a password to access. Please enter it below.</p>
-            
-            <div style="margin:2em 0;">
-                <label for="passwordGateInput" style="display:block;font-weight:600;margin-bottom:0.75em;color:#333;text-align:left;">Password:</label>
-                <div style="display:flex;gap:0.5em;">
-                    <input type="password" id="passwordGateInput" placeholder="Enter password" 
-                           style="flex:1;padding:0.75em;border:2px solid #ddd;border-radius:4px;font-size:1em;transition:border-color 0.3s;" 
-                           onkeypress="if(event.key==='Enter') submitPasswordGate()">
-                    <button type="button" id="toggleGatePasswordBtn" class="btn-secondary" 
-                            style="padding:0.75em 1em;white-space:nowrap;background:#f0f0f0;border:1px solid #ddd;border-radius:4px;cursor:pointer;" 
-                            onclick="toggleGatePasswordVisibility()">Show</button>
-                </div>
-                <p id="passwordGateError" style="color:#cc0000;font-size:0.9em;margin:0.5em 0 0 0;display:none;text-align:left;"></p>
-            </div>
-            
-            <button type="button" class="btn-primary" onclick="submitPasswordGate()" style="padding:0.85em 2em;font-size:1em;cursor:pointer;background:#2274a5;color:white;border:none;border-radius:4px;width:100%;">Unlock Assessment</button>
-        </div>
-    </div>
+    </header>
 
-    <div class="container" id="mainContainer" style="display:none;">
-        <!-- Filter and Progress Bar (Sticky at Top) -->
-        <div class="controls-filter-bar sticky-filter-bar" id="progress-bar-sticky">
-            <div class="filter-section" id="direct-feedback-filter-section" hidden>
-                <div class="filter-item">
-                    <label for="direct-feedback-filter">Feedback:</label>
-                    <select id="direct-feedback-filter" class="filter-select">
-                        <option value="">All</option>
-                        <option value="UNSET">Not rated</option>
-                        <option value="MORE_DETAIL_NEEDED">More detail needed</option>
-                        <option value="REVISION_NEEDED">Revision needed</option>
-                        <option value="ACCEPTED">Accepted</option>
-                    </select>
-                </div>
+    <main id="gx-main" class="gx gx-page">
+        <!-- Status labels reused by the page script (existing assessment.status.* keys) -->
+        <div id="directLabels" hidden
+             th:attr="data-status-open=#{assessment.status.OPEN},data-status-review=#{assessment.status.REVIEW},data-status-completed=#{assessment.status.COMPLETED},data-status-closed=#{assessment.status.CLOSED}"></div>
+
+        <!-- Loading state -->
+        <p id="directLoading" class="gx-status-text" role="status" aria-live="polite" th:text="#{assessmentDirect.loading}">Loading assessment…</p>
+
+        <!-- Error state (not found / load failed) -->
+        <section id="directError" class="gx-card" hidden>
+            <div class="gx-empty" role="alert">
+                <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-alert"/></svg></span>
+                <h1 id="directErrorTitle" class="gx-empty__title"></h1>
+                <p id="directErrorText"></p>
+                <button type="button" id="directReloadBtn" class="gx-btn gx-btn--secondary">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-refresh"/></svg>
+                    <span th:text="#{assessmentDirect.error.reload}">Reload page</span>
+                </button>
             </div>
-            <div class="progress-section">
-                <div class="progress-info">
-                    <span class="progress-label">Completion:</span>
-                    <div class="progress-bar-container">
-                        <div class="progress-bar-fill" id="completion-bar-fill"></div>
+        </section>
+
+        <!-- Password gate -->
+        <section id="passwordGatePage" class="gx-card gx-direct-gate" aria-labelledby="passwordGateTitle" hidden>
+            <form id="passwordGateForm" class="gx-form gx-card__body--pad" novalidate>
+                <div>
+                    <h1 id="passwordGateTitle" class="gx-card__title" th:text="#{assessmentDirect.password.title}">Password-protected assessment</h1>
+                    <p class="gx-card__subtitle" th:text="#{assessmentDirect.password.text}">This assessment requires a password. Please enter it below.</p>
+                </div>
+                <div class="gx-field">
+                    <label class="gx-label" for="passwordGateInput" th:text="#{assessmentDirect.password.label}">Password</label>
+                    <div class="gx-direct-gate__row">
+                        <input type="password" id="passwordGateInput" class="gx-input" autocomplete="off"
+                               th:placeholder="#{assessmentDirect.password.placeholder}" aria-describedby="passwordGateError">
+                        <button type="button" id="toggleGatePasswordBtn" class="gx-btn gx-btn--secondary"
+                                aria-controls="passwordGateInput" th:text="#{assessmentDirect.password.show}">Show</button>
                     </div>
-                    <span class="progress-percentage" id="completion-percentage">0%</span>
-                    <span id="answered-count">0</span> / <span id="total-count">0</span>
+                    <p id="passwordGateError" class="gx-field-error" role="alert" hidden></p>
+                </div>
+                <button type="submit" id="passwordGateSubmit" class="gx-btn gx-btn--primary gx-btn--block" th:text="#{assessmentDirect.password.submit}">Unlock assessment</button>
+            </form>
+        </section>
+
+        <!-- Assessment (filled by /ui/pages/assessment-direct.js) -->
+        <div id="mainContainer" hidden>
+            <header class="gx-page-header">
+                <div>
+                    <h1 id="catalog-headline-el" class="gx-page-header__title" th:text="#{assessmentDirect.page.title}">Assessment</h1>
+                    <p id="directSubtitle" class="gx-page-header__subtitle" th:text="#{assessmentDirect.subtitle}">Answer the controls below. Your answers are saved automatically.</p>
+                </div>
+                <div class="gx-page-header__actions">
+                    <span id="directStatusBadge" class="gx-badge gx-badge--neutral" hidden></span>
+                </div>
+            </header>
+
+            <div id="directReadonly" class="gx-alert gx-alert--info" role="status" hidden>
+                <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-info"/></svg>
+                <div class="gx-alert__body">
+                    <span class="gx-alert__title" th:text="#{assessmentDirect.readonly.title}">This assessment is read-only</span>
+                    <span th:text="#{assessmentDirect.readonly.text}">It is no longer open for editing, so answers and comments cannot be changed.</span>
                 </div>
             </div>
-        </div>
 
-        <div class="assessment-direct-content">
-            <h1 id="catalog-headline-el" class="page-title" style="display:none;"></h1>
-            <div class="domain-outline card domain-collapsible assessment-details-collapsible assessment-details-card">
-                <div class="domain-header" onclick="toggleAssessmentDetails(this)">
-                    <div class="domain-header-info">
-                        <span class="domain-title">Assessment Details</span>
+            <!-- Filter + progress (sticky) -->
+            <section class="gx-card gx-direct-bar" id="progress-bar-sticky">
+                <div class="gx-direct-bar__inner">
+                    <div class="gx-direct-bar__filter" id="direct-feedback-filter-section" hidden>
+                        <label class="gx-label" for="direct-feedback-filter" th:text="#{assessmentDirect.feedback.label}">Feedback</label>
+                        <select id="direct-feedback-filter" class="gx-select">
+                            <option value="" th:text="#{common.all}">All</option>
+                            <option value="UNSET" th:text="#{assessmentDirect.feedback.UNSET}">Not rated</option>
+                            <option value="MORE_DETAIL_NEEDED" th:text="#{assessmentDirect.feedback.MORE_DETAIL_NEEDED}">More detail needed</option>
+                            <option value="REVISION_NEEDED" th:text="#{assessmentDirect.feedback.REVISION_NEEDED}">Revision needed</option>
+                            <option value="ACCEPTED" th:text="#{assessmentDirect.feedback.ACCEPTED}">Accepted</option>
+                        </select>
                     </div>
-                    <div class="domain-header-actions">
-                        <span class="domain-checkmark"></span>
-                        <span class="domain-chevron">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">
-                                <polyline points="4,7 9,12 14,7" fill="none" stroke="#2274A5" stroke-width="2"
-                                    stroke-linecap="round" stroke-linejoin="round" />
-                            </svg>
+                    <div class="gx-direct-bar__progress">
+                        <span class="gx-label" th:text="#{assessmentDirect.progress.label}">Completion</span>
+                        <div class="gx-progress">
+                            <div class="gx-progress__track" id="completion-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+                                 th:aria-label="#{assessmentDirect.progress.label}">
+                                <span class="gx-progress__bar" id="completion-bar-fill"></span>
+                            </div>
+                            <span class="gx-progress__value" id="completion-percentage">0%</span>
+                        </div>
+                        <span class="gx-direct-bar__count">
+                            <span id="answered-count">0</span> / <span id="total-count">0</span>
+                            <span th:text="#{assessmentDirect.progress.unit}">answered</span>
                         </span>
                     </div>
                 </div>
-                <div class="domain-controls assessment-details-body d-none">
-                    <div class="domain-controls-tbl">
-                        <table class="table card" id="public-assessment-table">
-                            <tr>
-                                <th>Assessment Name</th>
-                                <td id="ad-name">-</td>
-                            </tr>
-                            <tr>
-                                <th>Creation Date</th>
-                                <td id="ad-date">-</td>
-                            </tr>
-                            <tr>
-                                <th>Created By</th>
-                                <td id="ad-created-by">-</td>
-                            </tr>
-                            <tr>
-                                <th>Close Date</th>
-                                <td id="ad-close-date">-</td>
-                            </tr>
-                            <tr>
-                            <tr>
-                                <th>Org Unit</th>
-                                <td id="ad-orgunit">-</td>
-                            </tr>
-                            <tr>
-                                <th>Status</th>
-                                <td id="ad-status">-</td>
-                            </tr>
-                        </table>
-                        <h2>Summary of Answers</h2>
-                        <table class="table card summary-table">
+            </section>
+
+            <div class="gx-direct-stack">
+                <!-- Assessment details -->
+                <details class="gx-card gx-details" id="assessmentDetailsCard">
+                    <summary>
+                        <span class="gx-details__main">
+                            <span class="gx-card__title" th:text="#{assessmentDirect.details.title}">Assessment details</span>
+                        </span>
+                        <span class="gx-details__side">
+                            <svg class="gx-icon gx-details__chevron" aria-hidden="true"><use href="#gx-i-chevron-down"/></svg>
+                        </span>
+                    </summary>
+                    <div class="gx-card__body">
+                        <dl class="gx-dl" id="public-assessment-table">
+                            <dt th:text="#{assessmentDirect.details.name}">Assessment name</dt>
+                            <dd id="ad-name">-</dd>
+                            <dt th:text="#{assessmentDirect.details.created}">Creation date</dt>
+                            <dd id="ad-date">-</dd>
+                            <dt th:text="#{assessmentDirect.details.createdBy}">Created by</dt>
+                            <dd id="ad-created-by">-</dd>
+                            <dt th:text="#{assessmentDirect.details.closeDate}">Close date</dt>
+                            <dd id="ad-close-date">-</dd>
+                            <dt th:text="#{assessmentDirect.details.orgUnit}">Org unit</dt>
+                            <dd id="ad-orgunit">-</dd>
+                            <dt th:text="#{common.status}">Status</dt>
+                            <dd id="ad-status">-</dd>
+                        </dl>
+                    </div>
+                    <h2 class="gx-direct-section-title" th:text="#{assessmentDirect.summary.title}">Summary of answers</h2>
+                    <div class="gx-table-wrap">
+                        <table class="gx-table gx-table--compact">
+                            <caption class="gx-sr-only" th:text="#{assessmentDirect.summary.title}">Summary of answers</caption>
                             <thead>
                                 <tr>
-                                    <th>Answer Category</th>
-                                    <th>Count</th>
-                                    <th>Percent (%)</th>
+                                    <th scope="col" th:text="#{assessmentDirect.summary.category}">Answer category</th>
+                                    <th scope="col" class="gx-table__num" th:text="#{assessmentDirect.summary.count}">Count</th>
+                                    <th scope="col" class="gx-table__num" th:text="#{assessmentDirect.summary.percent}">Percent (%)</th>
                                 </tr>
                             </thead>
                             <tbody id="ad-summary-tbody">
-                                <tr>
-                                    <td colspan="3">No answers yet</td>
+                                <tr id="ad-summary-empty">
+                                    <td colspan="3" th:text="#{assessmentDirect.summary.empty}">No answers yet</td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
-                </div>
+                </details>
+
+                <!-- Domains and controls -->
+                <div id="controls-container" class="gx-direct-stack"></div>
             </div>
-            <div id="controls-container" class="controls-viewport"></div>
+
+            <!-- Ready for review (hidden when the assessment is no longer open) -->
+            <section class="gx-card gx-direct-actionbar" id="finalize-button-sticky">
+                <div class="gx-direct-actionbar__inner">
+                    <p class="gx-direct-actionbar__hint" th:text="#{assessmentDirect.finalize.hint}">When you are done, hand the assessment over for review.</p>
+                    <button id="finalize-btn" type="button" class="gx-btn gx-btn--primary">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-check-circle"/></svg>
+                        <span th:text="#{assessmentDirect.finalize.button}">Ready for review</span>
+                    </button>
+                </div>
+            </section>
         </div>
 
-        <!-- Ready for Review Button Section (Sticky at Bottom) -->
-        <section class="general-button-bar sticky-button-bar" id="finalize-button-sticky">
-            <button id="finalize-btn" type="button" class="btn-action">Ready for Review</button>
-        </section>
-
-        <!-- Ready for Review Confirmation Modal -->
-        <div id="finalize-modal-bg" class="modal-bg">
-            <div class="modal-popup">
-                <h3>Ready for Review</h3>
-                <div class="modal-content">
-                    <p>Mark this assessment as ready for review? The IS Manager will be notified and take over.</p>
-                    <p class="text-muted text-sm mt-sm">
-                        You will no longer be able to edit the assessment once it is in review.
-                    </p>
-                </div>
-                <div class="modal-btn-row">
-                    <button type="button" id="finalize-cancel-btn" class="btn-secondary">Cancel</button>
-                    <button type="button" id="finalize-confirm-btn" class="btn-primary">Ready for Review</button>
-                </div>
+        <!-- Answering guide (only opened when the assessment enables it) -->
+        <dialog id="direct-guide-modal-bg" class="gx gx-modal gx-modal--lg gx-direct-guide" aria-labelledby="directGuideTitle">
+            <div class="gx-modal__head">
+                <h2 id="directGuideTitle" class="gx-modal__title" th:text="#{assessmentDirect.guide.title}">Answering guide</h2>
+                <button type="button" class="gx-iconbtn" id="directGuideClose" th:title="#{common.close}" th:aria-label="#{common.close}">
+                    <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+                </button>
             </div>
-        </div>
-
-        <!-- Answering Guide Modal (shown when guideVisibleInDirect=true) -->
-        <div class="modal-bg" id="direct-guide-modal-bg" style="display:none;">
-            <div class="modal-popup answering-guide-popup">
-                <!-- Loading overlay -->
-                <div class="guide-overlay" id="direct-guide-overlay">
-                    <div class="guide-overlay-spinner"></div>
-                    <div class="guide-overlay-label" id="direct-guide-overlay-label">Generating questions&hellip;</div>
+            <div class="gx-modal__body gx-direct-guide__body">
+                <div class="gx-direct-guide__overlay" id="direct-guide-overlay" role="status" aria-live="polite" hidden>
+                    <span class="gx-direct-spinner" aria-hidden="true"></span>
+                    <span id="direct-guide-overlay-label"></span>
                 </div>
-                <div class="answering-guide-header">
-                    <h3>Answering Guide</h3>
-                    <button type="button" class="modal-close-btn" onclick="closeDirectGuide()">X</button>
-                </div>
-                <div class="answering-guide-body">
-                    <div class="guide-left-panel">
-                        <div class="answering-guide-content">
-                            <div id="direct-guide-control-name" class="guide-control-name"></div>
-                            <div id="direct-guide-loading" class="guide-loading guide-loading-initial">
-                                <div class="loading-spinner"></div>
-                                <p>Generating questions from AI...</p>
-                            </div>
-                            <div id="direct-guide-questions" class="guide-questions"></div>
-                            <div id="direct-guide-generating" class="guide-loading guide-loading-submit" style="display:none;">
-                                <div class="loading-spinner"></div>
-                                <p>Generating answer from AI...</p>
-                            </div>
-                        </div>
+                <div>
+                    <div id="direct-guide-message" class="gx-alert gx-alert--danger" role="alert" hidden>
+                        <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+                        <span class="gx-alert__body" data-gx-message></span>
                     </div>
-                    <div class="guide-right-panel">
-                        <h4 class="guide-right-panel-title">Maturity Answers</h4>
-                        <div id="direct-guide-maturity-list" class="guide-maturity-answers-list"></div>
-                    </div>
+                    <div id="direct-guide-control-name" class="gx-direct-guide__control"></div>
+                    <div id="direct-guide-questions" class="gx-direct-guide__questions"></div>
                 </div>
-                <div class="modal-btn-row">
-                    <button type="button" class="btn-cancel" onclick="closeDirectGuide()">Close</button>
+                <div>
+                    <h3 class="gx-fieldset__title" th:text="#{assessmentDirect.guide.maturity}">Maturity answers</h3>
+                    <div id="direct-guide-maturity-list" class="gx-direct-guide__maturity"></div>
                 </div>
             </div>
-        </div>
-    </div>
+            <div class="gx-modal__foot">
+                <button type="button" class="gx-btn gx-btn--secondary" id="directGuideCloseFoot" th:text="#{common.close}">Close</button>
+            </div>
+        </dialog>
+    </main>
 
-    <script>
-        // --- Helper for answer post feedback (icons) ---
-        function showSuccessIcon(container) {
-            container.innerHTML = '<span class="answer-success" title="Saved"><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="8" fill="#d8ffd8" stroke="#33aa33" stroke-width="2"/><path d="M5 9l3 3 5-5" fill="none" stroke="#33aa33" stroke-width="2"/></svg></span>';
-        }
-        function showErrorIcon(container) {
-            container.innerHTML = '<span class="answer-error" title="Error saving"><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="8" fill="#ffd8d8" stroke="#cc2222" stroke-width="2"/><path d="M6 6l6 6M12 6l-6 6" fill="none" stroke="#cc2222" stroke-width="2"/></svg></span>';
-        }
-        function clearIcon(container) { container.innerHTML = ''; }
-        function escapeHtml(str) {
-            var d = document.createElement('div');
-            d.appendChild(document.createTextNode(str || ''));
-            return d.innerHTML;
-        }
-        function escapeAttr(str) {
-            return (str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        }
-        function isDirectNotApplicable(notApplicableMap, controlId) {
-            if (!notApplicableMap || controlId == null) return false;
-            return !!(notApplicableMap[controlId] || notApplicableMap[String(controlId)]);
-        }
-        function isDirectRowNotApplicable(row) {
-            return row && row.getAttribute('data-not-applicable') === 'true';
-        }
-        function setDirectRowNotApplicableState(row, isNotApplicable) {
-            if (!row) return;
-            row.setAttribute('data-not-applicable', isNotApplicable ? 'true' : 'false');
-            row.classList.toggle('na-control-row', !!isNotApplicable);
-            var select = row.querySelector('.answer-select');
-            var textarea = row.querySelector('.comment-textarea');
-            var guideBtn = row.querySelector('.answering-guide-btn');
-            if (select) {
-                if (isNotApplicable) select.value = '';
-                select.disabled = !!isNotApplicable || !window._directIsOpen;
-            }
-            if (textarea) {
-                textarea.disabled = !!isNotApplicable || !window._directIsOpen;
-            }
-            if (guideBtn) {
-                guideBtn.disabled = !!isNotApplicable || !window._directIsOpen;
-            }
-        }
-        var CHECKMARK_SVG = '<svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" stroke="#22b573" stroke-width="2" fill="#fff"/><polyline points="6,12 10,16 16,7" stroke="#22b573" stroke-width="2.5" fill="none"/></svg>';
-        function toggleDomain(header) {
-            var controlsDiv = header.nextElementSibling;
-            if (!controlsDiv) return;
-            var isHidden = controlsDiv.classList.contains('d-none') || controlsDiv.style.display === 'none';
-            if (isHidden) {
-                controlsDiv.classList.remove('d-none');
-                controlsDiv.style.display = '';
-            } else {
-                controlsDiv.classList.add('d-none');
-            }
-            var chevron = header.querySelector('.domain-chevron svg');
-            if (chevron) {
-                chevron.style.transform = isHidden ? 'rotate(180deg)' : '';
-            }
-        }
-        function toggleAssessmentDetails(header) {
-            var body = header.nextElementSibling;
-            var isHidden = body.classList.contains('d-none') || body.style.display === 'none';
-            if (isHidden) {
-                body.classList.remove('d-none');
-                body.style.display = '';
-            } else {
-                body.classList.add('d-none');
-            }
-            var chevron = header.querySelector('.domain-chevron svg');
-            if (chevron) {
-                var nowVisible = !body.classList.contains('d-none') && body.style.display !== 'none';
-                chevron.style.transform = nowVisible ? 'rotate(180deg)' : '';
-            }
-        }
-        
-        // Helper function to update completion bar
-        function updateCompletionBar(controls, controlAnswers, notApplicableMap) {
-            var answered = 0;
-            var total = 0;
-            if (controls && controlAnswers) {
-                controls.forEach(function(ctrl) {
-                    if (isDirectNotApplicable(notApplicableMap, ctrl.id)) return;
-                    total++;
-                    if (controlAnswers[ctrl.id] || controlAnswers[String(ctrl.id)]) {
-                        answered++;
-                    }
-                });
-            }
-            var percent = total > 0 ? Math.round((answered / total) * 100) : 0;
-            
-            document.getElementById('completion-percentage').textContent = percent + '%';
-            document.getElementById('answered-count').textContent = answered;
-            document.getElementById('total-count').textContent = total;
-            document.getElementById('completion-bar-fill').style.width = percent + '%';
-        }
-
-        // Helper function to get updated control answers from DOM
-        function getUpdatedControlAnswers() {
-            var answers = {};
-            document.querySelectorAll('.answer-select').forEach(function(select) {
-                if (isDirectRowNotApplicable(select.closest('tr'))) return;
-                var controlId = select.getAttribute('data-control-id');
-                answers[controlId] = select.value || null;
-            });
-            return answers;
-        }
-
-        // --- PASSWORD GATE FUNCTIONS ---
-        function toggleGatePasswordVisibility() {
-            var input = document.getElementById('passwordGateInput');
-            var btn = document.getElementById('toggleGatePasswordBtn');
-            if (input.type === 'password') {
-                input.type = 'text';
-                btn.textContent = 'Hide';
-            } else {
-                input.type = 'password';
-                btn.textContent = 'Show';
-            }
-        }
-
-        function checkPasswordRequirement(obfuscatedId) {
-            fetch('/assessment-direct/' + obfuscatedId + '/password-required')
-                .then(function(response) { return response.json(); })
-                .then(function(data) {
-                    if (data.passwordRequired === true) {
-                        // Show full-page password gate, hide everything else
-                        document.getElementById('passwordGatePage').style.display = 'flex';
-                        document.querySelector('nav').style.display = 'none';
-                        document.getElementById('mainContainer').style.display = 'none';
-                        document.getElementById('passwordGateInput').focus();
-                    } else {
-                        // Load assessment directly
-                        document.getElementById('passwordGatePage').style.display = 'none';
-                        loadAssessmentData(obfuscatedId);
-                        document.getElementById('mainContainer').style.display = '';
-                    }
-                })
-                .catch(function(err) {
-                    console.error('Error checking password requirement:', err);
-                    document.getElementById('passwordGatePage').style.display = 'none';
-                    loadAssessmentData(obfuscatedId);
-                    document.getElementById('mainContainer').style.display = '';
-                });
-        }
-
-        function submitPasswordGate() {
-            var obfuscatedId = window._obfuscatedId;
-            var password = document.getElementById('passwordGateInput').value;
-            var errorDiv = document.getElementById('passwordGateError');
-            
-            if (!password.trim()) {
-                errorDiv.textContent = 'Please enter a password';
-                errorDiv.style.display = 'block';
-                return;
-            }
-            
-            fetch('/assessment-direct/' + obfuscatedId + '/validate-password', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ password: password })
-            })
-            .then(function(response) {
-                if (response.ok) {
-                    return response.json();
-                } else if (response.status === 401) {
-                    throw new Error('Invalid password');
-                } else if (response.status === 403) {
-                    throw new Error('Request blocked by security policy');
-                } else {
-                    throw new Error('Validation request failed (' + response.status + ')');
-                }
-            })
-            .then(function(data) {
-                if (data.success) {
-                    // Hide password gate page, show nav and assessment
-                    document.getElementById('passwordGatePage').style.display = 'none';
-                    document.querySelector('nav').style.display = '';
-                    loadAssessmentData(obfuscatedId);
-                    document.getElementById('mainContainer').style.display = '';
-                } else {
-                    errorDiv.textContent = 'Invalid password';
-                    errorDiv.style.display = 'block';
-                }
-            })
-            .catch(function(err) {
-                if (err && err.message === 'Invalid password') {
-                    errorDiv.textContent = 'Invalid password';
-                } else {
-                    errorDiv.textContent = 'Could not validate password. Please reload and try again.';
-                }
-                errorDiv.style.display = 'block';
-            });
-        }
-
-
-
-        function loadAssessmentData(obfuscatedId) {
-            fetch('/assessment-direct/' + obfuscatedId + '/alldata')
-                .then(function(response) { return response.json(); })
-                .then(function(data) {
-                if (!data || data.error) {
-                    document.getElementById('ad-date').innerHTML = '<h1>Assessment Not Found</h1>';
-                    return;
-                }
-                if (!data.assessment) {
-                    document.getElementById('ad-date').innerHTML = '<h1>Assessment Not Found</h1>';
-                    return;
-                }
-                var a = data.assessment;
-                document.getElementById('ad-name').textContent = a.name || '-';
-                document.getElementById('ad-date').textContent = a.creationDate || '-';
-                document.getElementById('ad-created-by').textContent = a.createdBy || '-';
-                document.getElementById('ad-close-date').textContent = a.closeDate || '-';
-                document.getElementById('ad-orgunit').textContent = a.orgUnit || '-';
-                document.getElementById('ad-status').textContent = a.status || '-';
-                var summaryRows = '';
-                var answerSummary = data.answerSummary;
-                if (!answerSummary || Object.keys(answerSummary).length === 0) {
-                    summaryRows = '<tr><td colspan="3">No answers yet</td></tr>';
-                } else {
-                    Object.entries(answerSummary).forEach(function (entry) {
-                        var k = entry[0];
-                        var v = entry[1];
-                        summaryRows += '<tr><td>' + k + '</td><td>' + (v.count != null ? v.count : '') + '</td><td>' + (typeof v.percent === 'number' ? v.percent.toFixed(2) : v.percent) + '</td></tr>';
-                    });
-                }
-                document.getElementById('ad-summary-tbody').innerHTML = summaryRows;
-                var domains = Array.isArray(data.securityControlDomains) ? data.securityControlDomains : [];
-                var controls = Array.isArray(data.controls) ? data.controls : [];
-                var answers = Array.isArray(data.maturityAnswers) ? data.maturityAnswers : [];
-                var controlAnswers = data.controlAnswers || {};
-                var comments = data.controlComments || {};
-                var notApplicable = data.notApplicable || {};
-                var qualifiedFeedback = data.qualifiedFeedback || {};
-                document.getElementById('direct-feedback-filter-section').hidden = !data.qualifiedFeedbackEnabled;
-                var isOpen = data.isOpen;
-                var guideVisible = data.guideVisibleInDirect === true;
-                window._directNotApplicable = notApplicable;
-                window._directIsOpen = !!isOpen;
-                window._directCatalogId = data.securityCatalogId || 0;
-                window._directMaturityAnswers = answers;
-                window._directControls = controls; // used by inline update
-                // Hide finalize bar if finalized (read-only mode)
-                var finalizeBar = document.getElementById('finalize-button-sticky');
-                if (!isOpen && finalizeBar) { finalizeBar.style.display = 'none'; }
-                // Catalog headline
-                var headlineEl = document.getElementById('catalog-headline-el');
-                if (data.catalogHeadline && data.catalogHeadline.trim() !== '') {
-                    headlineEl.textContent = data.catalogHeadline;
-                    headlineEl.style.display = '';
-                }
-                var controlsHtml = '';
-                domains.forEach(function (domain) {
-                    controlsHtml += '<div class="domain-outline card domain-collapsible domain-card-spaced">' +
-                        '<div class="domain-header" onclick="toggleDomain(this)">' +
-                        '<div class="domain-header-info">' +
-                        '<span class="domain-title">' + (domain.name != null ? domain.name : 'No Domain') + '</span>' +
-                        '<span class="domain-desc">' + (domain.description != null ? domain.description : '') + '</span>' +
-                        '</div>' +
-                        '<div class="domain-header-actions">' +
-                        '<span class="domain-checkmark" data-domain-id="' + domain.id + '"></span>' +
-                        '<span class="domain-chevron">' +
-                        '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18"><polyline points="4,7 9,12 14,7" fill="none" stroke="#2274A5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>' +
-                        '</span>' +
-                        '</div>' +
-                        '</div>' +
-                        '<div class="domain-controls d-none"><div class="domain-controls-tbl">';
-                    controlsHtml += '<table class="table card controls-table"><thead><tr><th class="control-col-wide">Control</th><th>Answer & Comment</th></tr></thead><tbody>';
-                    controls.filter(function (ctrl) { return ctrl.domainId === domain.id; }).forEach(function (ctrl) {
-                        var isNotApplicable = isDirectNotApplicable(notApplicable, ctrl.id);
-                        var ansCell = '';
-                        var selectId = 'select-control-' + ctrl.id;
-                        var disabledAttr = (isOpen && !isNotApplicable) ? '' : ' disabled';
-                        var guideBtnHtml = '';
-                        if (guideVisible && isOpen && !isNotApplicable) {
-                            guideBtnHtml = '<div class="answering-guide-row">' +
-                                '<button type="button" class="answering-guide-btn" ' +
-                                'data-control-id="' + ctrl.id + '" ' +
-                                'data-control-name="' + escapeAttr(ctrl.name || '') + '" ' +
-                                'data-control-detail="' + escapeAttr(ctrl.detail || '') + '" ' +
-                                'onclick="openDirectGuide(this)">&#128161; Guide</button></div>';
-                        }
-                        ansCell = '<div class="control-actions-flex-row">' +
-                            guideBtnHtml +
-                            '<div class="dropdown-row">' +
-                            '<select name="control_' + ctrl.id + '" data-control-id="' + ctrl.id + '" data-domain-id="' + domain.id + '" class="answer-select" id="' + selectId + '"' + disabledAttr + '><option value="">-- select an answer --</option>';
-                        answers.forEach(function (ans) {
-                            var selected = (controlAnswers && controlAnswers[ctrl.id] && ans.answer === controlAnswers[ctrl.id]) ? 'selected' : '';
-                            ansCell += '<option value="' + ans.id + '" ' + selected + '>' + ans.answer + '</option>';
-                        });
-                        ansCell += '</select>';
-                        if (data.qualifiedFeedbackEnabled) {
-                            var feedbackOptions = {
-                                MORE_DETAIL_NEEDED: { label: 'More detail needed', style: 'more-detail' },
-                                REVISION_NEEDED: { label: 'Revision needed', style: 'revision' },
-                                ACCEPTED: { label: 'Accepted', style: 'accepted' }
-                            };
-                            var feedback = feedbackOptions[qualifiedFeedback[ctrl.id]] || { label: 'Not rated', style: 'unset' };
-                            ansCell += '<span class="direct-feedback-pill direct-feedback-' + feedback.style + '">' + feedback.label + '</span>';
-                        }
-                        ansCell += '<span class="answer-feedback"></span></div>' +
-                            '<div class="testarea-row">' +
-                            '<textarea class="comment-textarea comment-textarea-sized" name="comment_' + ctrl.id + '" data-control-id="' + ctrl.id + '" placeholder="Add comment (optional)"' + disabledAttr + '>' + (comments && comments[ctrl.id] ? comments[ctrl.id] : '') + '</textarea><span class="comment-feedback"></span>' +
-                            '</div>' +
-                            '</div>';
-                        controlsHtml += '<tr data-feedback="' + (qualifiedFeedback[ctrl.id] || 'UNSET') + '" data-control-id="' + ctrl.id + '" data-not-applicable="' + (isNotApplicable ? 'true' : 'false') + '"' + (isNotApplicable ? ' class="na-control-row"' : '') + '><td class="ctrl-name-col"><div class="ctrl-desc-wrap"><span class="text-bold">' + (ctrl.name != null ? ctrl.name : '-') + '</span>' +
-                            '<div>' + ((ctrl.detail && ctrl.detail !== '') ? ctrl.detail : 'No detail') + '</div></div></td>' +
-                            '<td>' + ansCell + '</td></tr>';
-                    });
-                    controlsHtml += '</tbody></table></div></div></div>';
-                });
-                document.getElementById('controls-container').innerHTML = controlsHtml;
-                document.getElementById('direct-feedback-filter').onchange = function() {
-                    var value = this.value;
-                    document.querySelectorAll('#controls-container .domain-collapsible').forEach(function(domain) {
-                        var visible = false;
-                        domain.querySelectorAll('tr[data-control-id]').forEach(function(row) {
-                            var matches = !value || row.dataset.feedback === value;
-                            row.style.display = matches ? '' : 'none';
-                            if (matches) visible = true;
-                        });
-                        domain.style.display = visible ? '' : 'none';
-                    });
-                };
-                if (isOpen) {
-                    document.querySelectorAll('.answer-select').forEach(function(select) {
-                        select.addEventListener('change', function() {
-                            var controlId = select.getAttribute('data-control-id');
-                            var answerId = select.value;
-                            var feedbackIcon = select.closest('.dropdown-row').querySelector('.answer-feedback');
-                            select.style.background = '';
-                            clearIcon(feedbackIcon);
-                            if (!answerId) {
-                                clearIcon(feedbackIcon);
-                                return;
-                            }
-                            fetch('/assessment-direct/' + obfuscatedId + '/answer', {
-                                method: 'POST',
-                                headers: {
-                                    'Content-Type': 'application/x-www-form-urlencoded'
-                                },
-                                body: 'controlId=' + controlId + '&answerId=' + answerId
-                            })
-                            .then(function(resp) {
-                                if (!resp.ok) {
-                                    return resp.text().then(function(msg) {
-                                        throw new Error(msg || 'save_failed');
-                                    });
-                                }
-                                select.style.background = '#d8ffd8';
-                                showSuccessIcon(feedbackIcon);
-                                setTimeout(function() { clearIcon(feedbackIcon); select.style.background = ''; }, 1500);
-                            })
-                            .catch(function(err) {
-                                if (err && err.message === 'not_applicable') {
-                                    var row = select.closest('tr');
-                                    setDirectRowNotApplicableState(row, true);
-                                    window._directNotApplicable[String(controlId)] = true;
-                                }
-                                select.style.background = '#ffd8d8';
-                                showErrorIcon(feedbackIcon);
-                            });
-                        });
-                    });
-                    var debounceTimers = {};
-                    document.querySelectorAll('.comment-textarea').forEach(function(textarea) {
-                        textarea.addEventListener('input', function() {
-                            var controlId = textarea.getAttribute('data-control-id');
-                            var comment = textarea.value;
-                            var feedback = textarea.nextElementSibling;
-                            if (debounceTimers[controlId])
-                                clearTimeout(debounceTimers[controlId]);
-                            debounceTimers[controlId] = setTimeout(function() {
-                                fetch('/assessment-direct/' + obfuscatedId + '/control/' + controlId + '/comment', {
-                                    method: 'PUT',
-                                    headers: {
-                                        'Content-Type': 'application/json'
-                                    },
-                                    body: JSON.stringify({ comment: comment })
-                                })
-                                .then(function(resp) {
-                                    if (!resp.ok) {
-                                        return resp.text().then(function(msg) {
-                                            throw new Error(msg || 'comment_save_failed');
-                                        });
-                                    }
-                                    textarea.style.background = '#d8ffd8';
-                                    feedback.innerHTML = '<span class="answer-success text-bold">Saved</span>';
-                                    setTimeout(function() {
-                                        feedback.innerHTML = '';
-                                        textarea.style.background = '';
-                                    }, 1400);
-                                })
-                                .catch(function(err) {
-                                    if (err && err.message === 'not_applicable') {
-                                        var row = textarea.closest('tr');
-                                        setDirectRowNotApplicableState(row, true);
-                                        window._directNotApplicable[String(controlId)] = true;
-                                    }
-                                    textarea.style.background = '#ffd8d8';
-                                    feedback.innerHTML = '<span class="answer-error text-bold">Error saving</span>';
-                                });
-                            }, 650);
-                        });
-                    });
-                }
-                checkDomainCompleteness();
-                updateCompletionBar(controls, controlAnswers, notApplicable);
-                if (isOpen) {
-                    document.body.addEventListener("change", function (e) {
-                        if (e.target.classList.contains("answer-select")) {
-                            checkDomainCompleteness();
-                            updateCompletionBar(controls, getUpdatedControlAnswers(), window._directNotApplicable || {});
-                        }
-                    });
-                }
-                
-                // Store assessmentId globally for finalize button
-                window.assessmentId = a.id;
-                // Start polling now that assessment ID is known
-                if (window._startAssessmentPolling) window._startAssessmentPolling();
-                })
-                .catch(function() {
-                    document.getElementById('ad-date').innerHTML = '<h1>Failed to load assessment</h1>';
-                });
-        }
-        
-        function checkDomainCompleteness() {
-            document.querySelectorAll(".domain-checkmark").forEach(function (checkmarkSpan) {
-                var domainId = checkmarkSpan.getAttribute("data-domain-id");
-                var selects = document.querySelectorAll('.answer-select[data-domain-id="' + domainId + '"]');
-                var allAnswered = true;
-                var applicableCount = 0;
-                selects.forEach(function (select) {
-                    if (isDirectRowNotApplicable(select.closest('tr'))) return;
-                    applicableCount++;
-                    if (!select.value) allAnswered = false;
-                });
-                if (applicableCount === 0) allAnswered = false;
-                checkmarkSpan.innerHTML = allAnswered ? CHECKMARK_SVG : "";
-            });
-        }
-        
-        document.addEventListener("DOMContentLoaded", function () {
-            var pathMatch = window.location.pathname.match(/\/assessment-direct\/([^/]+)/);
-            var obfuscatedId = null;
-            if (pathMatch && pathMatch[1]) {
-                obfuscatedId = pathMatch[1];
-            } else {
-                var urlSearch = new URLSearchParams(window.location.search);
-                if (urlSearch.has('id')) {
-                    obfuscatedId = urlSearch.get('id');
-                }
-            }
-            if (!obfuscatedId) {
-                return;
-            }
-            
-            // Check if password is required
-            window._obfuscatedId = obfuscatedId;
-            checkPasswordRequirement(obfuscatedId);
-        });
-
-        // Finalize Modal Handler
-        document.addEventListener('DOMContentLoaded', function() {
-            var finalizeBtn = document.getElementById('finalize-btn');
-            var finalizeModal = document.getElementById('finalize-modal-bg');
-            var finalizeCancelBtn = document.getElementById('finalize-cancel-btn');
-            var finalizeConfirmBtn = document.getElementById('finalize-confirm-btn');
-
-            if (finalizeBtn) {
-                finalizeBtn.addEventListener('click', function() {
-                    finalizeModal.style.display = 'flex';
-                });
-            }
-
-            if (finalizeCancelBtn) {
-                finalizeCancelBtn.addEventListener('click', function() {
-                    finalizeModal.style.display = 'none';
-                });
-            }
-
-            if (finalizeConfirmBtn) {
-                finalizeConfirmBtn.addEventListener('click', function() {
-                    // Get obfuscated ID from URL
-                    var pathMatch = window.location.pathname.match(/\/assessment-direct\/([^/]+)/);
-                    var obfuscatedId = null;
-                    if (pathMatch && pathMatch[1]) {
-                        obfuscatedId = pathMatch[1];
-                    }
-
-                    if (!obfuscatedId) {
-                        alert('Error: Could not determine assessment link ID');
-                        return;
-                    }
-
-                    finalizeConfirmBtn.disabled = true;
-                    fetch('/assessment-direct/' + obfuscatedId + '/finalize', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' }
-                    })
-                    .then(function(response) {
-                        return response.json().then(function(data) {
-                            return { ok: response.ok, status: response.status, data: data };
-                        });
-                    })
-                    .then(function(result) {
-                        if (result.ok) {
-                            // Reload to show finalized status
-                            window.location.href = '/assessment-direct/' + obfuscatedId;
-                        } else {
-                            finalizeConfirmBtn.disabled = false;
-                            finalizeModal.style.display = 'none';
-                            alert(result.data && result.data.reason ? result.data.reason : 'Unable to submit for review. Please try again.');
-                        }
-                    })
-                    .catch(function(error) {
-                        console.error('Error:', error);
-                        finalizeConfirmBtn.disabled = false;
-                        alert('Error finalizing assessment. Please try again.');
-                    });
-                });
-            }
-
-            if (finalizeModal) {
-                finalizeModal.addEventListener('mousedown', function(event) {
-                    if (event.target === this) {
-                        this.style.display = 'none';
-                    }
-                });
-            }
-        });
-
-        // =================== Answering Guide (Direct View) ===================
-        var _directGuideState = { controlId: null, controlName: null, catalogId: 0, questions: [], guideAnswers: [], maturityAnswers: [], proposedAnswer: null };
-
-        function _directGuideShowOverlay(label) {
-            var el = document.getElementById('direct-guide-overlay');
-            var lbl = document.getElementById('direct-guide-overlay-label');
-            if (lbl) lbl.textContent = label || 'Loading…';
-            if (el) el.classList.add('active');
-        }
-        function _directGuideHideOverlay() {
-            var el = document.getElementById('direct-guide-overlay');
-            if (el) el.classList.remove('active');
-        }
-
-        function openDirectGuide(btn) {
-            var controlId = btn.getAttribute('data-control-id');
-            var controlName = btn.getAttribute('data-control-name');
-            var controlDetail = btn.getAttribute('data-control-detail');
-            _directGuideState = {
-                controlId: controlId,
-                controlName: controlName,
-                catalogId: window._directCatalogId || 0,
-                questions: [],
-                guideAnswers: [],
-                maturityAnswers: window._directMaturityAnswers || [],
-                proposedAnswer: null
-            };
-            document.getElementById('direct-guide-control-name').innerHTML =
-                '<h4>' + escapeHtml(controlName) + '</h4><p>' + escapeHtml(controlDetail || '') + '</p>';
-            document.getElementById('direct-guide-questions').innerHTML = '';
-            document.getElementById('direct-guide-questions').style.display = '';
-            document.getElementById('direct-guide-generating').style.display = 'none';
-            var loadingEl = document.getElementById('direct-guide-loading');
-            loadingEl.style.display = 'none';
-            document.getElementById('direct-guide-modal-bg').style.display = 'flex';
-            _directGuideShowOverlay('Generating questions…');
-            populateDirectGuideMaturity();
-            fetch('/assessment-direct/guide/questions', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ controlId: controlId, controlName: controlName, controlDetail: controlDetail, securityCatalogId: _directGuideState.catalogId })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(resp) {
-                _directGuideHideOverlay();
-                loadingEl.style.display = 'none';
-                if (resp && resp.questions && Array.isArray(resp.questions)) {
-                    _directGuideState.questions = resp.questions;
-                    renderDirectGuideQuestions(resp.questions);
-                } else {
-                    document.getElementById('direct-guide-questions').innerHTML = '<p style="color:red;">' + escapeHtml(resp.message || 'Could not load questions.') + '</p>';
-                    document.getElementById('direct-guide-questions').style.display = 'block';
-                }
-            })
-            .catch(function() {
-                _directGuideHideOverlay();
-                loadingEl.style.display = 'none';
-                document.getElementById('direct-guide-questions').innerHTML = '<p style="color:red;">Error generating questions. Please try again.</p>';
-                document.getElementById('direct-guide-questions').style.display = 'block';
-            });
-        }
-
-        function renderDirectGuideQuestions(questions) {
-            var html = '<div class="questions-container">';
-            questions.forEach(function(q, i) {
-                html += '<div class="question-item">';
-                html += '<div class="question-label">' + (i + 1) + '. ' + escapeHtml(q) + '</div>';
-                html += '<div class="question-answer-options">';
-                html += '<button type="button" class="question-pill" data-qi="' + i + '" data-val="Yes" onclick="selectDirectGuidePill(this)">Yes</button>';
-                html += '<button type="button" class="question-pill" data-qi="' + i + '" data-val="No" onclick="selectDirectGuidePill(this)">No</button>';
-                html += '</div></div>';
-            });
-            html += '<button type="button" class="guide-submit-answers-btn" onclick="submitDirectGuideAnswers()">Submit Answers</button>';
-            html += '</div>';
-            var el = document.getElementById('direct-guide-questions');
-            el.innerHTML = html;
-            el.style.display = 'flex';
-        }
-
-        function selectDirectGuidePill(btn) {
-            var qi = btn.getAttribute('data-qi');
-            document.querySelectorAll('#direct-guide-questions .question-pill[data-qi="' + qi + '"]').forEach(function(p) {
-                p.classList.remove('question-pill-selected');
-            });
-            btn.classList.add('question-pill-selected');
-        }
-
-        function submitDirectGuideAnswers() {
-            var answers = [];
-            var allAnswered = true;
-            for (var i = 0; i < _directGuideState.questions.length; i++) {
-                var sel = document.querySelector('#direct-guide-questions .question-pill[data-qi="' + i + '"].question-pill-selected');
-                if (!sel) { allAnswered = false; break; }
-                answers.push(sel.getAttribute('data-val'));
-            }
-            if (!allAnswered) { alert('Please answer all questions before submitting.'); return; }
-            _directGuideState.guideAnswers = answers;
-            var maturityModelAnswers = (_directGuideState.maturityAnswers || []).map(function(a) {
-                return { id: a.id, answer: a.answer };
-            });
-            document.getElementById('direct-guide-questions').style.display = 'none';
-            document.getElementById('direct-guide-generating').style.display = 'none';
-            _directGuideShowOverlay('Generating answer…');
-            fetch('/assessment-direct/guide/answer', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    controlId: _directGuideState.controlId,
-                    securityCatalogId: _directGuideState.catalogId,
-                    questions: _directGuideState.questions,
-                    answers: answers,
-                    maturityModelAnswers: maturityModelAnswers
-                })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(resp) {
-                _directGuideHideOverlay();
-                document.getElementById('direct-guide-generating').style.display = 'none';
-                if (resp && resp.proposedAnswer) {
-                    _directGuideState.proposedAnswer = resp.proposedAnswer;
-                    document.getElementById('direct-guide-questions').style.display = 'flex';
-                    highlightDirectGuideAnswer(resp.proposedAnswer);
-                } else {
-                    alert('Error generating answer. Please try again.');
-                    document.getElementById('direct-guide-questions').style.display = 'flex';
-                }
-            })
-            .catch(function() {
-                _directGuideHideOverlay();
-                document.getElementById('direct-guide-generating').style.display = 'none';
-                document.getElementById('direct-guide-questions').style.display = 'flex';
-                alert('Error generating answer. Please try again.');
-            });
-        }
-
-        function highlightDirectGuideAnswer(proposedAnswer) {
-            document.querySelectorAll('#direct-guide-maturity-list .maturity-answer-card').forEach(function(card) {
-                if (card.getAttribute('data-answer') === proposedAnswer) {
-                    card.classList.add('maturity-answer-suggested');
-                } else {
-                    card.classList.remove('maturity-answer-suggested');
-                }
-            });
-        }
-
-        function populateDirectGuideMaturity() {
-            var list = document.getElementById('direct-guide-maturity-list');
-            list.innerHTML = '';
-            (_directGuideState.maturityAnswers || []).forEach(function(a) {
-                var card = document.createElement('div');
-                card.className = 'maturity-answer-card';
-                card.setAttribute('data-answer', a.answer || '');
-                card.setAttribute('data-answer-id', a.id || '');
-                card.innerHTML = '<span class="maturity-answer-name">' + escapeHtml(a.answer || '') + '</span>';
-                card.style.cursor = 'pointer';
-                card.addEventListener('click', function() { acceptDirectGuideCard(card); });
-                list.appendChild(card);
-            });
-        }
-
-        function acceptDirectGuideCard(card) {
-            var answerText = card.getAttribute('data-answer') || '';
-            var controlId = _directGuideState.controlId;
-            if (!controlId) return;
-            // Find the matching option in the select by text
-            var select = document.querySelector('select.answer-select[data-control-id="' + controlId + '"]');
-            if (select) {
-                for (var i = 0; i < select.options.length; i++) {
-                    if (select.options[i].text.trim() === answerText.trim()) {
-                        select.value = select.options[i].value;
-                        select.dispatchEvent(new Event('change', { bubbles: true }));
-                        break;
-                    }
-                }
-            }
-            // Generate and populate AI summary comment
-            var questions = (_directGuideState.questions || []).slice();
-            var guideAnswers = (_directGuideState.guideAnswers || []).slice();
-            var controlName = _directGuideState.controlName || '';
-            var capturedControlId = controlId;
-            closeDirectGuide();
-            fetch('/assessment-direct/guide/summary', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    controlName: controlName,
-                    questions: questions,
-                    answers: guideAnswers,
-                    proposedAnswer: answerText
-                })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(resp) {
-                if (resp && resp.success && resp.summary) {
-                    var textarea = document.querySelector('textarea.comment-textarea[data-control-id="' + capturedControlId + '"]');
-                    if (textarea && !textarea.disabled) {
-                        textarea.value = resp.summary;
-                        textarea.dispatchEvent(new Event('input', { bubbles: true }));
-                    }
-                }
-            })
-            .catch(function() { /* summary is optional; ignore errors */ });
-        }
-
-        function closeDirectGuide() {
-            document.getElementById('direct-guide-modal-bg').style.display = 'none';
-            _directGuideHideOverlay();
-            _directGuideState = { controlId: null, controlName: null, catalogId: 0, questions: [], guideAnswers: [], maturityAnswers: [], proposedAnswer: null };
-            document.getElementById('direct-guide-loading').style.display = 'flex';
-            document.getElementById('direct-guide-questions').innerHTML = '';
-            document.getElementById('direct-guide-questions').style.display = '';
-            document.getElementById('direct-guide-generating').style.display = 'none';
-            document.getElementById('direct-guide-maturity-list').innerHTML = '';
-        }
-        document.getElementById('direct-guide-modal-bg').addEventListener('mousedown', function(e) {
-            if (e.target === this) closeDirectGuide();
-        });
-    </script>
-
-    <!-- Live-update polling + session keepalive -->
-    <script>
-        (function() {
-            var _es = null;
-            var _esRetryTimer = null;
-            var _esRetryDelay = 2000;
-
-            function applyInlineUpdate(data) {
-                var answers = data.controlAnswers || {};
-                var comments = data.comments || {};
-                var notApplicable = data.notApplicable || {};
-                window._directNotApplicable = notApplicable;
-
-                Object.keys(notApplicable).forEach(function(cid) {
-                    var row = document.querySelector('tr[data-control-id="' + cid + '"]');
-                    if (row) setDirectRowNotApplicableState(row, true);
-                });
-                document.querySelectorAll('tr[data-control-id]').forEach(function(row) {
-                    var cid = row.getAttribute('data-control-id');
-                    if (!cid) return;
-                    if (!isDirectNotApplicable(notApplicable, cid)) {
-                        setDirectRowNotApplicableState(row, false);
-                    }
-                });
-                // Update answer selects (skip focused element to avoid disrupting live editing)
-                document.querySelectorAll('select.answer-select').forEach(function(sel) {
-                    var cid = sel.getAttribute('data-control-id');
-                    if (isDirectRowNotApplicable(sel.closest('tr'))) {
-                        if (sel.value !== '') sel.value = '';
-                        return;
-                    }
-                    if (!cid || document.activeElement === sel) return;
-                    var newVal = answers[cid] != null ? String(answers[cid]) : '';
-                    if (sel.value !== newVal) sel.value = newVal;
-                });
-                // Update comment textareas
-                document.querySelectorAll('textarea.comment-textarea').forEach(function(ta) {
-                    var cid = ta.getAttribute('data-control-id');
-                    if (!cid || document.activeElement === ta) return;
-                    var newText = comments[cid] != null ? comments[cid] : '';
-                    if (ta.value !== newText) ta.value = newText;
-                });
-                // Refresh completion bar
-                if (typeof updateCompletionBar === 'function' && typeof getUpdatedControlAnswers === 'function') {
-                    updateCompletionBar(window._directControls || [], getUpdatedControlAnswers(), notApplicable);
-                }
-                if (typeof checkDomainCompleteness === 'function') {
-                    checkDomainCompleteness();
-                }
-            }
-
-            function startEventSource() {
-                var obfId = window.location.pathname.split('/')[2];
-                if (!obfId) return;
-                if (_es) { _es.close(); _es = null; }
-                _es = new EventSource('/assessment-direct/' + obfId + '/events');
-                var source = _es;
-                source.onopen = function() { _esRetryDelay = 2000; };
-                _es.addEventListener('update', function(e) {
-                    try { applyInlineUpdate(JSON.parse(e.data)); } catch (ex) {}
-                });
-                _es.onerror = function() {
-                    if (_es !== source || source.readyState !== EventSource.CLOSED || _esRetryTimer) return;
-                    _esRetryTimer = setTimeout(function() {
-                        _esRetryTimer = null;
-                        startEventSource();
-                    }, _esRetryDelay);
-                    _esRetryDelay = Math.min(_esRetryDelay * 2, 30000);
-                };
-            }
-
-            // Called from loadAssessment callback once window.assessmentId is available
-            window._startAssessmentPolling = function() {
-                if (_es) return; // already started
-                startEventSource();
-            };
-
-            window.addEventListener('beforeunload', function() {
-                if (_esRetryTimer) { clearTimeout(_esRetryTimer); _esRetryTimer = null; }
-                if (_es) { _es.close(); _es = null; }
-            });
-        })();
-    </script>
+    <script defer th:src="@{/ui/pages/assessment-direct-lang.js(v=${appVersion})}"></script>
+    <script defer th:src="@{/ui/pages/assessment-direct.js(v=${appVersion})}"></script>
 </body>
 
 </html>

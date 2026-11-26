@@ -30,6 +30,14 @@ public class OrganisationDetailsController {
     @Autowired
     private AssessmentReporterWord assessmentReporterWord;
 
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
+
+    private String t(String key, String fallback, Object... args) {
+        return messages != null ? messages.getOrDefault(key, fallback, args)
+                : (args.length == 0 ? fallback : java.text.MessageFormat.format(fallback, args));
+    }
+
     // Directory for storing uploaded templates
     private static final String TEMPLATE_UPLOAD_DIR = "templates/uploads";
 
@@ -43,7 +51,7 @@ public class OrganisationDetailsController {
             File templateFile = new File(details.getWordTemplatePath());
             if (templateFile.exists()) {
                 model.addAttribute("hasExistingTemplate", true);
-                model.addAttribute("currentTemplateName", details.getWordTemplateFilename() != null ? details.getWordTemplateFilename() : "Unknown");
+                model.addAttribute("currentTemplateName", details.getWordTemplateFilename() != null ? details.getWordTemplateFilename() : t("srv.config.org.unknownTemplate", "Unknown"));
             } else {
                 model.addAttribute("hasExistingTemplate", false);
             }
@@ -68,7 +76,7 @@ public class OrganisationDetailsController {
             File templateFile = new File(persisted.getWordTemplatePath());
             if (templateFile.exists()) {
                 model.addAttribute("hasExistingTemplate", true);
-                model.addAttribute("currentTemplateName", persisted.getWordTemplateFilename() != null ? persisted.getWordTemplateFilename() : "Unknown");
+                model.addAttribute("currentTemplateName", persisted.getWordTemplateFilename() != null ? persisted.getWordTemplateFilename() : t("srv.config.org.unknownTemplate", "Unknown"));
             } else {
                 model.addAttribute("hasExistingTemplate", false);
             }
@@ -91,15 +99,29 @@ public class OrganisationDetailsController {
             // Validate file
             if (file.isEmpty()) {
                 response.put("success", false);
-                response.put("message", "File is empty");
+                response.put("message", t("srv.config.org.fileEmpty", "File is empty"));
                 return ResponseEntity.badRequest().body(response);
             }
 
             String filename = file.getOriginalFilename();
             if (filename == null || (!filename.endsWith(".docx") && !filename.endsWith(".doc"))) {
                 response.put("success", false);
-                response.put("message", "Invalid file type. Only .docx and .doc files are allowed");
+                response.put("message", t("srv.config.org.invalidFileType", "Invalid file type. Only .docx and .doc files are allowed"));
                 return ResponseEntity.badRequest().body(response);
+            }
+
+            // A .docx is a ZIP container: reject renamed or damaged files before they replace the current template
+            if (filename.endsWith(".docx")) {
+                byte[] magic = new byte[4];
+                int read;
+                try (java.io.InputStream in = file.getInputStream()) {
+                    read = in.readNBytes(magic, 0, 4);
+                }
+                if (read < 4 || magic[0] != 'P' || magic[1] != 'K') {
+                    response.put("success", false);
+                    response.put("message", t("srv.config.org.invalidDocx", "The file is not a valid Word document (.docx)."));
+                    return ResponseEntity.badRequest().body(response);
+                }
             }
 
             // Create upload directory if it doesn't exist
@@ -115,8 +137,9 @@ public class OrganisationDetailsController {
 
             // Update organisation details
             OrganisationDetails details = organisationDetailsRepository.findAll().stream().findFirst().orElse(new OrganisationDetails());
-            
-            // Delete old template if exists
+            // Before the names were ever saved the record is new: both names are mandatory columns
+            if (details.getOrganisationName() == null) details.setOrganisationName("");
+            if (details.getToolName() == null) details.setToolName("");
             if (details.getWordTemplatePath() != null && !details.getWordTemplatePath().isEmpty()) {
                 try {
                     File oldFile = new File(details.getWordTemplatePath());
@@ -141,7 +164,7 @@ public class OrganisationDetailsController {
             }
 
             response.put("success", true);
-            response.put("message", "Template uploaded successfully");
+            response.put("message", t("srv.config.org.templateUploaded", "Template uploaded successfully"));
             response.put("templateName", filename);
             response.put("templatePath", filePath.toAbsolutePath().toString());
 
@@ -150,12 +173,12 @@ public class OrganisationDetailsController {
         } catch (IOException e) {
             System.err.println("Error uploading template: " + e.getMessage());
             response.put("success", false);
-            response.put("message", "Error uploading file: " + e.getMessage());
+            response.put("message", t("srv.config.org.uploadError", "Error uploading file: {0}", e.getMessage()));
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         } catch (Exception e) {
             System.err.println("Unexpected error: " + e.getMessage());
             response.put("success", false);
-            response.put("message", "Unexpected error: " + e.getMessage());
+            response.put("message", t("srv.config.org.unexpectedError", "Unexpected error: {0}", e.getMessage()));
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -173,7 +196,7 @@ public class OrganisationDetailsController {
             
             if (details == null || details.getWordTemplatePath() == null || details.getWordTemplatePath().isEmpty()) {
                 response.put("success", false);
-                response.put("message", "No template to remove");
+                response.put("message", t("srv.config.org.noTemplateToRemove", "No template to remove"));
                 return ResponseEntity.badRequest().body(response);
             }
 
@@ -196,14 +219,14 @@ public class OrganisationDetailsController {
             organisationDetailsRepository.save(details);
 
             response.put("success", true);
-            response.put("message", "Template removed successfully");
+            response.put("message", t("srv.config.org.templateRemoved", "Template removed successfully"));
 
             return ResponseEntity.ok(response);
 
         } catch (Exception e) {
-            System.err.println("Error removing template: " + e.getMessage());
+            System.err.println(t("srv.config.org.removeError", "Error removing template: {0}", e.getMessage()));
             response.put("success", false);
-            response.put("message", "Error removing template: " + e.getMessage());
+            response.put("message", t("srv.config.org.removeError", "Error removing template: {0}", e.getMessage()));
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -246,7 +269,7 @@ public class OrganisationDetailsController {
             OrganisationDetails details = organisationDetailsRepository.findAll().stream().findFirst().orElse(null);
             if (details == null) {
                 response.put("success", false);
-                response.put("message", "No organisation configuration found.");
+                response.put("message", t("srv.config.org.noConfigDot", "No organisation configuration found."));
                 return ResponseEntity.ok(response);
             }
             // Always re-analyse the template to pick up latest code changes (table styles, fuzzy placeholders, AI hints).
@@ -261,7 +284,7 @@ public class OrganisationDetailsController {
             }
             if (details.getWordTemplateAnalysisJson() == null) {
                 response.put("success", false);
-                response.put("message", "No template analysis available. Upload a template first.");
+                response.put("message", t("srv.config.org.noAnalysis", "No template analysis available. Upload a template first."));
                 return ResponseEntity.ok(response);
             }
             AssessmentReporterWord.WordTemplateMetadata meta =
@@ -307,7 +330,7 @@ public class OrganisationDetailsController {
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             response.put("success", false);
-            response.put("message", "Error reading template analysis: " + e.getMessage());
+            response.put("message", t("srv.config.org.analysisError", "Error reading template analysis: {0}", e.getMessage()));
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -324,18 +347,18 @@ public class OrganisationDetailsController {
             OrganisationDetails details = organisationDetailsRepository.findAll().stream().findFirst().orElse(null);
             if (details == null) {
                 response.put("success", false);
-                response.put("message", "No organisation configuration found");
+                response.put("message", t("srv.config.org.noConfig", "No organisation configuration found"));
                 return ResponseEntity.badRequest().body(response);
             }
             String json = new ObjectMapper().writeValueAsString(mapping);
             details.setWordTemplateStyleMappingJson(json);
             organisationDetailsRepository.save(details);
             response.put("success", true);
-            response.put("message", "Style mapping saved");
+            response.put("message", t("srv.config.org.styleSaved", "Style mapping saved"));
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             response.put("success", false);
-            response.put("message", "Error saving style mapping: " + e.getMessage());
+            response.put("message", t("srv.config.org.styleSaveError", "Error saving style mapping: {0}", e.getMessage()));
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
@@ -352,18 +375,18 @@ public class OrganisationDetailsController {
             OrganisationDetails details = organisationDetailsRepository.findAll().stream().findFirst().orElse(null);
             if (details == null) {
                 response.put("success", false);
-                response.put("message", "No organisation configuration found");
+                response.put("message", t("srv.config.org.noConfig", "No organisation configuration found"));
                 return ResponseEntity.badRequest().body(response);
             }
             String json = new ObjectMapper().writeValueAsString(mapping);
             details.setWordTemplatePlaceholderMappingJson(json);
             organisationDetailsRepository.save(details);
             response.put("success", true);
-            response.put("message", "Placeholder mapping saved");
+            response.put("message", t("srv.config.org.placeholderSaved", "Placeholder mapping saved"));
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             response.put("success", false);
-            response.put("message", "Error saving placeholder mapping: " + e.getMessage());
+            response.put("message", t("srv.config.org.placeholderSaveError", "Error saving placeholder mapping: {0}", e.getMessage()));
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }

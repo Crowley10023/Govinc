@@ -22,6 +22,9 @@ public class GeneralConfig {
     @Column(name = "external_access_url")
     private String externalAccessUrl;
 
+    @Column(name = "default_language", length = 10)
+    private String defaultLanguage;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -36,4 +39,7 @@ public class GeneralConfig {
 
     public String getExternalAccessUrl() { return externalAccessUrl; }
     public void setExternalAccessUrl(String externalAccessUrl) { this.externalAccessUrl = externalAccessUrl; }
+
+    public String getDefaultLanguage() { return defaultLanguage; }
+    public void setDefaultLanguage(String defaultLanguage) { this.defaultLanguage = defaultLanguage; }
 }

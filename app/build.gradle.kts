@@ -71,8 +71,14 @@ tasks.named<Test>("test") {
 tasks.named<ProcessResources>("processResources") {
 
     inputs.file("../version.txt")
+    // Templates and messages bundles are UTF-8; never filter them with the platform charset.
+    filteringCharset = "UTF-8"
 
-    filter<org.apache.tools.ant.filters.ReplaceTokens>(
-        mapOf("tokens" to mapOf("app.version" to appVersion))
-    )
+    // Token replacement only for the properties files that contain @app.version@; filtering binaries
+    // (title.png, favicon.ico) with a text charset would corrupt them.
+    filesMatching(listOf("application*.properties")) {
+        filter<org.apache.tools.ant.filters.ReplaceTokens>(
+            mapOf("tokens" to mapOf("app.version" to appVersion))
+        )
+    }
 }

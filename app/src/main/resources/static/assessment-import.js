@@ -1,271 +1,236 @@
 /*
- * assessment-import.js — UI for the "import answers from document" feature.
+ * assessment-import.js - UI for importing answers from a document (PDF, Word, Excel, text).
  *
  * Flow:
- *   1. User clicks the "📥 Import Answers" button → modal opens.
- *   2. User picks a file → POST /assessment/{id}/import/upload (multipart).
- *   3. Server returns a list of per-control proposals; we render them with
- *      a checkbox, dropdown (to override the proposed answer) and editable
- *      comment textarea per row.
- *   4. User clicks "Apply Selected" → POST /assessment/{id}/import/apply with
- *      the acknowledged rows; on success the page is reloaded so the new
- *      answers and comments appear in the regular control table.
+ *   1. "Import answers" opens #assessment-import-dialog (fragments/assessment/import-dialog.html).
+ *   2. A file is posted to /assessment/{id}/import/upload (multipart).
+ *   3. The server answers with per-control proposals, rendered as table rows with a checkbox,
+ *      an answer drop-down and an editable comment per control. A workbook produced by "Export to Excel"
+ *      is written back directly on the server and only a result summary is shown.
+ *   4. "Apply selected" posts the acknowledged rows to /assessment/{id}/import/apply and reloads the page.
+ * Texts: GX.t('<key>', 'English fallback') -> bundle keys js.assessmentImport.*
  */
 (function () {
     'use strict';
 
-    var modal = null;
-    var proposalsBody = null;
-    var statusEl = null;
-    var summaryEl = null;
-    var applyBtn = null;
-    var maturityAnswers = [];   // [{id,name,rating},...] sorted by rating asc
+    var GX = window.GX = window.GX || {};
+    var ui = GX.assessmentUi = GX.assessmentUi || {};
+    var maturityAnswers = [];   // [{id, name, rating}] sorted by rating
 
-    function $(id) { return document.getElementById(id); }
+    function byId(id) { return document.getElementById(id); }
 
-    function csrfHeader() {
-        var t = document.querySelector('meta[name="_csrf"]');
-        var h = document.querySelector('meta[name="_csrf_header"]');
-        if (t && h) {
-            var o = {};
-            o[h.getAttribute('content')] = t.getAttribute('content');
-            return o;
-        }
-        return {};
+    function setStatus(message, tone) {
+        var el = byId('import-status');
+        if (!el) return;
+        el.textContent = message || '';
+        el.classList.toggle('is-error', tone === 'error');
+        el.classList.toggle('is-success', tone === 'success');
     }
 
-    function escapeHtml(s) {
-        if (s === undefined || s === null) return '';
-        return String(s)
-            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    function openImport() {
+        byId('import-step-upload').hidden = false;
+        byId('import-step-review').hidden = true;
+        byId('import-step-result').hidden = true;
+        byId('import-apply-btn').hidden = true;
+        byId('import-proposals-body').innerHTML = '';
+        byId('import-summary').textContent = '';
+        setStatus('');
+        byId('import-analyze-btn').disabled = false;
+        var file = byId('import-file-input');
+        if (file) file.value = '';
+        ui.openDialog('assessment-import-dialog');
     }
 
-    function ensureRefs() {
-        modal = $('assessment-import-modal');
-        proposalsBody = $('import-proposals-body');
-        statusEl = $('import-status');
-        summaryEl = $('import-summary');
-        applyBtn = $('import-apply-btn');
+    function errorText(body, status) {
+        if (body && body.error) return body.error;
+        return status ? GX.t('assessmentImport.httpError', 'HTTP {0}', [status]) : GX.t('assessmentImport.unknownError', 'unknown error');
     }
 
-    window.openAssessmentImport = function () {
-        ensureRefs();
-        if (!modal) return;
-        // Reset state on each open.
-        $('import-step-upload').style.display = 'block';
-        $('import-step-review').style.display = 'none';
-        var result = $('import-step-result');
-        if (result) result.style.display = 'none';
-        applyBtn.style.display = 'none';
-        statusEl.textContent = '';
-        proposalsBody.innerHTML = '';
-        summaryEl.textContent = '';
-        var f = $('import-file-input');
-        if (f) f.value = '';
-        modal.style.display = 'flex';
-    };
-
-    window.closeAssessmentImport = function () {
-        ensureRefs();
-        if (modal) modal.style.display = 'none';
-    };
-
-    window.runAssessmentImport = function () {
-        ensureRefs();
-        var input = $('import-file-input');
+    function runImport() {
+        var input = byId('import-file-input');
         if (!input || !input.files || input.files.length === 0) {
-            statusEl.textContent = 'Please choose a file first.';
-            statusEl.style.color = '#b00';
+            setStatus(GX.t('assessmentImport.chooseFile', 'Please choose a file first.'), 'error');
             return;
         }
         var file = input.files[0];
         var aid = window.assessmentId;
-        if (!aid) { statusEl.textContent = 'Missing assessment id.'; return; }
+        if (!aid) {
+            setStatus(GX.t('assessmentImport.missingId', 'Missing assessment id.'), 'error');
+            return;
+        }
 
         var fd = new FormData();
         fd.append('file', file);
+        setStatus(GX.t('assessmentImport.reading', 'Reading and analyzing "{0}"…', [file.name]));
+        byId('import-analyze-btn').disabled = true;
 
-        statusEl.style.color = '#555';
-        statusEl.textContent = 'Reading and analyzing "' + file.name + '"…';
-        $('import-analyze-btn').disabled = true;
+        GX.fetch('/assessment/' + encodeURIComponent(aid) + '/import/upload', { method: 'POST', body: fd, headers: { 'Accept': 'application/json' } })
+            .then(function (r) {
+                // Errors are not always JSON (proxy / size limit / expired session answer with HTML or nothing)
+                return r.text().then(function (text) {
+                    var body = null;
+                    try { body = text ? JSON.parse(text) : null; } catch (e) { body = null; }
+                    return { ok: r.ok && body !== null, status: r.status, body: body };
+                });
+            }).then(function (res) {
+                byId('import-analyze-btn').disabled = false;
+                if (!res.ok) {
+                    setStatus(GX.t('assessmentImport.failed', 'Failed: {0}', [errorText(res.body, res.status)]), 'error');
+                    return;
+                }
+                // Excel round-trip: the server already wrote the answers (SSE pushes them into the page)
+                if (res.body.directApply) {
+                    showDirectApplyResult(res.body);
+                    return;
+                }
+                maturityAnswers = res.body.maturityAnswers || [];
+                renderProposals(res.body.proposals || []);
+                setStatus(GX.t('assessmentImport.read', 'Read {0} control(s) from "{1}".', [res.body.proposalCount, res.body.fileName]));
+            }).catch(function (err) {
+                byId('import-analyze-btn').disabled = false;
+                setStatus(GX.t('assessmentImport.uploadFailed', 'Upload failed: {0}', [err && err.message ? err.message : err]), 'error');
+            });
+    }
 
-        fetch('/assessment/' + encodeURIComponent(aid) + '/import/upload', {
-            method: 'POST',
-            headers: csrfHeader(),
-            body: fd
-        }).then(function (r) {
-            return r.json().then(function (j) { return { ok: r.ok, body: j }; });
-        }).then(function (res) {
-            $('import-analyze-btn').disabled = false;
-            if (!res.ok) {
-                statusEl.style.color = '#b00';
-                statusEl.textContent = 'Failed: ' + (res.body && res.body.error ? res.body.error : 'unknown error');
-                return;
-            }
-            // Round-trip Govinc Excel export: answers are written back on
-            // the server row-by-row via the standard saveAnswer/saveComment
-            // endpoints. The modal then shows matched / written / skipped
-            // counts and exposes only a Close button — SSE has already
-            // pushed the new answers into the page in the background.
-            if (res.body.directApply) {
-                showDirectApplyResult(res.body);
-                return;
-            }
-            maturityAnswers = res.body.maturityAnswers || [];
-            renderProposals(res.body.proposals || []);
-            statusEl.textContent = 'Read ' + res.body.proposalCount + ' control(s) from "' + res.body.fileName + '".';
-        }).catch(function (err) {
-            $('import-analyze-btn').disabled = false;
-            statusEl.style.color = '#b00';
-            statusEl.textContent = 'Upload failed: ' + err;
-        });
-    };
-
-    /**
-     * After the Excel round-trip apply, replace the upload step with a
-     * read-only summary panel listing matched / written / skipped counts.
-     * The Apply button is hidden — only Close remains in the button row.
-     */
     function showDirectApplyResult(body) {
-        ensureRefs();
-        var rows = (body.rows != null) ? body.rows : (body.totalRows || 0);
-        var matched = (body.matched != null) ? body.matched
-            : ((body.answers != null) ? body.answers : (body.applied || 0));
-        var written = (body.written != null) ? body.written
-            : ((body.answers != null) ? body.answers : (body.applied || 0));
-        var skipped = body.skipped || 0;
-        var comments = body.comments || 0;
-        var fileName = body.fileName || '';
+        var matched = (body.matched != null) ? body.matched : ((body.answers != null) ? body.answers : (body.applied || 0));
+        var written = (body.written != null) ? body.written : ((body.answers != null) ? body.answers : (body.applied || 0));
 
-        $('import-step-upload').style.display = 'none';
-        $('import-step-review').style.display = 'none';
-        if (applyBtn) applyBtn.style.display = 'none';
+        byId('import-step-upload').hidden = true;
+        byId('import-step-review').hidden = true;
+        byId('import-apply-btn').hidden = true;
 
-        var panel = $('import-step-result');
-        if (!panel) {
-            panel = document.createElement('div');
-            panel.id = 'import-step-result';
-            panel.style.cssText = 'margin-top:0.6em;padding:0.8em 1em;border:1px solid #cfe3d3;'
-                + 'background:#f4faf5;border-radius:6px;';
-            var review = $('import-step-review');
-            review.parentNode.insertBefore(panel, review);
-        }
-        panel.style.display = 'block';
-        panel.innerHTML =
-              '<div style="font-weight:600;margin-bottom:0.4em;">Import finished</div>'
-            + '<div style="color:#555;margin-bottom:0.6em;font-size:0.92em;">'
-            + 'File: ' + escapeHtml(fileName) + '</div>'
-            + '<table style="border-collapse:collapse;">'
-            + '<tr><td style="padding:2px 14px 2px 0;">Rows read</td>'
-            +   '<td style="text-align:right;font-weight:600;">' + rows + '</td></tr>'
-            + '<tr><td style="padding:2px 14px 2px 0;">Matched in catalog</td>'
-            +   '<td style="text-align:right;font-weight:600;">' + matched + '</td></tr>'
-            + '<tr><td style="padding:2px 14px 2px 0;">Written to database</td>'
-            +   '<td style="text-align:right;font-weight:600;color:#1a6b2b;">' + written + '</td></tr>'
-            + '<tr><td style="padding:2px 14px 2px 0;">Comments saved</td>'
-            +   '<td style="text-align:right;font-weight:600;">' + comments + '</td></tr>'
-            + '<tr><td style="padding:2px 14px 2px 0;">Skipped</td>'
-            +   '<td style="text-align:right;font-weight:600;color:#a05;">' + skipped + '</td></tr>'
-            + '</table>';
-        if (statusEl) statusEl.textContent = '';
+        byId('import-result-file').textContent = body.fileName || '';
+        byId('import-result-rows').textContent = (body.rows != null) ? body.rows : (body.totalRows || 0);
+        byId('import-result-matched').textContent = matched;
+        byId('import-result-written').textContent = written;
+        byId('import-result-comments').textContent = body.comments || 0;
+        byId('import-result-skipped').textContent = body.skipped || 0;
+        byId('import-step-result').hidden = false;
+        setStatus('');
+    }
+
+    function cell(content, className) {
+        var td = document.createElement('td');
+        if (className) td.className = className;
+        if (content) td.appendChild(content);
+        return td;
     }
 
     function renderProposals(proposals) {
-        ensureRefs();
-        proposalsBody.innerHTML = '';
+        var tbody = byId('import-proposals-body');
+        tbody.innerHTML = '';
         var exactCount = 0, aiCount = 0, noneCount = 0;
 
-        proposals.forEach(function (p, idx) {
+        proposals.forEach(function (p) {
             var tr = document.createElement('tr');
-            tr.style.borderBottom = '1px solid #eee';
-            tr.style.verticalAlign = 'top';
             tr.dataset.controlId = p.controlId;
 
-            var srcLabel = '';
-            var srcStyle = '';
+            var tone, label;
             if (p.matchType === 'EXACT') {
                 exactCount++;
-                srcLabel = 'Exact';
-                srcStyle = 'background:#dff5e1;color:#1a6b2b;';
+                tone = 'success';
+                label = GX.t('assessmentImport.source.exact', 'Exact');
             } else if (p.matchType === 'AI') {
                 aiCount++;
-                srcLabel = 'AI';
-                srcStyle = 'background:#e1edff;color:#1a4a8a;';
+                tone = 'info';
+                label = GX.t('assessmentImport.source.ai', 'AI');
             } else {
                 noneCount++;
-                srcLabel = 'None';
-                srcStyle = 'background:#f0f0f0;color:#555;';
+                tone = 'neutral';
+                label = GX.t('assessmentImport.source.none', 'None');
             }
 
-            // Build dropdown of all maturity answers, pre-selecting the proposed one.
-            // First option is "— not answered —" with empty value; selected when no
-            // answer was proposed (low confidence or no match) so the row will not
-            // overwrite an existing answer unless the user explicitly picks one.
-            var noneSel = (p.proposedAnswerId === null || p.proposedAnswerId === undefined) ? ' selected' : '';
-            var optsHtml = '<option value=""' + noneSel + '>&mdash; not answered &mdash;</option>'
-                + maturityAnswers.map(function (a) {
-                    var sel = (a.id === p.proposedAnswerId) ? ' selected' : '';
-                    return '<option value="' + a.id + '"' + sel + '>'
-                        + escapeHtml(a.name) + ' (' + a.rating + '%)</option>';
-                }).join('');
+            // Rows with a proposed answer are accepted by default, rows without a match stay unchecked
+            var check = document.createElement('input');
+            check.type = 'checkbox';
+            check.className = 'import-row-check';
+            check.checked = p.matchType !== 'NONE';
+            check.setAttribute('aria-label', GX.t('assessmentImport.acceptRow', 'Accept {0}', [p.controlName || p.controlReference || '']));
 
-            // Default: accept rows with an answer proposed, leave NONE rows unchecked.
-            var checked = (p.matchType !== 'NONE') ? 'checked' : '';
+            var source = document.createElement('div');
+            var badge = document.createElement('span');
+            badge.className = 'gx-badge gx-badge--plain gx-badge--' + tone;
+            badge.textContent = label;
+            source.appendChild(badge);
+            if (typeof p.confidence === 'number') {
+                var conf = document.createElement('div');
+                conf.className = 'gx-hint';
+                conf.textContent = GX.t('assessmentImport.confidence', 'Confidence {0}%', [Math.round(p.confidence * 100)]);
+                source.appendChild(conf);
+            }
 
-            var conf = (typeof p.confidence === 'number')
-                ? ' · conf ' + Math.round(p.confidence * 100) + '%'
-                : '';
+            var control = document.createElement('div');
+            var ref = document.createElement('div');
+            ref.className = 'gx-table__primary';
+            ref.textContent = p.controlReference || '';
+            var name = document.createElement('div');
+            name.textContent = p.controlName || '';
+            control.appendChild(ref);
+            control.appendChild(name);
 
-            tr.innerHTML =
-                '<td style="text-align:center;padding:0.3em;">'
-                +   '<input type="checkbox" class="import-row-check" ' + checked + ' />'
-                + '</td>'
-                + '<td style="padding:0.3em;">'
-                +   '<span style="display:inline-block;padding:0.1em 0.5em;border-radius:3px;font-size:0.8em;'
-                +   srcStyle + '">' + srcLabel + '</span>'
-                +   '<div style="font-size:0.75em;color:#888;margin-top:2px;">' + escapeHtml(conf.trim()) + '</div>'
-                + '</td>'
-                + '<td style="padding:0.3em;">'
-                +   '<div style="font-weight:600;">' + escapeHtml(p.controlReference || '') + '</div>'
-                +   '<div>' + escapeHtml(p.controlName || '') + '</div>'
-                + '</td>'
-                + '<td style="padding:0.3em;">'
-                +   '<select class="import-row-answer" style="width:100%;">' + optsHtml + '</select>'
-                + '</td>'
-                + '<td style="padding:0.3em;">'
-                +   '<textarea class="import-row-comment" rows="3" style="width:100%;font-size:0.92em;">'
-                +   escapeHtml(p.comment || '') + '</textarea>'
-                + (p.evidence
-                    ? '<details style="margin-top:0.2em;"><summary style="cursor:pointer;color:#666;font-size:0.82em;">evidence</summary>'
-                    +   '<div style="font-size:0.82em;color:#555;background:#fafafa;padding:0.3em;border:1px solid #eee;margin-top:0.2em;">'
-                    +   escapeHtml(p.evidence) + '</div></details>'
-                    : '')
-                + '</td>';
-            proposalsBody.appendChild(tr);
+            // First option = not answered, selected when nothing was proposed so that an existing answer is not overwritten
+            var select = document.createElement('select');
+            select.className = 'gx-select import-row-answer';
+            select.setAttribute('aria-label', GX.t('assessmentImport.answerFor', 'Answer for {0}', [p.controlName || p.controlReference || '']));
+            var none = document.createElement('option');
+            none.value = '';
+            none.textContent = GX.t('assessmentImport.notAnswered', '— not answered —');
+            none.selected = p.proposedAnswerId === null || p.proposedAnswerId === undefined;
+            select.appendChild(none);
+            maturityAnswers.forEach(function (a) {
+                var opt = document.createElement('option');
+                opt.value = a.id;
+                opt.textContent = a.name + ' (' + a.rating + '%)';
+                opt.selected = a.id === p.proposedAnswerId;
+                select.appendChild(opt);
+            });
+
+            var commentCell = document.createElement('div');
+            var textarea = document.createElement('textarea');
+            textarea.className = 'gx-textarea import-row-comment';
+            textarea.rows = 3;
+            textarea.value = p.comment || '';
+            textarea.setAttribute('aria-label', GX.t('assessmentImport.commentFor', 'Comment for {0}', [p.controlName || p.controlReference || '']));
+            commentCell.appendChild(textarea);
+            if (p.evidence) {
+                var details = document.createElement('details');
+                details.className = 'gx-import__evidence';
+                var summary = document.createElement('summary');
+                summary.textContent = GX.t('assessmentImport.evidence', 'Evidence');
+                var text = document.createElement('div');
+                text.className = 'gx-hint';
+                text.textContent = p.evidence;
+                details.appendChild(summary);
+                details.appendChild(text);
+                commentCell.appendChild(details);
+            }
+
+            tr.appendChild(cell(check, 'gx-ad-checkcol'));
+            tr.appendChild(cell(source));
+            tr.appendChild(cell(control));
+            tr.appendChild(cell(select));
+            tr.appendChild(cell(commentCell));
+            tbody.appendChild(tr);
         });
 
-        summaryEl.textContent = proposals.length + ' control(s) — '
-            + exactCount + ' exact, ' + aiCount + ' AI, ' + noneCount + ' none';
-        $('import-step-upload').style.display = 'none';
-        $('import-step-review').style.display = 'block';
-        applyBtn.style.display = 'inline-block';
+        byId('import-summary').textContent = GX.t('assessmentImport.summary', '{0} control(s) — {1} exact, {2} AI, {3} none',
+            [proposals.length, exactCount, aiCount, noneCount]);
+        byId('import-step-upload').hidden = true;
+        byId('import-step-review').hidden = false;
+        byId('import-apply-btn').hidden = false;
     }
 
-    window.importToggleAll = function (on) {
-        ensureRefs();
-        proposalsBody.querySelectorAll('.import-row-check').forEach(function (cb) {
-            cb.checked = !!on;
-        });
-    };
+    function toggleAll(on) {
+        byId('import-proposals-body').querySelectorAll('.import-row-check').forEach(function (cb) { cb.checked = !!on; });
+    }
 
-    window.applyAssessmentImport = function () {
-        ensureRefs();
+    function applyImport() {
         var aid = window.assessmentId;
         if (!aid) return;
 
         var items = [];
-        proposalsBody.querySelectorAll('tr').forEach(function (tr) {
+        byId('import-proposals-body').querySelectorAll('tr').forEach(function (tr) {
             var cb = tr.querySelector('.import-row-check');
             if (!cb || !cb.checked) return;
             var sel = tr.querySelector('.import-row-answer');
@@ -273,51 +238,52 @@
             var raw = sel ? sel.value : '';
             var ansId = (raw === '' || raw === null) ? null : parseInt(raw, 10);
             if (isNaN(ansId)) ansId = null;
-            items.push({
-                controlId: parseInt(tr.dataset.controlId, 10),
-                answerId: ansId,
-                comment: cmt ? cmt.value : ''
-            });
+            items.push({ controlId: parseInt(tr.dataset.controlId, 10), answerId: ansId, comment: cmt ? cmt.value : '' });
         });
 
         if (items.length === 0) {
-            statusEl.style.color = '#b00';
-            statusEl.textContent = 'Nothing selected to apply.';
+            setStatus(GX.t('assessmentImport.nothingSelected', 'Nothing selected to apply.'), 'error');
             return;
         }
 
+        var applyBtn = byId('import-apply-btn');
         applyBtn.disabled = true;
-        statusEl.style.color = '#555';
-        statusEl.textContent = 'Applying ' + items.length + ' answer(s)…';
+        setStatus(GX.t('assessmentImport.applying', 'Applying {0} answer(s)…', [items.length]));
 
-        var headers = Object.assign({ 'Content-Type': 'application/json' }, csrfHeader());
-
-        fetch('/assessment/' + encodeURIComponent(aid) + '/import/apply', {
+        GX.fetch('/assessment/' + encodeURIComponent(aid) + '/import/apply', {
             method: 'POST',
-            headers: headers,
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
             body: JSON.stringify({ items: items })
         }).then(function (r) {
-            return r.json().then(function (j) { return { ok: r.ok, body: j }; });
+            return r.text().then(function (text) {
+                var body = null;
+                try { body = text ? JSON.parse(text) : null; } catch (e) { body = null; }
+                return { ok: r.ok && body !== null, status: r.status, body: body };
+            });
         }).then(function (res) {
             applyBtn.disabled = false;
             if (!res.ok) {
-                statusEl.style.color = '#b00';
-                statusEl.textContent = 'Apply failed: ' + (res.body && res.body.error ? res.body.error : 'unknown');
+                setStatus(GX.t('assessmentImport.applyFailed', 'Apply failed: {0}', [errorText(res.body, res.status)]), 'error');
                 return;
             }
-            statusEl.style.color = '#1a6b2b';
-            statusEl.textContent = 'Applied ' + res.body.applied + ', skipped ' + res.body.skipped + '. Reloading…';
+            setStatus(GX.t('assessmentImport.applied', 'Applied {0}, skipped {1}. Reloading…', [res.body.applied, res.body.skipped]), 'success');
             setTimeout(function () { window.location.reload(); }, 800);
         }).catch(function (err) {
             applyBtn.disabled = false;
-            statusEl.style.color = '#b00';
-            statusEl.textContent = 'Apply failed: ' + err;
+            setStatus(GX.t('assessmentImport.applyFailed', 'Apply failed: {0}', [err && err.message ? err.message : err]), 'error');
         });
-    };
+    }
 
-    // Close on backdrop click (consistent with other modals on the page).
-    document.addEventListener('click', function (e) {
-        ensureRefs();
-        if (modal && e.target === modal) closeAssessmentImport();
+    function bind(id, handler) {
+        var el = byId(id);
+        if (el) el.addEventListener('click', handler);
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        bind('assessment-import-btn', openImport);
+        bind('import-analyze-btn', runImport);
+        bind('import-accept-all-btn', function () { toggleAll(true); });
+        bind('import-reject-all-btn', function () { toggleAll(false); });
+        bind('import-apply-btn', applyImport);
     });
 })();

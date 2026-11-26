@@ -7,8 +7,10 @@ import com.govinc.user.User;
 import com.govinc.organization.OrgUnit;
 
 import com.govinc.entity.OpenAIConfiguration;
+import com.govinc.i18n.Messages;
 import com.govinc.repository.OpenAIConfigurationRepository;
 import com.govinc.util.OpenAIUtil;
+import org.springframework.context.i18n.LocaleContextHolder;
 
 import com.itextpdf.text.*;
 import com.itextpdf.text.pdf.*;
@@ -28,15 +30,39 @@ public class AssessmentReporter {
     private final com.govinc.organization.OrgServiceAssessmentService orgServiceAssessmentService;
     private final OpenAIConfigurationRepository openAIConfigurationRepository;
     private final OpenAIUtil openAIUtil;
+    private final Messages msg;
 
     @Autowired
     public AssessmentReporter(
             com.govinc.organization.OrgServiceAssessmentService orgServiceAssessmentService,
             OpenAIConfigurationRepository openAIConfigurationRepository,
-            OpenAIUtil openAIUtil) {
+            OpenAIUtil openAIUtil,
+            Messages msg) {
         this.orgServiceAssessmentService = orgServiceAssessmentService;
         this.openAIConfigurationRepository = openAIConfigurationRepository;
         this.openAIUtil = openAIUtil;
+        this.msg = msg;
+    }
+
+    private String t(String key, String fallback, Object... args) {
+        return msg.getOrDefault(key, fallback, args);
+    }
+
+    /** Label followed by a blank, as printed in front of a value ("Assessment Name: "). */
+    private String label(String key, String fallback) {
+        return t(key, fallback) + " ";
+    }
+
+    private String fmtDate(java.time.LocalDate date) {
+        return date.format(DateTimeFormatter.ofPattern(t("report.pdf.datePattern", "yyyy-MM-dd")));
+    }
+
+    private String fmtDateTime(LocalDateTime dateTime) {
+        return dateTime.format(DateTimeFormatter.ofPattern(t("report.pdf.dateTimePattern", "yyyy-MM-dd HH:mm")));
+    }
+
+    private String fmt1(double value) {
+        return String.format(LocaleContextHolder.getLocale(), "%.1f", value);
     }
 
     public byte[] createPdfReport(Assessment assessment, AssessmentDetails details, java.util.List<User> users,
@@ -47,9 +73,9 @@ public class AssessmentReporter {
             doc.open();
 
             // Add metadata
-            doc.addTitle("Assessment Report");
+            doc.addTitle(t("report.pdf.docTitle", "Assessment Report"));
             doc.addAuthor("GovInc Assessment System");
-            doc.addSubject("Security Assessment Report");
+            doc.addSubject(t("report.pdf.docSubject", "Security Assessment Report"));
             doc.addCreationDate();
 
             // Fonts and styles
@@ -62,15 +88,14 @@ public class AssessmentReporter {
             Font tableCellFont = new Font(Font.FontFamily.HELVETICA, 10);
 
             // -- TITLE PAGE --
-            Paragraph title = new Paragraph("Assessment Report", titleFont);
+            Paragraph title = new Paragraph(t("report.pdf.docTitle", "Assessment Report"), titleFont);
             title.setAlignment(Element.ALIGN_CENTER);
             doc.add(title);
             doc.add(Chunk.NEWLINE);
             Paragraph meta = new Paragraph();
             meta.setAlignment(Element.ALIGN_CENTER);
-            meta.add(new Chunk("Generated on: ", boldFont));
-            meta.add(new Chunk(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")),
-                    regularFont));
+            meta.add(new Chunk(label("report.pdf.generatedOn", "Generated on:"), boldFont));
+            meta.add(new Chunk(fmtDateTime(LocalDateTime.now()), regularFont));
             doc.add(meta);
             doc.add(Chunk.NEWLINE);
             doc.add(new LineSeparator(1, 100, BaseColor.LIGHT_GRAY, Element.ALIGN_CENTER, 1));
@@ -78,47 +103,47 @@ public class AssessmentReporter {
             doc.newPage();
 
             // -- CONTENTS PAGE --
-            Paragraph tocTitle = new Paragraph("Contents", headerFont);
+            Paragraph tocTitle = new Paragraph(t("report.pdf.contents", "Contents"), headerFont);
             tocTitle.setAlignment(Element.ALIGN_CENTER);
             doc.add(tocTitle);
             doc.add(Chunk.NEWLINE);
             // Contents list (simple)
             com.itextpdf.text.List tocList = new com.itextpdf.text.List(com.itextpdf.text.List.ORDERED);
-            tocList.add(new com.itextpdf.text.ListItem("General Information", regularFont));
-            tocList.add(new com.itextpdf.text.ListItem("Users and Organization", regularFont));
-            tocList.add(new com.itextpdf.text.ListItem("Assessment Summary", regularFont));
-            tocList.add(new com.itextpdf.text.ListItem("Domain Overview Table", regularFont));
-            tocList.add(new com.itextpdf.text.ListItem("Controls by Domain", regularFont));
+            tocList.add(new com.itextpdf.text.ListItem(t("report.pdf.toc.general", "General Information"), regularFont));
+            tocList.add(new com.itextpdf.text.ListItem(t("report.pdf.toc.usersOrg", "Users and Organization"), regularFont));
+            tocList.add(new com.itextpdf.text.ListItem(t("report.pdf.toc.summary", "Assessment Summary"), regularFont));
+            tocList.add(new com.itextpdf.text.ListItem(t("report.pdf.toc.domainOverview", "Domain Overview Table"), regularFont));
+            tocList.add(new com.itextpdf.text.ListItem(t("report.pdf.toc.controlsByDomain", "Controls by Domain"), regularFont));
             doc.add(tocList);
             doc.newPage();
 
             // -- MAIN REPORT STARTS ON PAGE 3 (SUMMARY FIRST, THEN OTHER CHAPTERS) --
 
             // --- 1. General Info ---
-            Paragraph chapter1 = new Paragraph("1. General Information", headerFont);
+            Paragraph chapter1 = new Paragraph(t("report.pdf.chapter.general", "1. General Information"), headerFont);
             doc.add(chapter1);
             Paragraph p1;
             p1 = new Paragraph();
-            p1.add(new Chunk("Assessment Name: ", boldFont));
+            p1.add(new Chunk(label("report.pdf.assessmentName", "Assessment Name:"), boldFont));
             p1.add(new Chunk(assessment.getName(), regularFont));
             doc.add(p1);
             p1 = new Paragraph();
-            p1.add(new Chunk("Assessment ID: ", boldFont));
+            p1.add(new Chunk(label("report.pdf.assessmentId", "Assessment ID:"), boldFont));
             p1.add(new Chunk(String.valueOf(assessment.getId()), regularFont));
             doc.add(p1);
             p1 = new Paragraph();
-            p1.add(new Chunk("Creation Date: ", boldFont));
-            p1.add(new Chunk(assessment.getCreationDate() != null ? assessment.getCreationDate().toString() : "-", regularFont));
+            p1.add(new Chunk(label("report.pdf.creationDate", "Creation Date:"), boldFont));
+            p1.add(new Chunk(assessment.getCreationDate() != null ? fmtDate(assessment.getCreationDate()) : "-", regularFont));
             doc.add(p1);
             p1 = new Paragraph();
-            p1.add(new Chunk("Catalog: ", boldFont));
+            p1.add(new Chunk(label("report.pdf.catalog", "Catalog:"), boldFont));
             p1.add(new Chunk(
                     (assessment.getSecurityCatalog() != null ? assessment.getSecurityCatalog().getName() : "-"),
                     regularFont));
             doc.add(p1);
             p1 = new Paragraph();
-            p1.add(new Chunk("Completed On: ", boldFont));
-            p1.add(new Chunk(details.getCompletedDate() != null ? details.getCompletedDate().toString() : "-", regularFont));
+            p1.add(new Chunk(label("report.pdf.completedOn", "Completed On:"), boldFont));
+            p1.add(new Chunk(details.getCompletedDate() != null ? fmtDate(details.getCompletedDate()) : "-", regularFont));
             doc.add(p1);
             doc.add(Chunk.NEWLINE);
             doc.add(new LineSeparator(0.5f, 100, BaseColor.LIGHT_GRAY, Element.ALIGN_CENTER, -4));
@@ -126,25 +151,25 @@ public class AssessmentReporter {
 
             // --- 2. Users & Organization ---
             doc.newPage();
-            Paragraph chapter2 = new Paragraph("2. Users and Organization", headerFont);
+            Paragraph chapter2 = new Paragraph(t("report.pdf.chapter.usersOrg", "2. Users and Organization"), headerFont);
             doc.add(chapter2);
             if (orgUnit != null) {
                 p1 = new Paragraph();
-                p1.add(new Chunk("Org Unit: ", boldFont));
+                p1.add(new Chunk(label("report.pdf.orgUnit", "Org Unit:"), boldFont));
                 p1.add(new Chunk(orgUnit.getName(), regularFont));
                 doc.add(p1);
             } else {
-                doc.add(new Paragraph("Org Unit: -", boldFont));
+                doc.add(new Paragraph(label("report.pdf.orgUnit", "Org Unit:") + "-", boldFont));
             }
             if (!users.isEmpty()) {
-                doc.add(new Paragraph("Users Participating:", boldFont));
+                doc.add(new Paragraph(t("report.pdf.usersParticipating", "Users Participating:"), boldFont));
                 com.itextpdf.text.List userList = new com.itextpdf.text.List(com.itextpdf.text.List.UNORDERED);
                 for (User u : users) {
                     userList.add(new com.itextpdf.text.ListItem(u.getName() + " <" + u.getEmail() + ">", regularFont));
                 }
                 doc.add(userList);
             } else {
-                doc.add(new Paragraph("Users: -", regularFont));
+                doc.add(new Paragraph(label("report.pdf.users", "Users:") + "-", regularFont));
             }
             doc.add(Chunk.NEWLINE);
             doc.add(new LineSeparator(0.5f, 100, BaseColor.LIGHT_GRAY, Element.ALIGN_CENTER, 0));
@@ -152,7 +177,7 @@ public class AssessmentReporter {
 
             // --- 3. Summary Table ---
             doc.newPage();
-            Paragraph summarySection = new Paragraph("3. Assessment Summary", headerFont);
+            Paragraph summarySection = new Paragraph(t("report.pdf.chapter.summary", "3. Assessment Summary"), headerFont);
             summarySection.setSpacingBefore(10);
             doc.add(summarySection);
             doc.add(Chunk.NEWLINE);
@@ -170,13 +195,13 @@ public class AssessmentReporter {
                 String prompt = config.getSummaryPrompt() + "\n---\n" + String.join("\n", answerTexts);
                 String summary;
                 try {
-                    summary = openAIUtil.askAI(prompt);
+                    summary = OpenAIUtil.requireUsable(openAIUtil.askAI(prompt));
                     System.out.println("[OpenAI AssessmentReporter] API result: " + summary);
                 } catch (Exception ex) {
-                    summary = "AI-generated summary: Not available (OpenAI API not reachable)";
+                    summary = t("report.pdf.aiUnavailable", "AI-generated summary: Not available (OpenAI API not reachable)");
                     System.err.println("[OpenAI AssessmentReporter] OpenAI API call failed: " + ex.getMessage());
                 }
-                Paragraph summaryAI = new Paragraph("Assessment AI-generated summary:", subHeaderFont);
+                Paragraph summaryAI = new Paragraph(t("report.pdf.aiSummaryHeading", "Assessment AI-generated summary:"), subHeaderFont);
                 summaryAI.setSpacingAfter(7);
                 doc.add(summaryAI);
                 Paragraph summaryText = new Paragraph(summary, regularFont);
@@ -186,7 +211,7 @@ public class AssessmentReporter {
 
             // Table: Org Services assigned (chapter 3a)
             if (assessment.getOrgServices() != null && !assessment.getOrgServices().isEmpty()) {
-                Paragraph orgSvcHead = new Paragraph("3.1 Assigned Org Services", subHeaderFont);
+                Paragraph orgSvcHead = new Paragraph(t("report.pdf.chapter.orgServices", "3.1 Assigned Org Services"), subHeaderFont);
                 orgSvcHead.setSpacingBefore(5);
                 doc.add(orgSvcHead);
                 doc.add(Chunk.NEWLINE);
@@ -194,8 +219,8 @@ public class AssessmentReporter {
                 svcTable.setWidthPercentage(60);
                 svcTable.setSpacingBefore(5);
                 svcTable.setWidths(new float[] { 2.5f, 4f });
-                PdfPCell hn1 = new PdfPCell(new Phrase("Org Service", tableHeaderFont));
-                PdfPCell hn2 = new PdfPCell(new Phrase("Description", tableHeaderFont));
+                PdfPCell hn1 = new PdfPCell(new Phrase(t("report.pdf.orgService", "Org Service"), tableHeaderFont));
+                PdfPCell hn2 = new PdfPCell(new Phrase(t("report.pdf.description", "Description"), tableHeaderFont));
                 hn1.setBackgroundColor(new BaseColor(67, 100, 163));
                 hn1.setPadding(5);
                 hn2.setBackgroundColor(new BaseColor(67, 100, 163));
@@ -267,9 +292,9 @@ public class AssessmentReporter {
             summaryTable.setWidthPercentage(70);
             summaryTable.setSpacingBefore(10);
             summaryTable.setWidths(new float[] { 2f, 2f, 3f });
-            PdfPCell h1 = new PdfPCell(new Phrase("# Security Controls", tableHeaderFont));
-            PdfPCell h2 = new PdfPCell(new Phrase("Average Score (%)", tableHeaderFont));
-            PdfPCell h3 = new PdfPCell(new Phrase("Org Unit", tableHeaderFont));
+            PdfPCell h1 = new PdfPCell(new Phrase(t("report.pdf.numControls", "# Security Controls"), tableHeaderFont));
+            PdfPCell h2 = new PdfPCell(new Phrase(t("report.pdf.avgScore", "Average Score (%)"), tableHeaderFont));
+            PdfPCell h3 = new PdfPCell(new Phrase(t("report.pdf.orgUnitHeader", "Org Unit"), tableHeaderFont));
             h1.setBackgroundColor(new BaseColor(67, 100, 163));
             h2.setBackgroundColor(new BaseColor(67, 100, 163));
             h3.setBackgroundColor(new BaseColor(67, 100, 163));
@@ -280,7 +305,7 @@ public class AssessmentReporter {
             summaryTable.addCell(h2);
             summaryTable.addCell(h3);
             summaryTable.addCell(new Phrase(String.valueOf(applicableControls.size()), tableCellFont));
-            summaryTable.addCell(new Phrase(String.format("%.1f", avgScore), tableCellFont));
+            summaryTable.addCell(new Phrase(fmt1(avgScore), tableCellFont));
             summaryTable.addCell(new Phrase(orgUnit != null ? orgUnit.getName() : "-", tableCellFont));
             doc.add(summaryTable);
 
@@ -288,20 +313,21 @@ public class AssessmentReporter {
 
             // --- 4. Control Domain Overview Table ---
             doc.newPage();
-            Paragraph ovwSection = new Paragraph("4. Domain Overview Table", headerFont);
+            Paragraph ovwSection = new Paragraph(t("report.pdf.chapter.domainOverview", "4. Domain Overview Table"), headerFont);
             ovwSection.setSpacingBefore(15);
             doc.add(ovwSection);
             doc.add(Chunk.NEWLINE);
+            final String unknownDomain = t("report.pdf.unknownDomain", "Unknown");
             Map<String, java.util.List<SecurityControl>> controlsPerDomain = applicableControls.stream()
                     .collect(Collectors.groupingBy(
                             ctrl -> ctrl.getSecurityControlDomain() != null ? ctrl.getSecurityControlDomain().getName()
-                                    : "Unknown"));
+                                    : unknownDomain));
             PdfPTable overviewTable = new PdfPTable(2);
             overviewTable.setWidthPercentage(60);
             overviewTable.setSpacingBefore(7);
             overviewTable.setWidths(new float[] { 2.5f, 1.5f });
-            PdfPCell dh = new PdfPCell(new Phrase("Security Control Domain", tableHeaderFont));
-            PdfPCell sh = new PdfPCell(new Phrase("Score (%)", tableHeaderFont));
+            PdfPCell dh = new PdfPCell(new Phrase(t("report.pdf.domain", "Security Control Domain"), tableHeaderFont));
+            PdfPCell sh = new PdfPCell(new Phrase(t("report.pdf.score", "Score (%)"), tableHeaderFont));
             dh.setBackgroundColor(new BaseColor(67, 100, 163));
             sh.setBackgroundColor(new BaseColor(67, 100, 163));
             dh.setPadding(5);
@@ -310,16 +336,14 @@ public class AssessmentReporter {
             overviewTable.addCell(sh);
             for (String domain : controlsPerDomain.keySet()) {
                 java.util.List<SecurityControl> domainCtrls = controlsPerDomain.get(domain);
-                int sc = 0, n = 0;
+                // Unanswered applicable controls count as 0 (same definition as the Word report and the UI chart)
+                int sc = 0;
                 for (SecurityControl ctrl : domainCtrls) {
-                    if (scoresByControl.containsKey(ctrl.getId())) {
-                        sc += scoresByControl.get(ctrl.getId());
-                        n++;
-                    }
+                    sc += scoresByControl.getOrDefault(ctrl.getId(), 0);
                 }
-                double perc = n > 0 ? (sc / (double) n) : 0.0;
+                double perc = domainCtrls.isEmpty() ? 0.0 : (sc / (double) domainCtrls.size());
                 overviewTable.addCell(new Phrase(domain, tableCellFont));
-                overviewTable.addCell(new Phrase(String.format("%.1f", perc), boldFont));
+                overviewTable.addCell(new Phrase(fmt1(perc), boldFont));
             }
             doc.add(overviewTable);
             doc.add(Chunk.NEWLINE);
@@ -328,7 +352,7 @@ public class AssessmentReporter {
 
             // --- 5. Controls by Domain (detailed) ---
             doc.newPage();
-            Paragraph chapter5 = new Paragraph("5. Controls by Domain", headerFont);
+            Paragraph chapter5 = new Paragraph(t("report.pdf.chapter.controlsByDomain", "5. Controls by Domain"), headerFont);
             chapter5.setSpacingBefore(15);
             doc.add(chapter5);
             doc.add(Chunk.NEWLINE);
@@ -367,11 +391,11 @@ public class AssessmentReporter {
                 t.setSpacingBefore(6);
                 t.setWidths(new float[] { 2.5f, 4f, 3.5f, 2.1f, 2.4f });
                 PdfPCell[] tHeads = new PdfPCell[] {
-                        new PdfPCell(new Phrase("Title", tableHeaderFont)),
-                        new PdfPCell(new Phrase("Description", tableHeaderFont)),
-                        new PdfPCell(new Phrase("Reference", tableHeaderFont)),
-                        new PdfPCell(new Phrase("Answer", tableHeaderFont)),
-                        new PdfPCell(new Phrase("Answer Source", tableHeaderFont)),
+                        new PdfPCell(new Phrase(t("report.pdf.col.title", "Title"), tableHeaderFont)),
+                        new PdfPCell(new Phrase(t("report.pdf.description", "Description"), tableHeaderFont)),
+                        new PdfPCell(new Phrase(t("report.pdf.col.reference", "Reference"), tableHeaderFont)),
+                        new PdfPCell(new Phrase(t("report.pdf.col.answer", "Answer"), tableHeaderFont)),
+                        new PdfPCell(new Phrase(t("report.pdf.col.answerSource", "Answer Source"), tableHeaderFont)),
                 };
                 for (PdfPCell cell : tHeads) {
                     cell.setBackgroundColor(new BaseColor(67, 100, 163));
@@ -439,7 +463,7 @@ public class AssessmentReporter {
                             System.out.println(
                                     "Using assessment answer for control " + ctrl.getName() + ": " + ma.getAnswer());
                             answ = ma.getAnswer();
-                            src = "Assessment";
+                            src = t("report.pdf.source.assessment", "Assessment");
                         }
                     }
                     // Default: check main assessment answers if no service answer found
@@ -447,7 +471,7 @@ public class AssessmentReporter {
                         MaturityAnswer ma = answerMap.get(ctrl.getId()).getMaturityAnswer();
                         if (ma != null)
                             answ = ma.getAnswer();
-                        src = "Assessment";
+                        src = t("report.pdf.source.assessment", "Assessment");
                     }
                     t.addCell(new PdfPCell(new Phrase(tt, tableCellFont)));
                     t.addCell(new PdfPCell(new Phrase(desc, tableCellFont)));
@@ -463,8 +487,8 @@ public class AssessmentReporter {
             doc.add(Chunk.NEWLINE);
 
             // Footer: generated by + date (only last page)
-            String footerTxt = "Generated by GovInc Assessment System on: "
-                    + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
+            String footerTxt = t("report.pdf.footer", "Generated by GovInc Assessment System on: {0}",
+                    fmtDateTime(LocalDateTime.now()));
             Phrase footerPhrase = new Phrase(footerTxt,
                     new Font(Font.FontFamily.HELVETICA, 9, Font.ITALIC, BaseColor.GRAY));
             PdfContentByte cb = writer.getDirectContentUnder();

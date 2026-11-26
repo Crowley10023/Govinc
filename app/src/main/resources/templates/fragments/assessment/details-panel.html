@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- "Details" tab: master data of the assessment with the actions that change it. All ids are used by assessment-details.js / ui/pages/assessment-actions.js. -->
+<section th:fragment="detailsPanel" class="gx-card">
+    <header class="gx-card__head">
+        <div>
+            <h2 class="gx-card__title" th:text="#{assessmentDetails.details.title}">Assessment details</h2>
+            <p class="gx-card__subtitle" th:text="#{assessmentDetails.details.subtitle}">Master data, assignments and access</p>
+        </div>
+    </header>
+    <div class="gx-card__body gx-card__body--flush">
+        <div class="gx-table-wrap">
+            <table class="gx-table gx-ad-kv">
+                <caption class="gx-sr-only" th:text="#{assessmentDetails.details.title}">Assessment details</caption>
+                <tbody>
+                <tr>
+                    <th scope="row" th:text="#{assessmentDetails.field.name}">Assessment name</th>
+                    <td id="assessment-name-display" th:text="${assessment.name}"></td>
+                    <td class="gx-table__actions">
+                        <button th:if="${isAdminOrISM}" type="button" id="assessment-rename-btn" class="gx-btn gx-btn--secondary gx-btn--sm"
+                                th:text="#{assessmentDetails.action.rename}">Rename</button>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row" th:text="#{assessmentDetails.field.creationDate}">Creation date</th>
+                    <td th:text="${#temporals.format(assessment.creationDate, #messages.msg('format.date'))}"></td>
+                    <td class="gx-table__actions"></td>
+                </tr>
+                <tr>
+                    <th scope="row" th:text="#{assessmentDetails.field.createdBy}">Created by</th>
+                    <td th:text="${assessment.createdBy != null ? assessment.createdBy.name : #messages.msg('assessmentDetails.value.unknown')}"></td>
+                    <td class="gx-table__actions"></td>
+                </tr>
+                <tr>
+                    <th scope="row" th:text="#{assessmentDetails.field.closedOn}">Closed on</th>
+                    <td th:text="${assessment.closeDate != null ? #temporals.format(assessment.closeDate, #messages.msg('format.date')) : '—'}"></td>
+                    <td class="gx-table__actions"></td>
+                </tr>
+                <tr>
+                    <th scope="row" th:text="#{assessmentDetails.field.closedBy}">Closed by</th>
+                    <td th:text="${assessment.closedBy != null ? assessment.closedBy.name : '—'}"></td>
+                    <td class="gx-table__actions"></td>
+                </tr>
+                <tr>
+                    <th scope="row" th:text="#{assessmentDetails.field.orgUnit}">Organization unit</th>
+                    <td><span id="assessment-orgunit-name" th:text="${assessment.orgUnit != null ? assessment.orgUnit.name : #messages.msg('assessmentDetails.value.none')}"></span></td>
+                    <td class="gx-table__actions">
+                        <button th:if="${isAdminOrISM and assessment.isOpen}" id="choose-orgunit-btn" type="button" class="gx-btn gx-btn--secondary gx-btn--sm"
+                                th:text="#{assessmentDetails.action.chooseOrgUnit}">Choose org unit</button>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row" th:text="#{assessmentDetails.field.catalog}">Security catalog</th>
+                    <td th:text="${assessment.securityCatalog.name}"></td>
+                    <td class="gx-table__actions"></td>
+                </tr>
+                <tr>
+                    <th scope="row" th:text="#{assessmentDetails.field.complianceCheck}">Compliance check</th>
+                    <td><span id="assessment-compliance-check-name"
+                              th:text="${assessment.complianceCheck != null ? assessment.complianceCheck.name : #messages.msg('assessmentDetails.value.none')}"></span></td>
+                    <td class="gx-table__actions">
+                        <button th:if="${isAdminOrISM and assessment.isOpen}" id="choose-compliance-check-btn" type="button" class="gx-btn gx-btn--secondary gx-btn--sm"
+                                th:text="#{assessmentDetails.action.modify}">Modify</button>
+                    </td>
+                </tr>
+                <tr th:if="${assessment.predecessor != null}">
+                    <th scope="row" th:text="#{assessmentDetails.field.predecessor}">Predecessor assessment</th>
+                    <td>
+                        <a class="gx-link" th:href="@{'/assessment/' + ${assessment.predecessor.id}}" th:text="${assessment.predecessor.name}"></a>
+                        <span class="gx-hint" th:text="${'(' + #messages.msg('assessment.status.' + assessment.predecessor.status) + ')'}"></span>
+                    </td>
+                    <td class="gx-table__actions"></td>
+                </tr>
+                <tr>
+                    <th scope="row" th:text="#{common.status}">Status</th>
+                    <td>
+                        <span class="gx-badge" th:classappend="'gx-badge--' + ${statusTone}"
+                              th:text="#{${'assessment.status.' + assessment.status}}">Open</span>
+                    </td>
+                    <td class="gx-table__actions">
+                        <button th:if="${isCreatorOrAssignedISM}" type="button" id="change-status-btn" class="gx-btn gx-btn--secondary gx-btn--sm"
+                                data-gx-open="change-status-dialog" th:text="#{assessmentDetails.action.changeStatus}">Change status</button>
+                    </td>
+                </tr>
+                <tr th:if="${assessment.status.name() == 'CLOSED' and details != null and details.completedDate != null}">
+                    <th scope="row" th:text="#{assessmentDetails.field.completedDate}">Completed date</th>
+                    <td th:text="${#temporals.format(details.completedDate, #messages.msg('format.date'))}"></td>
+                    <td class="gx-table__actions"></td>
+                </tr>
+                <tr th:if="${orgServices != null or (assessment.isOpen and !isAssessor)}">
+                    <th scope="row" th:text="#{assessmentDetails.field.orgServices}">Org services</th>
+                    <td>
+                        <span th:if="${orgServices == null or #lists.isEmpty(orgServices)}" class="gx-hint" th:text="#{assessmentDetails.value.none}">None</span>
+                        <div th:if="${orgServices != null and !#lists.isEmpty(orgServices)}" class="gx-chips">
+                            <span th:each="orgService : ${orgServices}" class="gx-chip" th:text="${orgService.name}"></span>
+                        </div>
+                    </td>
+                    <td class="gx-table__actions">
+                        <button th:if="${assessment.isOpen and !isAssessor}" id="choose-orgservices-btn" type="button" class="gx-btn gx-btn--secondary gx-btn--sm"
+                                th:text="#{assessmentDetails.action.chooseOrgServices}">Choose org services</button>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row" th:text="#{assessmentDetails.field.url}">Assessment URL</th>
+                    <td id="assessment-url-cell" th:with="hasUrl=${assessment.assessmentUrls != null and assessment.assessmentUrls.url != null}">
+                        <a id="assessment-url-link" class="gx-link" target="_blank" rel="noopener" th:hidden="${!hasUrl}"
+                           th:href="${hasUrl} ? @{'/assessment-direct/' + ${assessment.assessmentUrls.url}} : '#'"
+                           th:text="${assessment.name}"></a>
+                        <span id="assessment-url-none" class="gx-hint" th:hidden="${hasUrl}" th:text="#{assessmentDetails.value.notSet}">Not set</span>
+                    </td>
+                    <td class="gx-table__actions"></td>
+                </tr>
+                <tr>
+                    <th scope="row" th:text="#{assessmentDetails.field.guideInDirect}">Guide in direct view</th>
+                    <td>
+                        <label class="gx-switch" th:title="#{assessmentDetails.guideVisible.hint}">
+                            <input type="checkbox" id="guide-visible-toggle" th:checked="${assessment.guideVisibleInDirect}">
+                            <span class="gx-switch__track"></span>
+                            <span class="gx-sr-only" th:text="#{assessmentDetails.guideVisible.label}">Show AI answering guide in direct view</span>
+                        </label>
+                        <span id="guide-visible-status" class="gx-hint" role="status" aria-live="polite"></span>
+                    </td>
+                    <td class="gx-table__actions"></td>
+                </tr>
+                <tr>
+                    <th scope="row" th:text="#{assessmentDetails.field.stereotypes}">Stereotypes</th>
+                    <td id="assessment-stereotypes-cell">
+                        <span th:if="${assessmentStereotypes == null or #sets.isEmpty(assessmentStereotypes)}" class="gx-hint" th:text="#{assessmentDetails.value.none}">None</span>
+                        <div th:if="${assessmentStereotypes != null and not #sets.isEmpty(assessmentStereotypes)}" class="gx-chips">
+                            <span th:each="st : ${assessmentStereotypes}" class="gx-chip" th:text="${st.name}"></span>
+                        </div>
+                    </td>
+                    <td class="gx-table__actions">
+                        <button th:if="${isAdminOrISM and not #lists.isEmpty(availableStereotypes)}" type="button" id="choose-stereotypes-btn" class="gx-btn gx-btn--secondary gx-btn--sm"
+                                th:text="#{assessmentDetails.action.choose}">Choose</button>
+                        <span th:if="${isAdminOrISM and #lists.isEmpty(availableStereotypes)}" class="gx-hint" th:text="#{assessmentDetails.stereotypes.noneForCatalog}">No stereotypes for this catalog</span>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row" th:text="#{assessmentDetails.field.users}">IS manager</th>
+                    <td id="assessment-users-cell">
+                        <span th:if="${assessment.users == null || #lists.isEmpty(assessment.users)}" class="gx-hint" th:text="#{assessmentDetails.value.none}">None</span>
+                        <div th:if="${assessment.users != null && !#lists.isEmpty(assessment.users)}" class="gx-chips">
+                            <span th:each="user : ${assessment.users}" class="gx-chip" th:text="${user.name}"></span>
+                        </div>
+                    </td>
+                    <td class="gx-table__actions">
+                        <button th:if="${(isAdminOrISM or canManageAssessors) and assessment.isOpen}" id="choose-users-btn" type="button" class="gx-btn gx-btn--secondary gx-btn--sm"
+                                th:text="${canManageAssessors} ? #{assessmentDetails.action.addUser} : #{assessmentDetails.action.chooseUsers}">Choose IS managers</button>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row" th:text="#{assessmentDetails.field.interviewees}">Interviewees</th>
+                    <td id="assessment-interviewees-cell">
+                        <div th:if="${!assessment.interviewees.isEmpty() or !assessment.externalInterviewees.isEmpty()}" class="gx-chips">
+                            <span th:each="user : ${assessment.interviewees}" class="gx-chip" th:text="${user.name}"></span>
+                            <span th:each="external : ${assessment.externalInterviewees}" class="gx-chip gx-chip--external" th:text="${external.email}"></span>
+                        </div>
+                        <span th:if="${assessment.interviewees.isEmpty() and assessment.externalInterviewees.isEmpty()}" class="gx-hint" th:text="#{assessmentDetails.value.none}">None</span>
+                    </td>
+                    <td class="gx-table__actions">
+                        <button th:if="${isAdminOrISM}" type="button" id="choose-interviewees-btn" class="gx-btn gx-btn--secondary gx-btn--sm"
+                                th:text="#{assessmentDetails.action.assign}">Assign</button>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+</body>
+</html>

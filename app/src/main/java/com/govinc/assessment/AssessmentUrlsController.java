@@ -23,6 +23,9 @@ public class AssessmentUrlsController {
     @Autowired
     private GeneralConfigService generalConfigService;
 
+    @Autowired
+    private com.govinc.i18n.Messages msg;
+
     @PostMapping("/{id}/urls/create")
     @ResponseBody
     public Map<String, String> createOrReplaceUrl(@PathVariable Long id) {
@@ -89,10 +92,10 @@ public class AssessmentUrlsController {
         String password = body.get("password");
         if (password != null && !password.trim().isEmpty()) {
             assessmentUrlsService.setPassword(id, password.trim());
-            return Map.of("status", "success", "message", "Password set successfully");
+            return Map.of("status", "success", "message", msg.getOrDefault("srv.assessment.urls.passwordSet", "Password set successfully"));
         } else {
             assessmentUrlsService.setPassword(id, null);
-            return Map.of("status", "success", "message", "Password removed");
+            return Map.of("status", "success", "message", msg.getOrDefault("srv.assessment.urls.passwordRemoved", "Password removed"));
         }
     }
 
@@ -101,7 +104,7 @@ public class AssessmentUrlsController {
     @ResponseBody
     public Map<String, String> clearPassword(@PathVariable Long id) {
         assessmentUrlsService.setPassword(id, null);
-        return Map.of("status", "success", "message", "Password cleared");
+        return Map.of("status", "success", "message", msg.getOrDefault("srv.assessment.urls.passwordCleared", "Password cleared"));
     }
 
     // Retrieve existing password for a URL

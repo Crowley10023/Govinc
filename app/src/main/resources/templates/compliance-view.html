@@ -1,330 +1,199 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <th:block th:replace="~{navigation :: navHead}"></th:block>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta charset="UTF-8">
-    <title>Compliance View</title>
-    <script src="/org-unit-wizard.js"></script>
-    <script src="/webjars/chart.js/3.9.1/dist/chart.min.js"></script>
-    <script>
-        var currentChart = null;
-        var detailsDataCache = {};
-
-        function showPopup(content) {
-            var overlay = document.getElementById('popup-overlay');
-            if (!overlay) {
-                overlay = document.createElement('div');
-                overlay.id = 'popup-overlay';
-                document.body.appendChild(overlay);
-            }
-
-            var popup = document.getElementById('calc-popup');
-            if (!popup) {
-                popup = document.createElement('div');
-                popup.id = 'calc-popup';
-                document.body.appendChild(popup);
-            }
-
-            popup.innerHTML = content +
-                '<div class="popup-footer"><button class="btn-cancel" onclick="closePopup()">Close</button></div>';
-
-            popup.style.display = 'block';
-            overlay.style.display = 'block';
-        }
-
-        function closePopup() {
-            var popup = document.getElementById('calc-popup');
-            var overlay = document.getElementById('popup-overlay');
-            if (popup) popup.style.display = 'none';
-            if (overlay) overlay.style.display = 'none';
-            if (currentChart) {
-                currentChart.destroy();
-                currentChart = null;
-            }
-        }
-
-        function createMaturityChart(maturityDist) {
-            var chartContainer = document.getElementById('maturityChart');
-            if (!chartContainer) return;
-
-            if (currentChart) {
-                currentChart.destroy();
-            }
-
-            var labels = [];
-            var data = [];
-            var colors = ['#667eea', '#764ba2', '#f093fb', '#4facfe', '#43e97b', '#fa709a', '#fee140', '#30cfd0'];
-
-            for (var answer in maturityDist) {
-                if (maturityDist.hasOwnProperty(answer)) {
-                    labels.push(answer);
-                    data.push(maturityDist[answer]);
-                }
-            }
-
-            if (data.length === 0) return;
-
-            currentChart = new Chart(chartContainer, {
-                type: 'doughnut',
-                data: {
-                    labels: labels,
-                    datasets: [{
-                        data: data,
-                        backgroundColor: colors.slice(0, labels.length),
-                        borderColor: '#fff',
-                        borderWidth: 2
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: true,
-                    plugins: {
-                        legend: {
-                            position: 'bottom',
-                            labels: {
-                                font: { size: 12 },
-                                padding: 15,
-                                usePointStyle: true
-                            }
-                        },
-                        tooltip: {
-                            callbacks: {
-                                label: function(context) {
-                                    var total = context.dataset.data.reduce(function(a, b) { return a + b; }, 0);
-                                    var percentage = ((context.parsed / total) * 100).toFixed(1);
-                                    return context.label + ': ' + context.parsed + ' (' + percentage + '%)';
-                                }
-                            }
-                        }
-                    }
-                }
-            });
-        }
-
-        function formatAssessmentDetails(answers) {
-            if (!answers || answers.length === 0) {
-                return '<div class="no-data">No assessment details available</div>';
-            }
-
-            var html = '<table class="details-table"><thead><tr><th>Control</th><th>Answer</th><th class="score-cell">Score</th></tr></thead><tbody>';
-
-            for (var i = 0; i < answers.length; i++) {
-                var ans = answers[i];
-                var score = ans.score ? ans.score + '%' : '�';
-                html += '<tr><td>' + (ans.controlName || 'Unknown') + '</td>';
-                html += '<td>' + (ans.answerText || 'Not answered') + '</td>';
-                html += '<td class="score-cell">' + score + '</td></tr>';
-            }
-            html += '</tbody></table>';
-            return html;
-        }
-
-        document.addEventListener('DOMContentLoaded', function() {
-            document.querySelectorAll('.calc-popup').forEach(function(el) {
-                el.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    var id = el.getAttribute('data-id');
-                    
-                    // Get details from cache
-                    var detailsObj = detailsDataCache[id] || {};
-
-                    var content = '<div class="popup-header"><h3>Compliance Details</h3><button class="close-btn" onclick="closePopup()">�</button></div>';
-                    content += '<div class="popup-content">';
-
-                    // Maturity Distribution Chart
-                    if (detailsObj.maturityDistribution && Object.keys(detailsObj.maturityDistribution).length > 0) {
-                        content += '<div class="details-section"><h4>Maturity Level Distribution</h4>';
-                        content += '<div class="chart-container"><canvas id="maturityChart"></canvas></div></div>';
-                    }
-
-                    // Latest Assessment Details
-                    if (detailsObj.latestAssessmentAnswers && Array.isArray(detailsObj.latestAssessmentAnswers) && detailsObj.latestAssessmentAnswers.length > 0) {
-                        content += '<div class="details-section"><h4>Latest Assessment - Control Answers</h4>' + formatAssessmentDetails(detailsObj.latestAssessmentAnswers) + '</div>';
-                    }
-
-                    content += '</div>';
-
-                    showPopup(content);
-
-                    // Create chart after popup is shown
-                    if (detailsObj.maturityDistribution && Object.keys(detailsObj.maturityDistribution).length > 0) {
-                        setTimeout(function() {
-                            createMaturityChart(detailsObj.maturityDistribution);
-                        }, 100);
-                    }
-                });
-            });
-
-            document.addEventListener('click', function(e) {
-                if (e.target.id === 'popup-overlay') {
-                    closePopup();
-                }
-            });
-        });
-
-        function escapeHtml(text) {
-            var map = {
-                '&': '&amp;',
-                '<': '&lt;',
-                '>': '&gt;',
-                '"': '&quot;',
-                "'": '&#039;'
-            };
-            return text.replace(/[&<>"']/g, function(m) { return map[m]; });
-        }
-
-        function storeDetailsData(id, data) {
-            detailsDataCache[id] = data;
-        }
-    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{complianceView.pageTitle}">Compliance view</title>
+    <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/pages/compliance-view.css(v=${appVersion})}">
 </head>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
 
-<body>
-    <div th:replace="~{navigation :: mainNav}"></div>
-    <div class="container">
-        <h1 class="page-title">Compliance View</h1>
-        <form method="get" action="/compliance/view" class="entity-edit-frame" style="display:flex;gap:2em;align-items:flex-end;flex-wrap:wrap;">
-            <div>
-                <label>Org Unit:</label>
-                <input type="hidden" id="orgUnitId" name="orgUnitId" th:value="${selectedOrg?.id}" />
-                <div style="display:flex;align-items:center;gap:0.5em;">
-                    <span id="orgUnitLabel" style="min-width:120px;padding:0.3em 0.6em;background:#f0f0f5;border-radius:4px;border:1px solid #ccc;"
-                          th:text="${selectedOrg != null ? selectedOrg.name : ''}"></span>
-                    <button type="button" class="btn-secondary btn-sm" id="chooseOrgUnitBtn">Choose&hellip;</button>
-                    <button type="button" class="btn-cancel btn-sm" id="clearOrgUnitBtn"
-                            th:style="${selectedOrg != null ? '' : 'display:none;'}" onclick="clearOrgUnit()">&#10005;</button>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{complianceView.pageTitle}">Compliance view</h1>
+            <p class="gx-page-header__subtitle" th:text="#{complianceView.subtitle}">Evaluate an organisation unit and its sub-units against a compliance check.</p>
+        </div>
+    </header>
+
+    <div class="gx-stack">
+        <section class="gx-card" aria-labelledby="complianceFilterTitle">
+            <div class="gx-card__head">
+                <h2 class="gx-card__title" id="complianceFilterTitle" th:text="#{complianceView.filter.title}">Select what to check</h2>
+            </div>
+            <form class="gx-form gx-card__body gx-card__body--pad" method="get" action="/compliance/view">
+                <div class="gx-form-grid">
+                    <div class="gx-field" role="group" aria-labelledby="orgUnitCaption">
+                        <span class="gx-label" id="orgUnitCaption" th:text="#{complianceView.field.orgUnit}">Org unit</span>
+                        <input type="hidden" id="orgUnitId" name="orgUnitId" th:value="${selectedOrg?.id}" />
+                        <div class="gx-picker">
+                            <span class="gx-picker__value" id="orgUnitLabel" aria-live="polite"
+                                  th:data-empty-text="#{complianceView.field.orgUnit.none}"
+                                  th:classappend="${selectedOrg == null} ? 'is-empty'"
+                                  th:text="${selectedOrg != null ? selectedOrg.name : #messages.msg('complianceView.field.orgUnit.none')}">No org unit selected</span>
+                            <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="chooseOrgUnitBtn" th:text="#{complianceView.action.choose}">Choose…</button>
+                            <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" id="clearOrgUnitBtn"
+                                    th:hidden="${selectedOrg == null}" th:aria-label="#{complianceView.action.clearOrgUnit}" th:title="#{complianceView.action.clearOrgUnit}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-x"/></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="gx-field">
+                        <label class="gx-label" for="checkId" th:text="#{complianceView.field.check}">Compliance check</label>
+                        <select class="gx-select" name="checkId" id="checkId" aria-describedby="checkHint">
+                            <option th:each="chk : ${checks}" th:value="${chk.id}" th:text="${chk.name}"
+                                    th:selected="${selectedCheck != null and chk.id == selectedCheck.id}"></option>
+                        </select>
+                        <span class="gx-hint" id="checkHint" th:if="${#lists.isEmpty(checks)}">
+                            <span th:text="#{complianceView.field.check.none}">No compliance checks are defined yet.</span>
+                            <a class="gx-link" href="/compliance/create" th:text="#{complianceView.field.check.create}">Create a compliance check</a>
+                        </span>
+                    </div>
+                </div>
+
+                <div class="gx-form-actions">
+                    <button type="submit" class="gx-btn gx-btn--primary">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-check-circle"/></svg>
+                        <span th:text="#{complianceView.action.check}">Check compliance</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <section class="gx-card" th:if="${selectedOrg != null and selectedCheck != null}" aria-labelledby="complianceResultTitle">
+            <div class="gx-card__head">
+                <h2 class="gx-card__title" id="complianceResultTitle"
+                    th:text="#{complianceView.result.title(${selectedOrg.name}, ${selectedCheck.name})}">Results for org unit: X / Y</h2>
+                <span th:if="${result != null}">
+                    <span th:if="${result.compliant}" class="gx-badge gx-badge--success" th:text="#{complianceView.status.compliant}">Compliant</span>
+                    <span th:unless="${result.compliant}" class="gx-badge gx-badge--danger" th:text="#{complianceView.status.notCompliant}">Not compliant</span>
+                </span>
+            </div>
+
+            <div class="gx-card__body" th:if="${result != null}">
+                <div class="gx-stack">
+                    <h3 class="gx-card__title" th:text="#{complianceView.thresholds.title}">Threshold evaluations</h3>
+
+                    <div class="gx-table-wrap"
+                         th:if="${result.thresholdsDetails instanceof T(java.util.Map) and not #maps.isEmpty(result.thresholdsDetails)}">
+                        <table class="gx-table" id="complianceThresholdTable">
+                            <caption class="gx-sr-only" th:text="#{complianceView.thresholds.title}">Threshold evaluations</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col" th:text="#{complianceView.col.rule}">Rule description</th>
+                                    <th scope="col" th:text="#{complianceView.col.passed}">Passed?</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="rule : ${result.thresholdsDetails}">
+                                    <td class="gx-table__primary gx-break" th:text="${result.thresholdLabels != null and result.thresholdLabels.containsKey(rule.key) ? result.thresholdLabels.get(rule.key) : rule.key}"></td>
+                                    <td>
+                                        <span th:if="${rule.value}" class="gx-badge gx-badge--success" th:text="#{common.yes}">Yes</span>
+                                        <span th:unless="${rule.value}" class="gx-badge gx-badge--danger" th:text="#{common.no}">No</span>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="gx-hint" th:unless="${result.thresholdsDetails instanceof T(java.util.Map) and not #maps.isEmpty(result.thresholdsDetails)}"
+                       th:text="#{complianceView.thresholds.none}">No compliance rules evaluated.</p>
+
+                    <dl class="gx-dl">
+                        <dt th:text="#{complianceView.result.checkedAssessments}">Total assessments checked</dt>
+                        <dd th:text="${result.checkedAssessments}">0</dd>
+                    </dl>
                 </div>
             </div>
-            <div>
-                <label for="checkId">Compliance Check:</label>
-                <select name="checkId" id="checkId">
-                    <option th:each="chk : ${checks}" th:value="${chk.id}" th:text="${chk.name}"
-                        th:selected="${chk.id == selectedCheck?.id}"></option>
-                </select>
-            </div>
-            <div>
-                <button type="submit" class="btn-submit">Check Compliance</button>
-            </div>
-        </form>
 
-        <div th:if="${selectedOrg != null && selectedCheck != null}">
-            <h2 th:text="'Results for Org Unit: ' + ${selectedOrg.name} + ' / ' + ${selectedCheck.name}"></h2>
-            <div th:if="${result != null}">
-                <div class="mb-1em">
-                    <span th:if="${result.compliant}" class="text-success text-bold">COMPLIANT</span>
-                    <span th:if="${!result.compliant}" class="text-danger text-bold">NOT COMPLIANT</span>
-                </div>
-                <h3>Threshold Evaluations</h3>
-                <th:block th:if="${result.thresholdsDetails instanceof T(java.util.Map)}"
-                    th:with="details=${result.thresholdsDetails}">
-                    <table class="table card">
+            <div class="gx-empty gx-empty--compact" th:if="${result == null}">
+                <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-search"/></svg></span>
+                <p th:text="#{complianceView.result.noAssessments}">No assessments found for this org unit and compliance check.</p>
+            </div>
+        </section>
+
+        <section class="gx-card" th:if="${resultsForChildren != null}" aria-labelledby="complianceChildrenTitle">
+            <div class="gx-card__head">
+                <h2 class="gx-card__title" id="complianceChildrenTitle" th:text="#{complianceView.children.title}">Compliance results for all sub-units</h2>
+            </div>
+            <div class="gx-table-wrap">
+                <table class="gx-table" id="complianceChildrenTable" data-gx-sortable>
+                    <caption class="gx-sr-only" th:text="#{complianceView.children.title}">Compliance results for all sub-units</caption>
+                    <thead>
                         <tr>
-                            <th>Rule Description</th>
-                            <th>Passed?</th>
+                            <th scope="col" data-sort="text" th:text="#{complianceView.col.orgUnit}">Org unit</th>
+                            <th scope="col" data-sort="text" th:text="#{complianceView.col.status}">Status</th>
+                            <th scope="col" data-sort="number" class="gx-table__num" th:text="#{complianceView.col.assessments}">Assessments</th>
+                            <th scope="col" data-sort="number" class="gx-table__num" th:text="#{complianceView.col.coverage}">Coverage (%)</th>
+                            <th scope="col" data-sort="number" class="gx-table__num" th:text="#{complianceView.col.average}">Average score (%)</th>
+                            <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
                         </tr>
-                        <tr th:each="rule : ${details}">
-                            <td th:text="${rule.key}"></td>
-                                <td th:text="${rule.value} ? 'Yes' : 'No'"
-                                    th:classappend="${rule.value} ? ' text-success' : ' text-danger'"></td>
+                    </thead>
+                    <tbody>
+                        <tr th:each="entry : ${resultsForChildren}">
+                            <td class="gx-table__primary" th:text="${entry.key.name}"></td>
+                            <td>
+                                <span th:if="${entry.value.compliant}" class="gx-badge gx-badge--success" th:text="#{complianceView.status.compliant}">Compliant</span>
+                                <span th:unless="${entry.value.compliant}" class="gx-badge gx-badge--danger" th:text="#{complianceView.status.notCompliant}">Not compliant</span>
+                            </td>
+                            <td class="gx-table__num" th:text="${entry.value.checkedAssessments}"></td>
+                            <td class="gx-table__num" th:data-sort-value="${entry.value.coveragePercent}"
+                                th:text="#{complianceView.percent(${#numbers.formatDecimal(entry.value.coveragePercent, 1, 1)})}"></td>
+                            <td class="gx-table__num" th:data-sort-value="${entry.value.averagePercent}"
+                                th:text="#{complianceView.percent(${#numbers.formatDecimal(entry.value.averagePercent, 1, 1)})}"></td>
+                            <td class="gx-table__actions">
+                                <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" data-gx-details th:data-id="${entry.key.id}"
+                                        th:aria-label="#{complianceView.action.detailsNamed(${entry.key.name})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-eye"/></svg>
+                                    <span th:text="#{complianceView.action.details}">Details</span>
+                                </button>
+                            </td>
                         </tr>
-                    </table>
-                </th:block>
-                <th:block th:unless="${result.thresholdsDetails instanceof T(java.util.Map)}">
-                    <p>No compliance rules evaluated.</p>
-                </th:block>
-                <p><b>Total Assessments Checked:</b> <span th:text="${result.checkedAssessments}"></span></p>
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th scope="row" th:text="#{complianceView.total}">Total</th>
+                            <td></td>
+                            <td class="gx-table__num" th:text="${totalAssessmentsCount}"></td>
+                            <td class="gx-table__num" th:text="#{complianceView.percent(${#numbers.formatDecimal(totalCoveragePercent, 1, 1)})}"></td>
+                            <td class="gx-table__num" th:text="#{complianceView.percent(${#numbers.formatDecimal(totalAveragePercent, 1, 1)})}"></td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
             </div>
-            <div th:if="${result == null}">
-                <p>No Assessments found for this Org Unit and Compliance Check.</p>
-            </div>
-        </div>
-
-        <div th:if="${resultsForChildren != null}">
-            <h2>Compliance Results for All Children</h2>
-            <table border="1" class="card">
-                <tr>
-                    <th>Org Unit</th>
-                    <th>Status</th>
-                    <th>Assessments</th>
-                    <th>Coverage (%)</th>
-                    <th>Average Score (%)</th>
-                </tr>
-                <tr th:each="entry : ${resultsForChildren}">
-                    <td th:text="${entry.key.name}"></td>
-                    <td>
-                        <span th:if="${entry.value.compliant}" class="text-success text-bold">COMPLIANT</span>
-                        <span th:if="${!entry.value.compliant}" class="text-danger text-bold">NOT COMPLIANT</span>
-                    </td>
-                    <td th:text="${entry.value.checkedAssessments}"></td>
-                    <td>
-                        <span th:text="${entry.value.coveragePercent} + ' %'"></span>
-                        <a href="#" class="calc-popup" th:attr="data-id=${entry.key.id}, data-summary=${entry.value.calculationSummary}">details</a>
-                        <script th:attr="data-org-id=${entry.key.id}" class="d-none" type="text/javascript" th:inline="javascript">
-                            (function() {
-                                var data = {
-                                    maturityDistribution: [[${entry.value.calculationDetails}]].maturityDistribution || {},
-                                    latestAssessmentAnswers: [[${entry.value.calculationDetails}]].latestAssessmentAnswers || []
-                                };
-                                var orgId = document.currentScript.getAttribute('data-org-id');
-                                storeDetailsData(orgId, data);
-                            })();
-                        </script>
-                    </td>
-                    <td th:text="${entry.value.averagePercent} + ' %'"></td>
-                </tr>
-                <tr class="text-bold bg-eef">
-                    <td>Total</td>
-                    <td></td>
-                    <td th:text="${totalAssessmentsCount}"></td>
-                    <td th:text="${totalCoveragePercent} + ' %'"></td>
-                    <td th:text="${totalAveragePercent} + ' %'"></td>
-                </tr>
-            </table>
-        </div>
-
+        </section>
     </div>
+</main>
 
-    <!-- Org Unit Wizard Modal -->
-    <div id="complianceOrgUnitModal" style="display:none;position:fixed;inset:0;z-index:1200;background:rgba(0,0,0,0.45);align-items:center;justify-content:center;">
-        <div class="ou-wizard-modal-inner" style="background:#fff;border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,0.18);">
-            <div class="ou-wizard-title" style="padding:1em 1.2em 0.5em;font-weight:700;font-size:1.1em;border-bottom:1px solid #e0e0e8;">Choose Org Unit</div>
-            <div id="complianceOrgUnitViewport" class="ou-wizard-viewport" style="padding:0.7em 1.2em;"></div>
-            <div class="ou-wizard-footer" style="padding:0.7em 1.2em;border-top:1px solid #e0e0e8;display:flex;justify-content:flex-end;gap:0.5em;">
-                <button type="button" class="btn-cancel" id="complianceOrgUnitCancelBtn">Cancel</button>
-            </div>
-        </div>
+<dialog id="complianceDetailsDialog" class="gx gx-modal gx-modal--lg" aria-labelledby="complianceDetailsTitle">
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" id="complianceDetailsTitle" th:text="#{complianceView.details.title}">Compliance details</h2>
+        <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
     </div>
+    <div class="gx-modal__body" id="complianceDetailsBody"></div>
+    <div class="gx-modal__foot">
+        <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.close}">Close</button>
+    </div>
+</dialog>
 
+<th:block th:replace="~{fragments/org-unit-picker :: picker(id='complianceOrgUnitModal', title=#{complianceView.orgUnitModal.title})}"></th:block>
+
+<th:block th:if="${resultsForChildren != null}">
     <script th:inline="javascript">
-        var selectedOrgId = /*[[${selectedOrg?.id}]]*/ null;
-
-        (function() {
-            var clearBtn = document.getElementById('clearOrgUnitBtn');
-
-            window.clearOrgUnit = function() {
-                document.getElementById('orgUnitId').value = '';
-                document.getElementById('orgUnitLabel').textContent = '';
-                clearBtn.style.display = 'none';
-            };
-        })();
-
-        document.addEventListener('DOMContentLoaded', function() {
-            createOrgUnitWizard({
-                modalId:        'complianceOrgUnitModal',
-                viewportId:     'complianceOrgUnitViewport',
-                openButtonId:   'chooseOrgUnitBtn',
-                cancelButtonId: 'complianceOrgUnitCancelBtn',
-                closeOnSelect:  true,
-                selectedId:     function() { return document.getElementById('orgUnitId').value; },
-                onSelect: function(unit) {
-                    document.getElementById('orgUnitId').value = unit.id;
-                    document.getElementById('orgUnitLabel').textContent = unit.name;
-                    document.getElementById('clearOrgUnitBtn').style.display = '';
-                }
-            });
-        });
+        window.GxComplianceDetails = window.GxComplianceDetails || {};
     </script>
+    <th:block th:each="entry : ${resultsForChildren}">
+        <script th:inline="javascript">
+            window.GxComplianceDetails[String(/*[[${entry.key.id}]]*/ 0)] = /*[[${entry.value.calculationDetails}]]*/ null;
+        </script>
+    </th:block>
+    <script src="/webjars/chart.js/3.9.1/dist/chart.min.js"></script>
+</th:block>
+<script th:src="@{/org-unit-wizard.js(v=${appVersion})}"></script>
+<script th:src="@{/ui/pages/compliance-view.js(v=${appVersion})}"></script>
 </body>
 </html>

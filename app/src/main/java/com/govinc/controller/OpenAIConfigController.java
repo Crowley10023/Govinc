@@ -25,6 +25,50 @@ public class OpenAIConfigController {
     private final OpenAIUtil openAIUtil;
     private final LayoutConfigurationRepository layoutConfigurationRepository;
 
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
+
+    private String t(String key, String fallback, Object... args) {
+        return messages != null ? messages.getOrDefault(key, fallback, args)
+                : (args.length == 0 ? fallback : java.text.MessageFormat.format(fallback, args));
+    }
+
+    private static final java.util.regex.Pattern SECRET_SETTING =
+            java.util.regex.Pattern.compile("key|secret|token|password", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    private static boolean isSecretSetting(String key) {
+        return key != null && SECRET_SETTING.matcher(key).find();
+    }
+
+    /**
+     * Browser representation of a provider. Secret settings (api keys, tokens, ...) are never returned;
+     * {@code secretSettingsSet} lists the secret setting names that have a stored value and {@code apiKeySet}
+     * is the convenience flag for the "apiKey" setting.
+     */
+    private static Map<String, Object> toView(AIProvider provider) {
+        Map<String, Object> view = new java.util.LinkedHashMap<>();
+        view.put("id", provider.getId());
+        view.put("name", provider.getName());
+        view.put("displayName", provider.getDisplayName());
+        view.put("active", provider.isActive());
+        view.put("description", provider.getDescription());
+        Map<String, String> visible = new java.util.LinkedHashMap<>();
+        List<String> secretKeysSet = new java.util.ArrayList<>();
+        for (Map.Entry<String, String> entry : provider.getSettings().entrySet()) {
+            if (isSecretSetting(entry.getKey())) {
+                if (entry.getValue() != null && !entry.getValue().isBlank()) {
+                    secretKeysSet.add(entry.getKey());
+                }
+            } else {
+                visible.put(entry.getKey(), entry.getValue());
+            }
+        }
+        view.put("settings", visible);
+        view.put("secretSettingsSet", secretKeysSet);
+        view.put("apiKeySet", secretKeysSet.contains("apiKey"));
+        return view;
+    }
+
     @Autowired
     public OpenAIConfigController(
             OpenAIConfigurationRepository repo,
@@ -105,7 +149,7 @@ public class OpenAIConfigController {
             }
 
             openAIConfigurationRepository.save(config);
-            return ResponseEntity.ok(java.util.Map.of("success", true, "message", "Configuration saved"));
+            return ResponseEntity.ok(java.util.Map.of("success", true, "message", t("srv.config.openai.saved", "Configuration saved")));
         } catch (Exception e) {
             return ResponseEntity.status(500).body(
                 java.util.Map.of("success", false, "error", e.getMessage())
@@ -133,16 +177,16 @@ public class OpenAIConfigController {
             }
 
             AIProvider saved = providerRepository.save(provider);
-            return ResponseEntity.ok(java.util.Map.of("success", true, "provider", saved));
+            return ResponseEntity.ok(java.util.Map.of("success", true, "provider", toView(saved)));
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             // Handle unique constraint violation on displayName
             if (e.getMessage() != null && e.getMessage().contains("displayName")) {
                 return ResponseEntity.badRequest().body(
-                    java.util.Map.of("success", false, "error", "A provider with this display name already exists. Please use a different name.")
+                    java.util.Map.of("success", false, "error", t("srv.config.openai.duplicateName", "A provider with this display name already exists. Please use a different name."))
                 );
             }
             return ResponseEntity.status(500).body(
-                java.util.Map.of("success", false, "error", "Database error: " + e.getMessage())
+                java.util.Map.of("success", false, "error", t("srv.config.openai.databaseError", "Database error: {0}", e.getMessage()))
             );
         } catch (Exception e) {
             return ResponseEntity.status(500).body(
@@ -156,7 +200,7 @@ public class OpenAIConfigController {
     public ResponseEntity<?> updateProvider(@PathVariable Long id, @RequestBody AIProvider providerData) {
         try {
             AIProvider provider = providerRepository.findById(id)
-                .orElseThrow(() -> new Exception("Provider not found"));
+                .orElseThrow(() -> new Exception(t("srv.config.openai.notFound", "Provider not found")));
 
             // Don't allow name change
             provider.setDisplayName(providerData.getDisplayName());
@@ -167,6 +211,10 @@ public class OpenAIConfigController {
             if (providerData.getSettings() != null) {
                 Map<String, String> currentSettings = provider.getSettings();
                 for (java.util.Map.Entry<String, String> entry : providerData.getSettings().entrySet()) {
+                    // A blank/absent secret means "keep the stored value" (the browser never receives secrets)
+                    if (isSecretSetting(entry.getKey()) && (entry.getValue() == null || entry.getValue().isBlank())) {
+                        continue;
+                    }
                     currentSettings.put(entry.getKey(), entry.getValue());
                 }
                 // Note: If a setting was explicitly removed from the frontend, it should be sent with an empty value or removed from the new settings map
@@ -186,16 +234,16 @@ public class OpenAIConfigController {
 
             provider.setActive(providerData.isActive());
             AIProvider saved = providerRepository.save(provider);
-            return ResponseEntity.ok(java.util.Map.of("success", true, "provider", saved));
+            return ResponseEntity.ok(java.util.Map.of("success", true, "provider", toView(saved)));
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             // Handle unique constraint violation on displayName
             if (e.getMessage() != null && e.getMessage().contains("displayName")) {
                 return ResponseEntity.badRequest().body(
-                    java.util.Map.of("success", false, "error", "A provider with this display name already exists. Please use a different name.")
+                    java.util.Map.of("success", false, "error", t("srv.config.openai.duplicateName", "A provider with this display name already exists. Please use a different name."))
                 );
             }
             return ResponseEntity.status(500).body(
-                java.util.Map.of("success", false, "error", "Database error: " + e.getMessage())
+                java.util.Map.of("success", false, "error", t("srv.config.openai.databaseError", "Database error: {0}", e.getMessage()))
             );
         } catch (Exception e) {
             return ResponseEntity.status(500).body(
@@ -209,7 +257,7 @@ public class OpenAIConfigController {
     public ResponseEntity<?> activateProvider(@PathVariable Long id) {
         try {
             AIProvider provider = providerRepository.findById(id)
-                .orElseThrow(() -> new Exception("Provider not found"));
+                .orElseThrow(() -> new Exception(t("srv.config.openai.notFound", "Provider not found")));
 
             // Deactivate all other providers
             List<AIProvider> allProviders = providerRepository.findAll();
@@ -232,7 +280,7 @@ public class OpenAIConfigController {
             config.setActiveProvider(saved);
             openAIConfigurationRepository.save(config);
 
-            return ResponseEntity.ok(java.util.Map.of("success", true, "message", "Provider activated"));
+            return ResponseEntity.ok(java.util.Map.of("success", true, "message", t("srv.config.openai.activated", "Provider activated")));
         } catch (Exception e) {
             return ResponseEntity.status(500).body(
                 java.util.Map.of("success", false, "error", e.getMessage())
@@ -245,12 +293,12 @@ public class OpenAIConfigController {
     public ResponseEntity<?> deleteProvider(@PathVariable Long id) {
         try {
             AIProvider provider = providerRepository.findById(id)
-                .orElseThrow(() -> new Exception("Provider not found"));
+                .orElseThrow(() -> new Exception(t("srv.config.openai.notFound", "Provider not found")));
 
             // Don't allow deletion if it's the active provider
             if (provider.isActive()) {
                 return ResponseEntity.badRequest().body(
-                    java.util.Map.of("success", false, "error", "Cannot delete active provider. Please deactivate it first.")
+                    java.util.Map.of("success", false, "error", t("srv.config.openai.deleteActive", "Cannot delete active provider. Please deactivate it first."))
                 );
             }
 
@@ -263,7 +311,7 @@ public class OpenAIConfigController {
             });
 
             providerRepository.deleteById(id);
-            return ResponseEntity.ok(java.util.Map.of("success", true, "message", "Provider deleted"));
+            return ResponseEntity.ok(java.util.Map.of("success", true, "message", t("srv.config.openai.deleted", "Provider deleted")));
         } catch (Exception e) {
             return ResponseEntity.status(500).body(
                 java.util.Map.of("success", false, "error", e.getMessage())
@@ -276,8 +324,8 @@ public class OpenAIConfigController {
     public ResponseEntity<?> getProvider(@PathVariable Long id) {
         try {
             AIProvider provider = providerRepository.findById(id)
-                .orElseThrow(() -> new Exception("Provider not found"));
-            return ResponseEntity.ok(java.util.Map.of("success", true, "provider", provider));
+                .orElseThrow(() -> new Exception(t("srv.config.openai.notFound", "Provider not found")));
+            return ResponseEntity.ok(java.util.Map.of("success", true, "provider", toView(provider)));
         } catch (Exception e) {
             return ResponseEntity.status(500).body(
                 java.util.Map.of("success", false, "error", e.getMessage())
@@ -288,10 +336,15 @@ public class OpenAIConfigController {
     @PostMapping("/test")
     public String testOpenAI(@RequestParam String testPrompt, Model model) {
         try {
-            String response = openAIUtil.askAI(testPrompt);
-            model.addAttribute("testResult", response);
+            String response = openAIUtil.askAI(testPrompt, false);
+            OpenAIUtil.AiFailure failure = OpenAIUtil.failureOf(response);
+            model.addAttribute("testResult", failure == OpenAIUtil.AiFailure.NOT_CONFIGURED
+                    ? t("srv.ai.notConfigured", "No AI provider is configured. Ask an administrator to configure and activate one under Configuration > AI.")
+                    : failure == OpenAIUtil.AiFailure.FAILED
+                    ? t("srv.ai.test.failed", "The AI provider reported an error: {0}", response == null || response.isBlank() ? "-" : response)
+                    : response);
         } catch (Exception e) {
-            model.addAttribute("testResult", "Error: " + e.getMessage());
+            model.addAttribute("testResult", t("srv.config.openai.error", "Error: {0}", e.getMessage()));
         }
 
         OpenAIConfiguration config = openAIConfigurationRepository.findAll()
@@ -307,12 +360,13 @@ public class OpenAIConfigController {
         return "openai-config";
     }
 
+    // Proposal only: the theme is returned to the form for review and is never persisted here (saving is POST /config/layout).
     @PostMapping(path = "/suggest-theme", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseBody
     public ResponseEntity<?> suggestTheme(@RequestParam("imageFile") MultipartFile imageFile) {
         try {
             if (imageFile == null || imageFile.isEmpty()) {
-                return ResponseEntity.badRequest().body("No image uploaded.");
+                return ResponseEntity.badRequest().body(t("srv.config.openai.noImage", "No image uploaded."));
             }
 
             byte[] imageBytes = imageFile.getBytes();
@@ -337,7 +391,7 @@ public class OpenAIConfigController {
             Logo image (base64): %s
             """.formatted(base64Image);
 
-            String raw = openAIUtil.askAI(prompt);
+            String raw = OpenAIUtil.requireUsable(openAIUtil.askAI(prompt, false));
 
             String json = raw;
             int start = raw.indexOf('{');
@@ -347,59 +401,20 @@ public class OpenAIConfigController {
             }
 
             com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-            java.util.Map<String, String> map = mapper.readValue(json, java.util.Map.class);
-
-            LayoutConfiguration cfg = layoutConfigurationRepository.findAll().stream()
-                    .findFirst().orElse(new LayoutConfiguration());
-
-            cfg.setPrimaryColor(map.get("primaryColor"));
-            cfg.setPrimaryColorDark(map.get("primaryColorDark"));
-            cfg.setAccentColor(map.get("accentColor"));
-            cfg.setBackgroundColor(map.get("backgroundColor"));
-            cfg.setBorderColor(map.get("borderColor"));
-            cfg.setNavViolet(map.get("navViolet"));
-            cfg.setTextMain(map.get("textMain"));
-            cfg.setShineGlare(map.get("shineGlare"));
-            cfg.setShineHighlight(map.get("shineHighlight"));
-            cfg.setSecondaryColor(map.get("secondaryColor"));
-            cfg.setFontFamily(map.get("fontFamily"));
-            cfg.setFontSizeNav(map.get("fontSizeNav"));
-            cfg.setFontSizeHeadline(map.get("fontSizeHeadline"));
-
-            cfg.setSuccessGreen(map.get("successGreen"));
-            cfg.setErrorRed(map.get("errorRed"));
-            cfg.setModalBeige1(map.get("modalBeige1"));
-            cfg.setModalBeige2(map.get("modalBeige2"));
-            cfg.setModalBeige3(map.get("modalBeige3"));
-            cfg.setModalBeige4(map.get("modalBeige4"));
-            cfg.setLabelGold(map.get("labelGold"));
-            cfg.setGray777(map.get("gray777"));
-            cfg.setGray888(map.get("gray888"));
-            cfg.setTableBg1(map.get("tableBg1"));
-            cfg.setTableBg2(map.get("tableBg2"));
-            cfg.setTableBg3(map.get("tableBg3"));
-            cfg.setTableBg4(map.get("tableBg4"));
-            cfg.setTableBg5(map.get("tableBg5"));
-            cfg.setHeaderGradHighlight(map.get("headerGradHighlight"));
-            cfg.setYellowHighlight(map.get("yellowHighlight"));
-            cfg.setTableHover1(map.get("tableHover1"));
-            cfg.setTableHover2(map.get("tableHover2"));
-            cfg.setAlertBg1(map.get("alertBg1"));
-            cfg.setAlertBg2(map.get("alertBg2"));
-            cfg.setAlertColor(map.get("alertColor"));
-            cfg.setTakenOverBg(map.get("takenOverBg"));
-            cfg.setDropdownBgHover(map.get("dropdownBgHover"));
-            layoutConfigurationRepository.save(cfg);
+            java.util.Map<String, String> map = parseThemeJson(mapper, json);
 
             return ResponseEntity.ok()
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(map);
 
+        } catch (OpenAIUtil.AiUnavailableException e) {
+            return aiUnavailable(e);
         } catch (Exception e) {
-            return ResponseEntity.status(500).body(java.util.Map.of("error", "Error: " + e.getMessage()));
+            return ResponseEntity.status(500).body(java.util.Map.of("error", t("srv.config.openai.error", "Error: {0}", e.getMessage())));
         }
     }
 
+    // Proposal only: the theme is returned to the form for review and is never persisted here (saving is POST /config/layout).
     @PostMapping(path = "/suggest-theme-noimage", produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseBody
     public ResponseEntity<?> suggestThemeNoImage() {
@@ -422,7 +437,7 @@ public class OpenAIConfigController {
             Colors as valid hex (e.g. #RRGGBB) or rgba(...). Fonts as CSS font-family strings. Font sizes as common CSS units (e.g. 1em, 1.25em, etc).
             """;
 
-            String raw = openAIUtil.askAI(prompt, false);
+            String raw = OpenAIUtil.requireUsable(openAIUtil.askAI(prompt, false));
 
             String json = raw;
             int start = raw.indexOf('{');
@@ -432,54 +447,47 @@ public class OpenAIConfigController {
             }
 
             com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-            java.util.Map<String, String> map = mapper.readValue(json, java.util.Map.class);
-            LayoutConfiguration cfg = layoutConfigurationRepository.findAll().stream()
-                    .findFirst().orElse(new LayoutConfiguration());
-
-            cfg.setPrimaryColor(map.get("primaryColor"));
-            cfg.setPrimaryColorDark(map.get("primaryColorDark"));
-            cfg.setAccentColor(map.get("accentColor"));
-            cfg.setBackgroundColor(map.get("backgroundColor"));
-            cfg.setBorderColor(map.get("borderColor"));
-            cfg.setNavViolet(map.get("navViolet"));
-            cfg.setTextMain(map.get("textMain"));
-            cfg.setShineGlare(map.get("shineGlare"));
-            cfg.setShineHighlight(map.get("shineHighlight"));
-            cfg.setSecondaryColor(map.get("secondaryColor"));
-            cfg.setFontFamily(map.get("fontFamily"));
-            cfg.setFontSizeNav(map.get("fontSizeNav"));
-            cfg.setFontSizeHeadline(map.get("fontSizeHeadline"));
-            cfg.setSuccessGreen(map.get("successGreen"));
-            cfg.setErrorRed(map.get("errorRed"));
-            cfg.setModalBeige1(map.get("modalBeige1"));
-            cfg.setModalBeige2(map.get("modalBeige2"));
-            cfg.setModalBeige3(map.get("modalBeige3"));
-            cfg.setModalBeige4(map.get("modalBeige4"));
-            cfg.setLabelGold(map.get("labelGold"));
-            cfg.setGray777(map.get("gray777"));
-            cfg.setGray888(map.get("gray888"));
-            cfg.setTableBg1(map.get("tableBg1"));
-            cfg.setTableBg2(map.get("tableBg2"));
-            cfg.setTableBg3(map.get("tableBg3"));
-            cfg.setTableBg4(map.get("tableBg4"));
-            cfg.setTableBg5(map.get("tableBg5"));
-            cfg.setHeaderGradHighlight(map.get("headerGradHighlight"));
-            cfg.setYellowHighlight(map.get("yellowHighlight"));
-            cfg.setTableHover1(map.get("tableHover1"));
-            cfg.setTableHover2(map.get("tableHover2"));
-            cfg.setAlertBg1(map.get("alertBg1"));
-            cfg.setAlertBg2(map.get("alertBg2"));
-            cfg.setAlertColor(map.get("alertColor"));
-            cfg.setTakenOverBg(map.get("takenOverBg"));
-            cfg.setDropdownBgHover(map.get("dropdownBgHover"));
-            layoutConfigurationRepository.save(cfg);
-
+            java.util.Map<String, String> map = parseThemeJson(mapper, json);
             return ResponseEntity.ok()
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(map);
 
+        } catch (OpenAIUtil.AiUnavailableException e) {
+            return aiUnavailable(e);
         } catch (Exception e) {
-            return ResponseEntity.status(500).body(java.util.Map.of("error", "Error: " + e.getMessage()));
+            return ResponseEntity.status(500).body(java.util.Map.of("error", t("srv.config.openai.error", "Error: {0}", e.getMessage())));
         }
+    }
+
+    /** Parses the model's theme answer; anything that is not a JSON object counts as an unusable AI answer. */
+    @SuppressWarnings("unchecked")
+    private static java.util.Map<String, String> parseThemeJson(com.fasterxml.jackson.databind.ObjectMapper mapper, String json) {
+        try {
+            java.util.Map<String, Object> raw = mapper.readValue(json, java.util.Map.class);
+            java.util.Map<String, String> theme = new java.util.LinkedHashMap<>();
+            for (java.util.Map.Entry<String, Object> entry : raw.entrySet()) {
+                // values end up in CSS: keep colours / fonts / sizes only, never anything that could close a rule
+                if (entry.getValue() instanceof String value && value.length() <= 120 && SAFE_CSS_VALUE.matcher(value).matches()) {
+                    theme.put(entry.getKey(), value.trim());
+                }
+            }
+            return theme;
+        } catch (Exception e) {
+            throw new OpenAIUtil.AiUnavailableException(OpenAIUtil.AiFailure.FAILED, "unparsable theme response: " + json);
+        }
+    }
+
+    private static final java.util.regex.Pattern SAFE_CSS_VALUE =
+            java.util.regex.Pattern.compile("[\\p{L}\\p{N}#%.,()' \\-]+");
+
+    /** Localised JSON error for an AI call that delivered nothing usable (503 not configured, 502 provider failure). */
+    private ResponseEntity<?> aiUnavailable(OpenAIUtil.AiUnavailableException e) {
+        boolean notConfigured = e.getFailure() == OpenAIUtil.AiFailure.NOT_CONFIGURED;
+        System.err.println("[AI] " + (notConfigured ? "not configured: " : "call failed: ") + e.getMessage());
+        String message = notConfigured
+                ? t("srv.ai.notConfigured", "No AI provider is configured. Ask an administrator to configure and activate one under Configuration > AI.")
+                : t("srv.ai.failed", "The AI provider did not return a usable answer. Please try again later or check the AI configuration.");
+        return ResponseEntity.status(notConfigured ? 503 : 502).body(java.util.Map.of(
+                "success", false, "errorCode", notConfigured ? "AI_NOT_CONFIGURED" : "AI_FAILED", "error", message, "message", message));
     }
 }

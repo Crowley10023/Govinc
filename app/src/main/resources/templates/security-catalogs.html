@@ -1,356 +1,158 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title>Security Catalogs List</title>
-    <meta charset="UTF-8">    <meta name="_csrf" th:content="${_csrf.token}"/>
-    <meta name="_csrf_header" th:content="${_csrf.headerName}"/>
-    <script>
-        function getCsrfHeader() {
-            var header = document.querySelector('meta[name="_csrf_header"]');
-            var token = document.querySelector('meta[name="_csrf"]');
-            return header && token ? {[header.content]: token.content} : {};
-        }
-
-        function expandControls(element) {
-            const controlsCell = element.parentElement;
-            const isExpanded = controlsCell.classList.contains('catalog-controls-expanded');
-            
-            if (isExpanded) {
-                controlsCell.classList.remove('catalog-controls-expanded');
-                controlsCell.classList.add('catalog-controls');
-                element.textContent = 'Show more';
-            } else {
-                controlsCell.classList.remove('catalog-controls');
-                controlsCell.classList.add('catalog-controls-expanded');
-                element.textContent = 'Show less';
-            }
-        }
-
-        function confirmDeleteCatalog(catalogId, catalogName, hasControls) {
-            document.getElementById('modal-bg').style.display = 'flex';
-            document.getElementById('modal-catalog-name').textContent = catalogName;
-            
-            // Hide any previous error messages
-            hideErrorInModal();
-            
-            const checkboxContainer = document.getElementById('delete-controls-checkbox-container');
-            const deleteControlsCheckbox = document.getElementById('delete-controls-checkbox');
-            
-            if (hasControls) {
-                checkboxContainer.style.display = 'flex';
-                deleteControlsCheckbox.checked = false;
-            } else {
-                checkboxContainer.style.display = 'none';
-            }
-
-            const confirmBtn = document.getElementById('modal-confirm-delete');
-            confirmBtn.disabled = false;
-            confirmBtn.textContent = 'Yes, delete';
-            confirmBtn.style.display = 'inline-block';
-            
-            // Reset cancel button text
-            const cancelButton = document.querySelector('#modal-bg .modal-btn-row button[onclick="closeModal()"]');
-            cancelButton.textContent = 'Cancel';
-            
-            confirmBtn.onclick = function() {
-                hideErrorInModal();
-                confirmBtn.disabled = true;
-                confirmBtn.textContent = 'Deleting...';
-                
-                const deleteControls = deleteControlsCheckbox.checked;
-                
-                const formData = new FormData();
-                formData.append('id', catalogId);
-                if (deleteControls) {
-                    formData.append('deleteControls', 'true');
-                }
-
-                fetch('/security-catalog/delete', {
-                    method: 'POST',
-                    headers: getCsrfHeader(),
-                    body: formData
-                })
-                .then(function(response) {
-                    if (!response.ok) {
-                        // Handle different HTTP status codes with specific messages
-                        return response.text().then(function(text) {
-                            try {
-                                const data = JSON.parse(text);
-                                // Use the detailed message from backend if available
-                                const errorMessage = data.detailedMessage || data.message || 'Failed to delete catalog';
-                                throw new Error(errorMessage);
-                            } catch (parseError) {
-                                // Handle non-JSON error responses based on status
-                                if (response.status === 409) {
-                                    throw new Error('Cannot delete catalog: It has dependencies that must be removed first (assessments, referenced controls, etc.)');
-                                } else if (response.status === 500) {
-                                    throw new Error('Server error: Database constraints prevent deletion. The catalog may be referenced by other entities.');
-                                } else if (response.status >= 400 && response.status < 500) {
-                                    throw new Error('Cannot delete catalog: ' + (text || 'Client error occurred'));
-                                } else {
-                                    throw new Error('Server error occurred while deleting catalog (Status: ' + response.status + ')');
-                                }
-                            }
-                        });
-                    }
-                    return response.json();
-                })
-                .then(function(data) {
-                    if (data && data.status === 'success') {
-                        // Show success message with details if there are warnings or skipped controls
-                        if (data.controlsSkipped && data.controlsSkipped.length > 0) {
-                            showSuccessWithWarningsInModal(data.detailedMessage || data.message);
-                            // Auto-close and reload after 3 seconds
-                            setTimeout(function() {
-                                window.location.reload();
-                            }, 3000);
-                        } else {
-                            window.location.reload();
-                        }
-                    } else {
-                        throw new Error(data.detailedMessage || data.message || 'Failed to delete catalog');
-                    }
-                })
-                .catch(function(error) {
-                    confirmBtn.disabled = false;
-                    confirmBtn.textContent = 'Yes, delete';
-                    
-                    // Process and show more specific error messages
-                    let errorMessage = error.message || 'An unexpected error occurred';
-                    
-                    // Handle specific error patterns for better user experience
-                    if (errorMessage.toLowerCase().includes('constraint') || errorMessage.toLowerCase().includes('foreign key')) {
-                        errorMessage = 'Cannot delete catalog: It is still referenced by other entities (assessments, controls, etc.). Please remove these references first.';
-                    } else if (errorMessage.toLowerCase().includes('assessment')) {
-                        // This is already handled well by the backend message
-                    } else if (errorMessage.toLowerCase().includes('database') && errorMessage.toLowerCase().includes('constraint')) {
-                        errorMessage = 'Cannot delete catalog: Database constraints prevent deletion. Please check for dependent assessments or control references.';
-                    }
-                    
-                    showErrorInModal(errorMessage);
-                });
-            };
-        }
-
-        function showErrorInModal(errorMessage) {
-            const errorContainer = document.getElementById('modal-error-message');
-            const errorText = document.getElementById('modal-error-text');
-            errorText.textContent = errorMessage;
-            
-            // Add specific styling for constraint errors
-            if (errorMessage.toLowerCase().includes('constraint') || 
-                errorMessage.toLowerCase().includes('foreign key') ||
-                errorMessage.toLowerCase().includes('referenced by') ||
-                errorMessage.toLowerCase().includes('assessment')) {
-                errorContainer.className = 'modal-error-message constraint-error';
-            } else {
-                errorContainer.className = 'modal-error-message';
-            }
-            
-            errorContainer.style.display = 'block';
-        }
-
-        function showSuccessWithWarningsInModal(message) {
-            const errorContainer = document.getElementById('modal-error-message');
-            const errorText = document.getElementById('modal-error-text');
-            errorText.textContent = message;
-            errorContainer.className = 'modal-success-message';
-            errorContainer.style.display = 'block';
-            
-            // Hide delete buttons and show only close button
-            document.getElementById('modal-confirm-delete').style.display = 'none';
-            const cancelButton = document.querySelector('#modal-bg .modal-btn-row button[onclick="closeModal()"]');
-            cancelButton.textContent = 'Close';
-        }
-
-        function hideErrorInModal() {
-            const errorContainer = document.getElementById('modal-error-message');
-            errorContainer.style.display = 'none';
-            errorContainer.className = 'modal-error-message';
-        }
-
-        function closeModal() {
-            document.getElementById('modal-bg').style.display = 'none';
-            hideErrorInModal();
-        }
-
-        // Close modal when clicking outside
-        document.addEventListener('DOMContentLoaded', function() {
-            document.getElementById('modal-bg').addEventListener('click', function(e) {
-                if (e.target === this) {
-                    closeModal();
-                }
-            });
-        });
-    </script>
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{securityCatalogs.pageTitle}">Security catalogs</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/pages/security-catalogs.css(v=${appVersion})}">
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
 
-<div class="container">
-    <h1 class="page-title">Security Catalogs</h1>
-    
-    <a href="/security-catalog/create" class="btn-action">
-        Create New Security Catalog
-    </a>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{securityCatalogs.pageTitle}">Security catalogs</h1>
+            <p class="gx-page-header__subtitle" th:text="#{securityCatalogs.subtitle}">Catalogs bundle security controls into assessable frameworks.</p>
+        </div>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--primary" href="/security-catalog/create">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{securityCatalogs.action.create}">Create security catalog</span>
+            </a>
+        </div>
+    </header>
 
-    <div th:if="${catalogs.isEmpty()}" class="alert">
-        <strong>No security catalogs found.</strong> Create your first security catalog to get started.
-    </div>
-
-    <div th:if="${not catalogs.isEmpty()}">
-
-        <!-- Filter Bar -->
-        <div class="filter-card">
-            <div class="filter-inputs">
-                <div>
-                    <label for="filterCatalogName">Name:</label>
-                    <input type="text" id="filterCatalogName" class="col-filter" data-col="0" placeholder="Filter name…">
-                </div>
-                <div>
-                    <label for="filterCatalogDesc">Description:</label>
-                    <input type="text" id="filterCatalogDesc" class="col-filter" data-col="1" placeholder="Filter description…">
-                </div>
-                <div>
-                    <label for="filterCatalogRev">Revision:</label>
-                    <input type="text" id="filterCatalogRev" class="col-filter" data-col="2" placeholder="Filter revision…">
-                </div>
+    <section class="gx-card" aria-labelledby="catalogsTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="catalogsTitle" th:text="#{securityCatalogs.list.title}">Catalogs</h2>
+                <p class="gx-card__subtitle" th:text="#{securityCatalogs.list.subtitle}">Version-managed catalogs can only be changed through governance projects.</p>
             </div>
+            <span class="gx-toolbar__meta" id="gxResultCount" role="status" aria-live="polite"></span>
         </div>
 
-        <table class="table card" id="catalogsTable">
-            <thead>
-                <tr>
-                    <th class="sortable-th" data-col="0">Name<span class="sort-arrow"></span></th>
-                    <th class="sortable-th" data-col="1">Description<span class="sort-arrow"></span></th>
-                    <th class="sortable-th" data-col="2">Revision<span class="sort-arrow"></span></th>
-                    <th>Security Controls</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr th:each="catalog : ${catalogs}">
-                    <td>
-                        <strong th:text="${catalog.name}"></strong>
-                        <span th:if="${catalog.versionManaged}" class="badge badge-info" title="Version Managed">VM</span>
-                    </td>
-                    <td th:text="${catalog.description}" class="truncate-250"></td>
-                    <td>
-                        <span th:if="${catalog.revision}" th:text="${catalog.revision}" class="badge"></span>
-                        <span th:if="${catalog.revision == null or catalog.revision.isEmpty()}" class="text-muted">-</span>
-                    </td>
-                    <td class="catalog-controls">
-                        <div th:if="${catalog.securityControls.isEmpty()}" class="text-muted">No controls assigned</div>
-                        <div th:if="${not catalog.securityControls.isEmpty()}">
-                            <span th:each="control, iterStat : ${catalog.securityControls}" 
-                                  th:text="${control.name} + (${iterStat.last} ? '' : ', ')"></span>
-                            <button th:if="${catalog.securityControls.size() > 3}" 
-                                    type="button" 
-                                    class="expand-btn" 
-                                    onclick="expandControls(this)">Show more</button>
-                        </div>
-                    </td>
-                    <td>
-                        <div class="action-buttons">
-                            <a th:href="@{'/security-catalog/edit'(id=${catalog.id})}" 
-                               class="btn-edit"
-                               title="Edit catalog">Edit</a>
-                            
-                            <button type="button"
-                                    class="btn-danger"
-                                    title="Delete catalog"
-                                    th:attr="data-catalog-id=${catalog.id},
-                                            data-catalog-name=${catalog.name},
-                                            data-has-controls=${not catalog.securityControls.isEmpty()}"
-                                    onclick="confirmDeleteCatalog(
-                                        this.getAttribute('data-catalog-id'), 
-                                        this.getAttribute('data-catalog-name'),
-                                        this.getAttribute('data-has-controls') === 'true'
-                                    )">
-                                Delete
-                            </button>
-                        </div>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-
-    <!-- Delete Confirmation Modal -->
-    <div id="modal-bg" class="modal-bg">
-        <div class="modal-popup">
-            <h3>Confirm Delete</h3>
-            <p>Are you sure you want to delete the security catalog "<strong id="modal-catalog-name"></strong>"?</p>
-            
-            <div id="delete-controls-checkbox-container" class="checkbox-container">
-                <input type="checkbox" id="delete-controls-checkbox">
-                <label for="delete-controls-checkbox" class="modal-checkbox-label">
-                    Also delete all associated security controls
-                </label>
-            </div>
-            
-            <div id="modal-error-message" class="modal-error-message">
-                <span id="modal-error-text"></span>
-            </div>
-            
-            <p class="text-sm text-muted mt-1em">
-                This action cannot be undone.
-            </p>
-            
-            <div class="modal-btn-row">
-                <button id="modal-confirm-delete" type="button" class="btn-danger">
-                    Yes, delete
-                </button>
-                <button type="button" class="btn-cancel" onclick="closeModal()">Cancel</button>
-            </div>
+        <div th:if="${catalogs.isEmpty()}" class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-book"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{securityCatalogs.empty.title}">No security catalogs found</h3>
+            <p th:text="#{securityCatalogs.empty.text}">Create your first security catalog to get started.</p>
+            <a class="gx-btn gx-btn--primary" href="/security-catalog/create" th:text="#{securityCatalogs.empty.action}">Create the first catalog</a>
         </div>
+
+        <th:block th:if="${not catalogs.isEmpty()}">
+            <div class="gx-toolbar" role="search" th:aria-label="#{securityCatalogs.filter.label}">
+                <div class="gx-toolbar__row">
+                    <div class="gx-field">
+                        <label class="gx-label" for="filterCatalogName" th:text="#{securityCatalogs.filter.name}">Name</label>
+                        <input type="search" id="filterCatalogName" class="gx-input col-filter" data-col="name" autocomplete="off"
+                               th:placeholder="#{securityCatalogs.filter.name.placeholder}">
+                    </div>
+                    <div class="gx-field">
+                        <label class="gx-label" for="filterCatalogDesc" th:text="#{securityCatalogs.filter.description}">Description</label>
+                        <input type="search" id="filterCatalogDesc" class="gx-input col-filter" data-col="description" autocomplete="off"
+                               th:placeholder="#{securityCatalogs.filter.description.placeholder}">
+                    </div>
+                    <div class="gx-field">
+                        <label class="gx-label" for="filterCatalogRev" th:text="#{securityCatalogs.filter.revision}">Revision</label>
+                        <input type="search" id="filterCatalogRev" class="gx-input col-filter" data-col="revision" autocomplete="off"
+                               th:placeholder="#{securityCatalogs.filter.revision.placeholder}">
+                    </div>
+                    <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" id="gxFilterReset" th:text="#{common.resetFilters}">Reset filters</button>
+                </div>
+            </div>
+
+            <div class="gx-empty gx-empty--compact" id="gxNoMatch" role="status" hidden>
+                <h3 class="gx-empty__title" th:text="#{common.noResults}">No results</h3>
+                <p th:text="#{securityCatalogs.noMatch.text}">No catalog matches the current filters.</p>
+            </div>
+
+            <div class="gx-table-wrap" id="catalogsTableWrap">
+                <table class="gx-table" id="catalogsTable" data-gx-sortable>
+                    <caption class="gx-sr-only" th:text="#{securityCatalogs.list.title}">Catalogs</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" data-sort="text" th:text="#{securityCatalogs.col.name}">Name</th>
+                            <th scope="col" data-sort="text" th:text="#{securityCatalogs.col.description}">Description</th>
+                            <th scope="col" data-sort="text" th:text="#{securityCatalogs.col.revision}">Revision</th>
+                            <th scope="col" th:text="#{securityCatalogs.col.controls}">Security controls</th>
+                            <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="catalogsTbody">
+                        <tr th:each="catalog : ${catalogs}">
+                            <td class="gx-table__primary" data-cell="name">
+                                <span th:text="${catalog.name}"></span>
+                                <span th:if="${catalog.versionManaged}" class="gx-badge gx-badge--info gx-badge--plain"
+                                      th:title="#{securityCatalogs.badge.versionManaged.title}"
+                                      th:text="#{securityCatalogs.badge.versionManaged}">VM</span>
+                            </td>
+                            <td data-cell="description"><span class="gx-sec-truncate" th:text="${catalog.description}"></span></td>
+                            <td data-cell="revision">
+                                <span th:if="${catalog.revision != null and not catalog.revision.isEmpty()}" class="gx-badge gx-badge--neutral gx-badge--plain" th:text="${catalog.revision}"></span>
+                                <span th:if="${catalog.revision == null or catalog.revision.isEmpty()}" class="gx-hint">-</span>
+                            </td>
+                            <td data-cell="controls">
+                                <span th:if="${catalog.securityControls.isEmpty()}" class="gx-hint" th:text="#{securityCatalogs.controls.none}">No controls assigned</span>
+                                <div th:if="${not catalog.securityControls.isEmpty()}" class="gx-sec-controls">
+                                    <ul class="gx-sec-controls__list">
+                                        <li th:each="control, iterStat : ${catalog.securityControls}"
+                                            th:classappend="${iterStat.index >= 3} ? 'gx-hidden'"
+                                            th:text="${control.name}"></li>
+                                    </ul>
+                                    <button th:if="${catalog.securityControls.size() > 3}" type="button" class="gx-btn gx-btn--ghost gx-btn--sm"
+                                            data-gx-expand aria-expanded="false"
+                                            th:data-label-more="#{securityCatalogs.controls.showMore}"
+                                            th:data-label-less="#{securityCatalogs.controls.showLess}"
+                                            th:text="#{securityCatalogs.controls.showMore}">Show more</button>
+                                </div>
+                            </td>
+                            <td class="gx-table__actions">
+                                <a th:href="@{'/security-catalog/edit'(id=${catalog.id})}" class="gx-btn gx-btn--ghost gx-btn--sm"
+                                   th:aria-label="#{securityCatalogs.action.editNamed(${catalog.name})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>
+                                    <span th:text="#{common.edit}">Edit</span>
+                                </a>
+                                <button type="button" class="gx-btn gx-btn--danger-ghost gx-btn--sm" data-gx-delete
+                                        th:data-id="${catalog.id}" th:data-name="${catalog.name}"
+                                        th:data-has-controls="${not catalog.securityControls.isEmpty()}"
+                                        th:aria-label="#{securityCatalogs.action.deleteNamed(${catalog.name})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                                    <span th:text="#{common.delete}">Delete</span>
+                                </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </th:block>
+    </section>
+</main>
+
+<dialog id="deleteDialog" class="gx gx-modal" aria-labelledby="deleteDialogTitle" aria-describedby="deleteDialogText">
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" id="deleteDialogTitle" th:text="#{securityCatalogs.delete.title}">Delete security catalog?</h2>
     </div>
-</div>
+    <div class="gx-modal__body">
+        <p class="gx-modal__text" id="deleteDialogText"></p>
+        <label class="gx-check-row" id="deleteControlsRow" hidden>
+            <input type="checkbox" id="deleteControlsCheckbox">
+            <span th:text="#{securityCatalogs.delete.withControls}">Also delete all associated security controls</span>
+        </label>
+        <div id="deleteDialogMessage" class="gx-alert gx-alert--danger" role="alert" hidden>
+            <span class="gx-alert__body" id="deleteDialogMessageText"></span>
+        </div>
+        <p class="gx-hint" id="deleteDialogHint" th:text="#{securityCatalogs.delete.irreversible}">This action cannot be undone.</p>
+    </div>
+    <div class="gx-modal__foot">
+        <button type="button" class="gx-btn gx-btn--secondary" id="deleteDialogCancel" th:text="#{common.cancel}">Cancel</button>
+        <button type="button" class="gx-btn gx-btn--danger" id="deleteDialogConfirm" th:text="#{js.securityCatalogs.delete.confirm}">Yes, delete</button>
+    </div>
+</dialog>
 
-<script>
-    // Column filter inputs
-    document.querySelectorAll('.col-filter').forEach(function(inp) {
-        inp.addEventListener('input', function() {
-            var val = this.value.trim().toLowerCase();
-            var col = parseInt(this.getAttribute('data-col'));
-            document.querySelectorAll('#catalogsTable tbody tr').forEach(function(row) {
-                row.style.display = row.children[col].textContent.trim().toLowerCase().includes(val) ? '' : 'none';
-            });
-        });
-    });
-
-    // Sortable column headers
-    (function() {
-        var sortState = { col: -1, dir: 0 };
-        var ths = document.querySelectorAll('#catalogsTable thead .sortable-th');
-        ths.forEach(function(th) {
-            th.addEventListener('click', function() {
-                var col = parseInt(this.getAttribute('data-col'));
-                if (sortState.col === col) {
-                    sortState.dir = sortState.dir === 1 ? -1 : (sortState.dir === -1 ? 0 : 1);
-                } else {
-                    sortState.col = col;
-                    sortState.dir = 1;
-                }
-                ths.forEach(function(h) { h.classList.remove('sort-asc', 'sort-desc'); });
-                if (sortState.dir === 1) this.classList.add('sort-asc');
-                else if (sortState.dir === -1) this.classList.add('sort-desc');
-                if (sortState.dir !== 0) {
-                    var tbody = document.querySelector('#catalogsTable tbody');
-                    var rows = Array.from(tbody.querySelectorAll('tr'));
-                    var dir = sortState.dir;
-                    rows.sort(function(a, b) {
-                        var av = a.children[col].textContent.trim().toLowerCase();
-                        var bv = b.children[col].textContent.trim().toLowerCase();
-                        return av.localeCompare(bv) * dir;
-                    });
-                    rows.forEach(function(r) { tbody.appendChild(r); });
-                }
-            });
-        });
-    })();
-</script>
+<script th:src="@{/ui/pages/security-catalogs.js(v=${appVersion})}"></script>
 </body>
 </html>

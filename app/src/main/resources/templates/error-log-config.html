@@ -1,146 +1,73 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <title>Error Log</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{errorLog.pageTitle}">Error log</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
-    <style>
-        .error-log-container {
-            max-width: 1100px;
-            margin: 1.5rem auto;
-            padding: 1.2rem;
-        }
-
-        .error-log-card {
-            background: #fff;
-            border: 1px solid #d9e1e8;
-            border-radius: 10px;
-            padding: 1rem;
-            margin-bottom: 0.9rem;
-            box-shadow: 0 2px 6px rgba(12, 30, 45, 0.06);
-        }
-
-        .error-log-summary {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.6rem;
-            align-items: center;
-            cursor: pointer;
-            font-weight: 600;
-            color: #1f2d3d;
-        }
-
-        .error-log-time {
-            color: #61717f;
-            font-size: 0.9rem;
-            font-weight: 500;
-        }
-
-        .error-log-pill {
-            background: #f0f4f8;
-            border: 1px solid #d7e0e8;
-            border-radius: 999px;
-            padding: 0.15rem 0.55rem;
-            font-size: 0.8rem;
-            color: #3a4e60;
-        }
-
-        .error-log-meta {
-            margin-top: 0.5rem;
-            color: #3f5264;
-            font-size: 0.9rem;
-        }
-
-        .error-log-details {
-            margin-top: 0.75rem;
-            background: #0f1b2a;
-            color: #d8e5f2;
-            border-radius: 8px;
-            padding: 0.8rem;
-            overflow: auto;
-            white-space: pre-wrap;
-            font-size: 0.86rem;
-            line-height: 1.4;
-        }
-
-        .empty-log {
-            padding: 1rem;
-            border-radius: 8px;
-            background: #f5f8fb;
-            border: 1px solid #dbe6ef;
-            color: #344a5d;
-        }
-
-        .error-log-toolbar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 1rem;
-            margin-bottom: 1rem;
-            flex-wrap: wrap;
-        }
-
-        .error-log-count {
-            color: #4a5d70;
-            font-size: 0.95rem;
-        }
-
-        .error-log-success {
-            margin-bottom: 1rem;
-            padding: 0.75rem 1rem;
-            border-radius: 8px;
-            background: #edf8ef;
-            border: 1px solid #c8e6cc;
-            color: #1f6b2a;
-        }
-
-        .error-log-clear-form {
-            margin: 0;
-        }
-    </style>
+    <link rel="stylesheet" th:href="@{/ui/pages/error-log-config.css(v=${appVersion})}">
 </head>
-
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
 
-<div class="error-log-container">
-    <h1 class="page-title">Error Log</h1>
-    <p class="text-muted">All handled application exceptions are listed here. Expand an entry to inspect full stack details.</p>
-
-    <div class="error-log-success" th:if="${clearSuccess}">
-        Error log cleared.
-    </div>
-
-    <div class="error-log-toolbar">
-        <div class="error-log-count">
-            <strong th:text="${entries != null ? #lists.size(entries) : 0}">0</strong> recorded entries
+<main id="gx-main" class="gx gx-page"
+      th:with="hasEntries=${entries != null and !#lists.isEmpty(entries)}">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{errorLog.pageTitle}">Error log</h1>
+            <p class="gx-page-header__subtitle" th:text="#{errorLog.subtitle}">All handled application exceptions are listed here. Expand an entry to inspect the full stack details.</p>
         </div>
-        <form class="error-log-clear-form" th:action="@{/config/error-log/clear}" method="post"
-              onsubmit="return confirm('Clear all persisted error log entries?');">
-            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
-            <button type="submit" class="btn-danger" th:disabled="${entries == null or #lists.isEmpty(entries)}">Clear</button>
-        </form>
-    </div>
-
-    <div class="empty-log" th:if="${entries == null or #lists.isEmpty(entries)}">
-        No exceptions recorded yet.
-    </div>
-
-    <details class="error-log-card" th:each="entry : ${entries}">
-        <summary class="error-log-summary">
-            <span class="error-log-time" th:text="${entry.timestamp}">2026-05-04 12:10:00</span>
-            <span th:text="${entry.message}">Example error message</span>
-            <span class="error-log-pill" th:text="${entry.exceptionClass}">java.lang.RuntimeException</span>
-        </summary>
-        <div class="error-log-meta">
-            Request:
-            <strong th:text="${entry.requestMethod}">GET</strong>
-            <span th:text="${entry.requestUri}">/example/path</span>
+        <div class="gx-page-header__actions">
+            <form th:action="@{/config/error-log/clear}" method="post"
+                  th:data-gx-confirm="#{errorLog.clear.confirm.text}"
+                  th:data-gx-confirm-title="#{errorLog.clear.confirm.title}"
+                  th:data-gx-confirm-label="#{errorLog.clear.confirm.label}"
+                  data-gx-confirm-danger>
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                <button type="submit" class="gx-btn gx-btn--secondary" th:disabled="${!hasEntries}">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                    <span th:text="#{errorLog.action.clear}">Clear log</span>
+                </button>
+            </form>
         </div>
-        <pre class="error-log-details" th:text="${entry.details}">Stack trace details...</pre>
-    </details>
-</div>
+    </header>
 
+    <div class="gx-alert gx-alert--success" role="status" th:if="${clearSuccess}">
+        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-check-circle"/></svg>
+        <div class="gx-alert__body" th:text="#{errorLog.cleared}">Error log cleared.</div>
+    </div>
+
+    <section class="gx-card" aria-labelledby="errorLogTitle">
+        <div class="gx-card__head">
+            <h2 class="gx-card__title" id="errorLogTitle" th:text="#{errorLog.list.title}">Recorded exceptions</h2>
+            <span class="gx-toolbar__meta" role="status" aria-live="polite"
+                  th:text="#{errorLog.count(${entries != null ? #lists.size(entries) : 0})}">Recorded entries: 0</span>
+        </div>
+
+        <div th:unless="${hasEntries}" class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-check-circle"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{errorLog.empty.title}">No exceptions recorded yet</h3>
+            <p th:text="#{errorLog.empty.text}">Handled application exceptions will appear here.</p>
+        </div>
+
+        <div th:if="${hasEntries}" class="gx-card__body gx-stack">
+            <details class="gx-errlog" th:each="entry : ${entries}">
+                <summary class="gx-errlog__summary">
+                    <span class="gx-errlog__time" th:text="${entry.timestamp}">2026-05-04 12:10:00</span>
+                    <span class="gx-errlog__message" th:text="${entry.message}">Example error message</span>
+                    <span class="gx-badge gx-badge--neutral gx-badge--plain gx-errlog__class" th:text="${entry.exceptionClass}">java.lang.RuntimeException</span>
+                </summary>
+                <div class="gx-errlog__body">
+                    <p class="gx-errlog__request">
+                        <span class="gx-badge gx-badge--info gx-badge--plain" th:text="${entry.requestMethod}">GET</span>
+                        <span class="gx-code gx-errlog__uri" th:text="${entry.requestUri}">/example/path</span>
+                    </p>
+                    <pre class="gx-pre" tabindex="0" th:text="${entry.details}">Stack trace details...</pre>
+                </div>
+            </details>
+        </div>
+    </section>
+</main>
 </body>
 </html>

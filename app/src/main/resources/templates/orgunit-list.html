@@ -1,44 +1,77 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title>Org Unit List</title>
+    <title th:text="#{orgUnits.list.pageTitle}">Organization units</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title">Organization Units</h1>
-    <a th:href="@{'/orgunits/create'}" class="btn-action">Create New Org Unit</a>
-    
-    <div th:if="${#lists.isEmpty(orgUnits)}" class="empty-state">
-        <p>No organization units found.</p>
-        <a th:href="@{'/orgunits/create'}">Create the first one</a>
-    </div>
-    
-    <div th:if="${not #lists.isEmpty(orgUnits)}">
-        <table class="table card">
-            <thead>
-                <tr>
-                    <th>Name</th>
-                    <th>ID</th>
-                    <th>Team Leader</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr th:each="orgUnit : ${orgUnits}">
-                    <td th:text="${orgUnit.name}"></td>
-                    <td th:text="${orgUnit.id}"></td>
-                    <td th:text="${orgUnit.leader != null ? orgUnit.leader.name : '—'}"></td>
-                    <td>
-                        <a th:href="@{'/orgunits/edit/' + ${orgUnit.id}}" class="btn-edit">Edit</a>
-                        <a th:href="@{'/orgunits/tree-view/' + ${orgUnit.id}}" class="btn-action">Tree View</a>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-</div>
+
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{orgUnits.list.pageTitle}">Organization units</h1>
+            <p class="gx-page-header__subtitle" th:text="#{orgUnits.list.subtitle}">The organizational structure that assessments and services are assigned to.</p>
+        </div>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--primary" th:href="@{/orgunits/create}">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{orgUnits.action.create}">Create organization unit</span>
+            </a>
+        </div>
+    </header>
+
+    <section class="gx-card" aria-labelledby="orgUnitsTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="orgUnitsTitle" th:text="#{orgUnits.list.title}">All organization units</h2>
+            </div>
+            <span class="gx-toolbar__meta" th:text="#{orgUnits.count(${#lists.size(orgUnits)})}"></span>
+        </div>
+
+        <div th:if="${#lists.isEmpty(orgUnits)}" class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-sitemap"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{orgUnits.empty.title}">No organization units found</h3>
+            <p th:text="#{orgUnits.empty.text}">Create an organization unit to build your structure.</p>
+            <a class="gx-btn gx-btn--primary" th:href="@{/orgunits/create}" th:text="#{orgUnits.empty.action}">Create the first one</a>
+        </div>
+
+        <div th:if="${not #lists.isEmpty(orgUnits)}" class="gx-table-wrap">
+            <table class="gx-table" id="orgUnitsTable" data-gx-sortable>
+                <caption class="gx-sr-only" th:text="#{orgUnits.list.title}">All organization units</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" data-sort="text" th:text="#{orgUnits.col.name}">Name</th>
+                        <th scope="col" data-sort="number" class="gx-table__num" th:text="#{orgUnits.col.id}">ID</th>
+                        <th scope="col" data-sort="text" th:text="#{orgUnits.col.leader}">Team leader</th>
+                        <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="orgUnit : ${orgUnits}">
+                        <td class="gx-table__primary" th:text="${orgUnit.name}"></td>
+                        <td class="gx-table__num" th:text="${orgUnit.id}"></td>
+                        <td th:text="${orgUnit.leader != null ? orgUnit.leader.name : '—'}"></td>
+                        <td class="gx-table__actions">
+                            <a class="gx-btn gx-btn--ghost gx-btn--sm" th:href="@{'/orgunits/edit/' + ${orgUnit.id}}"
+                               th:aria-label="#{orgUnits.action.editNamed(${orgUnit.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>
+                                <span th:text="#{common.edit}">Edit</span>
+                            </a>
+                            <a class="gx-btn gx-btn--ghost gx-btn--sm" th:href="@{'/orgunits/tree-view/' + ${orgUnit.id}}"
+                               th:aria-label="#{orgUnits.action.treeViewNamed(${orgUnit.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-sitemap"/></svg>
+                                <span th:text="#{orgUnits.action.treeView}">Tree view</span>
+                            </a>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
 </body>
 </html>

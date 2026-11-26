@@ -1,351 +1,128 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta name="_csrf" th:content="${_csrf.token}" />
     <meta name="_csrf_header" th:content="${_csrf.headerName}" />
-    <title>Security Controls - Org Service Mapping</title>
+    <title th:text="#{controlOrgMapping.page.title}">Map controls to org services</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/pages/security-controls-orgservice-mapping.css(v=${appVersion})}">
 </head>
 
-<body>
-    <div th:replace="~{navigation :: mainNav}"></div>
-    <div class="container">
-        <div class="mapping-header">
-            <h1 class="page-title">Security Controls - Organization Service Mapping</h1>
-            <div class="info-message">
-                Map security controls to organization services to define applicability.
-                <span class="stat-number" th:text="${controls.size()}"></span> security controls available.
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
+
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{controlOrgMapping.page.title}">Map controls to org services</h1>
+            <p class="gx-page-header__subtitle" th:text="#{controlOrgMapping.page.subtitle}">Assign each security control to the org service that answers it. Changes are saved immediately.</p>
+        </div>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--secondary" th:href="@{/orgservices/list}">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-arrow-left"/></svg>
+                <span th:text="#{controlOrgMapping.action.backToServices}">Back to org services</span>
+            </a>
+        </div>
+    </header>
+
+    <section class="gx-card" aria-labelledby="mappingTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="mappingTitle" th:text="#{controlOrgMapping.card.title}">Security controls</h2>
+                <p class="gx-card__subtitle" th:text="#{controlOrgMapping.card.subtitle(${controls.size()})}">0 security controls available.</p>
             </div>
+            <span id="mappingStatus" class="gx-mapping-status" role="status" aria-live="polite"></span>
         </div>
 
-        <!-- Filter Section -->
-        <div class="filter-bar">
-            <div class="filter-controls">
-                <div class="filter-group">
-                    <label for="filterText">Search by Title or Description</label>
-                    <input type="search" id="filterText" placeholder="Type to filter controls..." />
-                </div>
+        <div th:if="${#lists.isEmpty(controls)}" class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-link"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{controlOrgMapping.empty.title}">No security controls available</h3>
+            <p th:text="#{controlOrgMapping.empty.text}">Create security controls first, then map them to org services here.</p>
+        </div>
 
-                <div class="filter-group">
-                    <label for="filterCatalog">Security Catalog</label>
-                    <select id="filterCatalog">
-                        <option value="">-- All catalogs --</option>
-                    </select>
+        <th:block th:unless="${#lists.isEmpty(controls)}">
+            <div class="gx-toolbar" role="search" th:aria-label="#{controlOrgMapping.filter.label}">
+                <div class="gx-toolbar__row">
+                    <div class="gx-field">
+                        <label class="gx-label" for="filterText" th:text="#{controlOrgMapping.filter.text}">Search by title or description</label>
+                        <input type="search" id="filterText" class="gx-input" th:placeholder="#{controlOrgMapping.filter.text.placeholder}" autocomplete="off" />
+                    </div>
+                    <div class="gx-field">
+                        <label class="gx-label" for="filterCatalog" th:text="#{controlOrgMapping.filter.catalog}">Security catalog</label>
+                        <select id="filterCatalog" class="gx-select">
+                            <option value="" th:text="#{controlOrgMapping.filter.catalog.all}">All catalogs</option>
+                        </select>
+                    </div>
+                    <div class="gx-field">
+                        <label class="gx-label" for="filterDomain" th:text="#{controlOrgMapping.filter.domain}">Security control domain</label>
+                        <select id="filterDomain" class="gx-select">
+                            <option value="" th:text="#{controlOrgMapping.filter.domain.all}">All domains</option>
+                        </select>
+                    </div>
+                    <div class="gx-field">
+                        <label class="gx-label" for="filterTag" th:text="#{controlOrgMapping.filter.tag}">Tag</label>
+                        <input type="search" id="filterTag" class="gx-input" th:placeholder="#{controlOrgMapping.filter.tag.placeholder}" autocomplete="off" />
+                    </div>
                 </div>
-
-                <div class="filter-group">
-                    <label for="filterDomain">Security Control Domain</label>
-                    <select id="filterDomain">
-                        <option value="">-- All domains --</option>
-                    </select>
-                </div>
-
-                <div class="filter-group">
-                    <label for="filterTag">Tag</label>
-                    <input type="text" id="filterTag" placeholder="Search by tag..." />
+                <div class="gx-toolbar__row">
+                    <button type="button" id="clearFiltersBtn" class="gx-btn gx-btn--ghost gx-btn--sm" th:text="#{common.resetFilters}">Reset filters</button>
+                    <span class="gx-toolbar__meta" id="visibleCount" role="status" aria-live="polite"
+                          th:text="#{controlOrgMapping.count(${controls.size()}, ${controls.size()})}">0 of 0</span>
                 </div>
             </div>
 
-            <div class="filter-stats">
-                <div class="filter-stat-item">
-                    <span>Showing:</span>
-                    <span class="stat-number"><span id="visibleCount" th:text="${controls.size()}"></span>/<span
-                            th:text="${controls.size()}"></span></span>
-                </div>
-                <div class="filter-stat-item">
-                    <button type="button" id="clearFiltersBtn" class="btn-cancel">Clear Filters</button>
-                </div>
+            <div class="gx-table-wrap">
+                <table class="gx-table gx-mapping-table">
+                    <caption class="gx-sr-only" th:text="#{controlOrgMapping.card.title}">Security controls</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" class="gx-mapping-col-control" th:text="#{controlOrgMapping.col.control}">Security control</th>
+                            <th scope="col" class="gx-mapping-col-details" th:text="#{controlOrgMapping.col.details}">Details</th>
+                            <th scope="col" class="gx-mapping-col-service" th:text="#{controlOrgMapping.col.service}">Org service</th>
+                        </tr>
+                    </thead>
+                    <tbody id="controlsTableBody">
+                        <tr th:each="control : ${controls}" class="control-row"
+                            th:attr="data-control-id=${control.id},data-name=${control.name},data-detail=${control.detail},data-tag=${control.tag},data-catalog-id=${#lists.isEmpty(control.securityCatalogs) ? '' : #strings.arrayJoin(control.securityCatalogs.![id], ',')},data-domain=${control.securityControlDomain != null ? control.securityControlDomain.name : ''}">
+                            <td>
+                                <div class="gx-mapping-name" th:text="${control.name}"></div>
+                                <div class="gx-mapping-detail" th:text="${control.detail}"></div>
+                            </td>
+                            <td>
+                                <div class="gx-mapping-badges">
+                                    <span th:if="${control.securityControlDomain}" class="gx-badge gx-badge--info gx-badge--plain"
+                                          th:text="${control.securityControlDomain.name}"></span>
+                                    <span th:each="catalog : ${control.securityCatalogs}" class="gx-badge gx-badge--neutral gx-badge--plain"
+                                          th:text="${catalog.name}"></span>
+                                    <span th:if="${control.tag}" class="gx-badge gx-badge--plain" th:text="${control.tag}"></span>
+                                    <span th:if="not ${control.tag}" class="gx-hint" th:text="#{controlOrgMapping.row.noTag}">No tag</span>
+                                </div>
+                            </td>
+                            <td>
+                                <label class="gx-sr-only" th:for="${'serviceSelect' + control.id}"
+                                       th:text="#{controlOrgMapping.row.service.label(${control.name})}">Org service</label>
+                                <select class="gx-select service-selector" th:id="${'serviceSelect' + control.id}"
+                                        th:attr="data-control-id=${control.id},data-current-service=${controlServiceMap.get(control.id) ?: ''}">
+                                    <option value="" th:text="#{controlOrgMapping.row.service.none}">No service</option>
+                                </select>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
-        </div>
 
-        <!-- Controls Table -->
-        <div class="form-table-wrapper">
-            <table class="controls-table">
-                <thead>
-                    <tr>
-                        <th class="w-35">Security Control</th>
-                        <th class="w-20">Details</th>
-                        <th class="w-25">Organization Service</th>
-                    </tr>
-                </thead>
-                <tbody id="controlsTableBody">
-                    <tr th:each="control : ${controls}" class="control-row"
-                        th:attr="data-control-id=${control.id},data-name=${control.name},data-detail=${control.detail},data-tag=${control.tag},data-catalog-id=${#lists.isEmpty(control.securityCatalogs) ? '' : #strings.arrayJoin(control.securityCatalogs.![id], ',')},data-domain=${control.securityControlDomain != null ? control.securityControlDomain.name : ''}">
-                        <td>
-                            <div class="control-name" th:text="${control.name}"></div>
-                            <div class="control-detail" th:text="${control.detail}"></div>
-                        </td>
-                        <td>
-                            <div th:if="${control.securityControlDomain}">
-                                <span class="domain-badge"
-                                    th:text="${control.securityControlDomain.name}"></span>
-                            </div>
-                            <div class="control-tags">
-                                <span th:each="catalog : ${control.securityCatalogs}" class="catalog-badge"
-                                    th:text="${catalog.name}"></span>
-                            </div>
-                            <div class="control-tags">
-                                <span th:if="${control.tag}" class="tag-badge" th:text="${control.tag}"></span>
-                                <span th:if="not ${control.tag}" class="text-light-muted text-sm">No tag</span>
-                            </div>
-                        </td>
-                        <td>
-                            <select class="control-select service-selector"
-                                th:attr="data-control-id=${control.id},data-current-service=${controlServiceMap.get(control.id) ?: ''}">
-                                <option value="">-- No service --</option>
-                            </select>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-            <div id="noResults" class="no-results d-none">
-                No security controls match your filters.
+            <div id="noResults" class="gx-empty gx-empty--compact" hidden>
+                <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-search"/></svg></span>
+                <h3 class="gx-empty__title" th:text="#{controlOrgMapping.noResults.title}">No security controls match your filters.</h3>
+                <p th:text="#{controlOrgMapping.noResults.text}">Change or reset the filters to see more controls.</p>
             </div>
-        </div>
+        </th:block>
+    </section>
+</main>
 
-        <!-- Button Group -->
-        <div class="form-actions">
-            <a th:href="@{/orgservices/list}" class="btn-cancel">Back to Org Services</a>
-        </div>
-    </div>
-
-    <!-- Save Notification -->
-    <div id="saveNotification" class="save-notification">
-        <span class="checkmark">✓</span>
-        <span class="notification-text">Mapping saved successfully</span>
-    </div>
-
-    <script>
-        // Get CSRF token from meta tag
-        let csrfToken = '';
-        let csrfHeader = '';
-        const csrfMeta = document.querySelector('meta[name="_csrf"]');
-        const csrfHeaderMeta = document.querySelector('meta[name="_csrf_header"]');
-        if (csrfMeta) {
-            csrfToken = csrfMeta.getAttribute('content');
-            csrfHeader = csrfHeaderMeta ? csrfHeaderMeta.getAttribute('content') : 'X-CSRF-TOKEN';
-        }
-
-        const filterTextInput = document.getElementById('filterText');
-        const filterCatalogSelect = document.getElementById('filterCatalog');
-        const filterDomainSelect = document.getElementById('filterDomain');
-        const filterTagInput = document.getElementById('filterTag');
-        const clearFiltersBtn = document.getElementById('clearFiltersBtn');
-        const tableBody = document.getElementById('controlsTableBody');
-        const noResults = document.getElementById('noResults');
-        const visibleCountSpan = document.getElementById('visibleCount');
-        const saveNotification = document.getElementById('saveNotification');
-        const totalCount = document.querySelectorAll('.control-row').length;
-
-        // Load org services on page load
-        let orgServices = [];
-
-        function loadOrgServices() {
-            fetch('/orgservices/all')
-                .then(response => response.json())
-                .then(data => {
-                    orgServices = data;
-                    populateServiceSelectors();
-                })
-                .catch(error => console.error('Error loading org services:', error));
-        }
-
-        function populateServiceSelectors() {
-            const selectors = document.querySelectorAll('.service-selector');
-            selectors.forEach(select => {
-                const currentServiceId = select.getAttribute('data-current-service');
-                const controlId = select.getAttribute('data-control-id');
-                
-                // Clear existing options except the first one
-                while (select.options.length > 1) {
-                    select.remove(1);
-                }
-
-                // Add org services
-                orgServices.forEach(service => {
-                    const option = document.createElement('option');
-                    option.value = service.id;
-                    option.textContent = service.name;
-                    select.appendChild(option);
-                });
-                
-                // Set the current value if one is stored
-                if (currentServiceId) {
-                    select.value = currentServiceId;
-                }
-            });
-        }
-
-        // Load security catalogs
-        function loadSecurityCatalogs() {
-            fetch('/security-catalog/api')
-                .then(response => response.json())
-                .then(catalogs => {
-                    catalogs.forEach(catalog => {
-                        const option = document.createElement('option');
-                        option.value = catalog.id;
-                        option.textContent = catalog.name;
-                        filterCatalogSelect.appendChild(option);
-                    });
-                })
-                .catch(error => console.error('Error loading catalogs:', error));
-        }
-
-        // Populate domain filter from table rows
-        function populateDomainFilter() {
-            const rows = Array.from(document.querySelectorAll('.control-row'));
-            const domains = rows
-                .map(r => (r.getAttribute('data-domain') || '').trim())
-                .filter(d => d && d.length > 0);
-
-            const uniqueDomains = Array.from(new Set(domains)).sort((a, b) => a.localeCompare(b));
-
-            filterDomainSelect.innerHTML = '<option value="">-- All domains --</option>';
-            uniqueDomains.forEach(d => {
-                const option = document.createElement('option');
-                option.value = d;
-                option.textContent = d;
-                filterDomainSelect.appendChild(option);
-            });
-        }
-
-        function applyFilters() {
-            const selectedCatalog = filterCatalogSelect.value;
-            const selectedDomain = filterDomainSelect.value;
-            const searchText = filterTextInput.value.toLowerCase();
-            const tagFilter = filterTagInput.value.toLowerCase();
-            let visibleCount = 0;
-
-            document.querySelectorAll('.control-row').forEach(row => {
-                const controlName = row.getAttribute('data-name') || '';
-                const controlDetail = row.getAttribute('data-detail') || '';
-                const controlTag = row.getAttribute('data-tag') || '';
-                const catalogIds = (row.getAttribute('data-catalog-id') || '').split(',');
-                const domainName = row.getAttribute('data-domain') || '';
-
-                const matchesSearch = searchText === '' ||
-                    controlName.toLowerCase().includes(searchText) ||
-                    controlDetail.toLowerCase().includes(searchText);
-
-                const matchesCatalog = selectedCatalog === '' || catalogIds.includes(selectedCatalog);
-
-                const matchesDomain = selectedDomain === '' || domainName === selectedDomain;
-
-                const matchesTag = tagFilter === '' || controlTag.toLowerCase().includes(tagFilter);
-
-                if (matchesSearch && matchesCatalog && matchesDomain && matchesTag) {
-                    row.classList.remove('hidden');
-                    visibleCount++;
-                } else {
-                    row.classList.add('hidden');
-                }
-            });
-
-            visibleCountSpan.textContent = visibleCount;
-            noResults.style.display = visibleCount === 0 ? 'block' : 'none';
-        }
-
-        function clearFilters() {
-            filterTextInput.value = '';
-            filterCatalogSelect.value = '';
-            filterDomainSelect.value = '';
-            filterTagInput.value = '';
-            applyFilters();
-        }
-
-        function showSaveNotification(isSuccess = true) {
-            saveNotification.classList.remove('hide', 'error');
-            const notificationText = saveNotification.querySelector('.notification-text');
-
-            if (!isSuccess) {
-                saveNotification.classList.add('error');
-                notificationText.textContent = 'Failed to save mapping';
-            } else {
-                notificationText.textContent = 'Mapping saved successfully';
-            }
-
-            saveNotification.classList.add('show');
-
-            setTimeout(() => {
-                saveNotification.classList.add('hide');
-                setTimeout(() => {
-                    saveNotification.classList.remove('show', 'hide');
-                }, 300);
-            }, 2500);
-        }
-
-        function saveControlMapping(controlId, serviceId) {
-            const formData = new FormData();
-            formData.append('controlId', controlId);
-            formData.append('serviceId', serviceId || '');
-
-            const headers = {};
-            if (csrfToken) {
-                headers[csrfHeader] = csrfToken;
-            }
-
-            fetch('/security-control/map-service', {
-                method: 'POST',
-                body: formData,
-                headers: headers
-            })
-                .then(response => {
-                    if (!response.ok) {
-                        console.error('HTTP error status:', response.status);
-                        throw new Error('Network response was not ok');
-                    }
-                    return response.text().then(text => {
-                        if (!text) {
-                            throw new Error('Empty response body');
-                        }
-                        try {
-                            return JSON.parse(text);
-                        } catch (e) {
-                            console.error('Failed to parse JSON:', text);
-                            throw e;
-                        }
-                    });
-                })
-                .then(data => {
-                    if (data && data.success === true) {
-                        showSaveNotification(true);
-                    } else {
-                        console.error('Response success is false or missing:', data);
-                        showSaveNotification(false);
-                    }
-                })
-                .catch(error => {
-                    console.error('Error saving control mapping:', error);
-                    showSaveNotification(false);
-                });
-        }
-
-        // Event listeners for service selectors
-        document.querySelectorAll('.service-selector').forEach(select => {
-            select.addEventListener('change', function () {
-                const controlId = this.getAttribute('data-control-id');
-                const serviceId = this.value;
-                saveControlMapping(controlId, serviceId);
-            });
-        });
-
-        // Filter event listeners
-        filterTextInput.addEventListener('input', applyFilters);
-        filterCatalogSelect.addEventListener('change', applyFilters);
-        filterDomainSelect.addEventListener('change', applyFilters);
-        filterTagInput.addEventListener('input', applyFilters);
-        clearFiltersBtn.addEventListener('click', clearFilters);
-
-        // Initialize on page load
-        window.addEventListener('load', function () {
-            loadOrgServices();
-            loadSecurityCatalogs();
-            populateDomainFilter();
-        });
-    </script>
+<script th:src="@{/ui/pages/security-controls-orgservice-mapping.js(v=${appVersion})}"></script>
 </body>
-
 </html>

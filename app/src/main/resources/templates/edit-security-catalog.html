@@ -1,185 +1,178 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title>Edit Security Catalog</title>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="${securityCatalog.id != null} ? #{securityCatalogEdit.title.edit} : #{securityCatalogEdit.title.create}">Security catalog</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/pages/edit-security-catalog.css(v=${appVersion})}">
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title">Edit Security Catalog</h1>
-    <form th:action="@{/security-catalog/edit}" th:object="${securityCatalog}" method="post">
+
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <nav th:aria-label="#{common.breadcrumb}">
+                <ol class="gx-breadcrumb">
+                    <li><a href="/security-catalog/list" th:text="#{securityCatalogs.pageTitle}">Security catalogs</a></li>
+                    <li aria-current="page" th:text="${securityCatalog.id != null} ? #{securityCatalogEdit.title.edit} : #{securityCatalogEdit.title.create}">Security catalog</li>
+                </ol>
+            </nav>
+            <h1 class="gx-page-header__title" th:text="${securityCatalog.id != null} ? #{securityCatalogEdit.title.edit} : #{securityCatalogEdit.title.create}">Security catalog</h1>
+            <p class="gx-page-header__subtitle" th:text="#{securityCatalogEdit.subtitle}">Describe the catalog and choose the security controls it contains.</p>
+        </div>
+    </header>
+
+    <div th:if="${success}" class="gx-alert gx-alert--success" role="status">
+        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-check-circle"/></svg>
+        <span class="gx-alert__body" th:text="#{securityCatalogEdit.saved}">Security catalog saved successfully!</span>
+    </div>
+
+    <form class="gx-form" th:action="@{/security-catalog/edit}" th:object="${securityCatalog}" method="post">
         <input type="hidden" th:field="*{id}" />
 
-        <div class="catalog-edit-container">
-            <!-- Left Column: General Information -->
-            <div class="catalog-general-section">
-                <div class="form-group">
-                    <label for="name">Name</label>
-                    <input type="text" th:field="*{name}" id="name" required />
+        <div class="gx-sec-edit">
+            <section class="gx-card" aria-labelledby="generalTitle">
+                <div class="gx-card__head">
+                    <h2 class="gx-card__title" id="generalTitle" th:text="#{securityCatalogEdit.general.title}">General information</h2>
                 </div>
-
-                <div class="form-group">
-                    <label for="description">Description</label>
-                    <textarea th:field="*{description}" id="description" required></textarea>
-                </div>
-
-                <div class="form-group">
-                    <label for="headline">Headline</label>
-                    <input type="text" th:field="*{headline}" id="headline"
-                           placeholder="Optional headline shown at the top of the assessment view" />
-                    <span class="help-text">If set, this headline is displayed prominently at the top of the assessment details and direct assessment views.</span>
-                </div>
-
-                <div class="form-group">
-                    <label for="revision">Revision</label>
-                    <input type="text" th:field="*{revision}" id="revision" required />
-                </div>
-
-                <div class="form-group">
-                    <label for="maturityModelId">Maturity Model</label>
-                    <select id="maturityModelId" name="maturityModelId" required>
-                        <option value="" disabled th:selected="${securityCatalog.maturityModel == null}">-- Select one --</option>
-                        <option th:each="maturityModel : ${maturityModels}"
-                                th:value="${maturityModel.id}"
-                                th:text="${maturityModel.name}"
-                                th:selected="${securityCatalog.maturityModel != null and maturityModel.id == securityCatalog.maturityModel.id}">
-                        </option>
-                    </select>
-                </div>
-
-                <div class="form-group">
-                    <label for="reportInstructions">Report Instructions</label>
-                    <textarea th:field="*{reportInstructions}" id="reportInstructions" placeholder="Enter detailed report instructions..."></textarea>
-                </div>
-
-                <div class="form-group">
-                    <label class="checkbox-label">
-                        <input type="checkbox" th:field="*{versionManaged}" id="versionManaged" />
-                        Version Managed
-                    </label>
-                    <p class="text-muted text-sm">When enabled, editing security controls in this catalog requires a governance project with change tracking.</p>
-                </div>
-                <div class="form-group">
-                    <label class="checkbox-label">
-                        <input type="checkbox" th:field="*{qualifiedFeedbackEnabled}" />
-                        Qualified Feedback
-                    </label>
-                </div>
-            </div>
-
-            <!-- Right Column: Security Controls -->
-            <div class="catalog-controls-section">
-                <div class="security-controls-section">
-                    <div class="security-controls-section-header">
-                        <h3>Security Controls</h3>
+                <div class="gx-form gx-card__body gx-card__body--pad">
+                    <div class="gx-field">
+                        <label class="gx-label" for="name"><span th:text="#{securityCatalogEdit.field.name}">Name</span><span class="gx-required" aria-hidden="true">*</span></label>
+                        <input class="gx-input" type="text" th:field="*{name}" id="name" required />
                     </div>
 
-                    <div class="security-controls-filter-bar">
-                        <div class="filter-input-wrapper">
-                            <label for="controlFilter">Search:</label>
-                            <input type="text" id="controlFilter" class="filter-input" placeholder="Search by control name or details..." />
+                    <div class="gx-field">
+                        <label class="gx-label" for="description"><span th:text="#{securityCatalogEdit.field.description}">Description</span><span class="gx-required" aria-hidden="true">*</span></label>
+                        <textarea class="gx-textarea" th:field="*{description}" id="description" required></textarea>
+                    </div>
+
+                    <div class="gx-field">
+                        <label class="gx-label" for="headline" th:text="#{securityCatalogEdit.field.headline}">Headline</label>
+                        <input class="gx-input" type="text" th:field="*{headline}" id="headline" aria-describedby="headlineHint"
+                               th:placeholder="#{securityCatalogEdit.field.headline.placeholder}" />
+                        <span class="gx-hint" id="headlineHint" th:text="#{securityCatalogEdit.field.headline.hint}">If set, this headline is displayed prominently at the top of the assessment details and direct assessment views.</span>
+                    </div>
+
+                    <div class="gx-field">
+                        <label class="gx-label" for="revision"><span th:text="#{securityCatalogEdit.field.revision}">Revision</span><span class="gx-required" aria-hidden="true">*</span></label>
+                        <input class="gx-input" type="text" th:field="*{revision}" id="revision" required />
+                    </div>
+
+                    <div class="gx-field">
+                        <label class="gx-label" for="maturityModelId"><span th:text="#{securityCatalogEdit.field.maturityModel}">Maturity model</span><span class="gx-required" aria-hidden="true">*</span></label>
+                        <select class="gx-select" id="maturityModelId" name="maturityModelId" required>
+                            <option value="" disabled th:selected="${securityCatalog.maturityModel == null}" th:text="#{securityCatalogEdit.field.maturityModel.placeholder}">-- Select one --</option>
+                            <option th:each="maturityModel : ${maturityModels}"
+                                    th:value="${maturityModel.id}"
+                                    th:text="${maturityModel.name}"
+                                    th:selected="${securityCatalog.maturityModel != null and maturityModel.id == securityCatalog.maturityModel.id}">
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="gx-field">
+                        <label class="gx-label" for="reportInstructions" th:text="#{securityCatalogEdit.field.reportInstructions}">Report instructions</label>
+                        <textarea class="gx-textarea" th:field="*{reportInstructions}" id="reportInstructions"
+                                  th:placeholder="#{securityCatalogEdit.field.reportInstructions.placeholder}"></textarea>
+                    </div>
+
+                    <div class="gx-field">
+                        <label class="gx-switch" for="versionManaged">
+                            <input type="checkbox" th:field="*{versionManaged}" id="versionManaged" aria-describedby="versionManagedHint" />
+                            <span class="gx-switch__track" aria-hidden="true"></span>
+                            <span th:text="#{securityCatalogEdit.field.versionManaged}">Version managed</span>
+                        </label>
+                        <span class="gx-hint" id="versionManagedHint" th:text="#{securityCatalogEdit.field.versionManaged.hint}">When enabled, editing security controls in this catalog requires a governance project with change tracking.</span>
+                    </div>
+
+                    <div class="gx-field">
+                        <label class="gx-switch" for="qualifiedFeedbackEnabled">
+                            <input type="checkbox" th:field="*{qualifiedFeedbackEnabled}" id="qualifiedFeedbackEnabled" />
+                            <span class="gx-switch__track" aria-hidden="true"></span>
+                            <span th:text="#{securityCatalogEdit.field.qualifiedFeedback}">Qualified feedback</span>
+                        </label>
+                    </div>
+                </div>
+            </section>
+
+            <section class="gx-card" aria-labelledby="controlsTitle">
+                <div class="gx-card__head">
+                    <div>
+                        <h2 class="gx-card__title" id="controlsTitle" th:text="#{securityCatalogEdit.controls.title}">Security controls</h2>
+                        <p class="gx-card__subtitle" th:text="#{securityCatalogEdit.controls.subtitle}">Tick every control that belongs to this catalog.</p>
+                    </div>
+                    <span class="gx-toolbar__meta" id="controlCount" role="status" aria-live="polite"></span>
+                </div>
+
+                <div class="gx-toolbar" role="search">
+                    <div class="gx-toolbar__row">
+                        <div class="gx-field gx-field--grow">
+                            <label class="gx-label" for="controlFilter" th:text="#{securityCatalogEdit.controls.search}">Search</label>
+                            <div class="gx-search">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-search"/></svg>
+                                <input class="gx-input" type="search" id="controlFilter" autocomplete="off"
+                                       th:placeholder="#{securityCatalogEdit.controls.search.placeholder}" />
+                            </div>
+                        </div>
+                        <div class="gx-field">
+                            <label class="gx-label" for="domainFilter" th:text="#{securityCatalogEdit.controls.domain}">Domain</label>
+                            <select class="gx-select" id="domainFilter">
+                                <option value="" th:text="#{securityCatalogEdit.controls.domain.all}">All domains</option>
+                                <option th:each="domain : ${securityControlDomains}" th:value="${domainStat.index}" th:text="${domain.name}"></option>
+                            </select>
                         </div>
                     </div>
-
-                    <div class="security-controls-table-wrapper">
-                        <table class="security-controls-table">
-                            <tbody>
-                                <th:block th:each="domain : ${securityControlDomains}">
-                                    <tr class="security-controls-domain-header-row">
-                                        <td colspan="3" th:text="${domain.name}"></td>
-                                    </tr>
-                                    <th:block th:each="control : ${domain.securityControls}">
-                                        <tr class="security-control-row" th:data-name="${control.name}" th:data-detail="${control.detail}">
-                                            <td class="security-control-checkbox-cell">
-                                                <input type="checkbox"
-                                                       name="securityControls"
-                                                       th:value="${control.id}"
-                                                       th:checked="${securityCatalog.securityControls != null and securityCatalog.securityControls.contains(control)}" />
-                                            </td>
-                                            <td class="security-control-name-cell" th:text="${control.name}"></td>
-                                            <td class="security-control-detail-cell" th:text="${control.detail}"></td>
-                                        </tr>
-                                    </th:block>
-                                </th:block>
-                            </tbody>
-                        </table>
-                        <div id="noResults" class="no-results-found d-none">
-                            No controls found matching your search.
+                    <div class="gx-toolbar__row">
+                        <div class="gx-field">
+                            <span class="gx-label" id="assignmentLabel" th:text="#{securityCatalogEdit.controls.show}">Show</span>
+                            <div class="gx-segmented" role="group" aria-labelledby="assignmentLabel" id="assignmentFilter">
+                                <button type="button" class="gx-segmented__btn" data-mode="all" aria-pressed="true" th:text="#{common.all}">All</button>
+                                <button type="button" class="gx-segmented__btn" data-mode="selected" aria-pressed="false" th:text="#{securityCatalogEdit.controls.show.selected}">Assigned</button>
+                                <button type="button" class="gx-segmented__btn" data-mode="unselected" aria-pressed="false" th:text="#{securityCatalogEdit.controls.show.unselected}">Not assigned</button>
+                            </div>
+                        </div>
+                        <div class="gx-toolbar__actions">
+                            <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="selectVisible" th:text="#{securityCatalogEdit.controls.selectVisible}">Select all visible</button>
+                            <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="clearVisible" th:text="#{securityCatalogEdit.controls.clearVisible}">Clear visible</button>
+                            <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" id="resetFilters" th:text="#{securityCatalogEdit.controls.reset}">Reset filters</button>
                         </div>
                     </div>
                 </div>
-            </div>
+
+                <div class="gx-card__body">
+                    <div class="gx-checklist gx-sec-checklist" id="controlList">
+                        <fieldset class="gx-sec-group" th:each="domain : ${securityControlDomains}" th:data-domain="${domainStat.index}">
+                            <legend class="gx-sec-group__title" th:text="${domain.name}"></legend>
+                            <label class="gx-check-row gx-sec-control" th:each="control : ${domain.securityControls}"
+                                   th:data-name="${control.name}" th:data-detail="${control.detail}"
+                                   th:data-reference="${control.reference}" th:data-tag="${control.tag}">
+                                <input type="checkbox" name="securityControls"
+                                       th:value="${control.id}"
+                                       th:checked="${securityCatalog.securityControls != null and securityCatalog.securityControls.contains(control)}" />
+                                <span class="gx-sec-control__text">
+                                    <span class="gx-sec-control__name" th:text="${control.name}"></span>
+                                    <span class="gx-sec-control__detail" th:text="${control.detail}"></span>
+                                </span>
+                            </label>
+                        </fieldset>
+                        <div id="noResults" class="gx-empty gx-empty--compact" role="status" hidden>
+                            <p th:text="#{securityCatalogEdit.controls.noResults}">No controls found matching your filters.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
         </div>
 
-        <div class="form-actions" style="margin-top:1.5em;">
-            <button type="submit" class="btn-submit">Save</button>
-            <a href="/security-catalog/list" class="btn-cancel">Cancel</a>
+        <div class="gx-form-actions">
+            <a href="/security-catalog/list" class="gx-btn gx-btn--secondary" th:text="#{common.cancel}">Cancel</a>
+            <button type="submit" class="gx-btn gx-btn--primary" th:text="#{common.save}">Save</button>
         </div>
     </form>
+</main>
 
-    <!-- Success Message -->
-    <div th:if="${success}" class="success-message">
-        Security Catalog saved successfully!
-    </div>
-</div>
-
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const filterInput = document.getElementById('controlFilter');
-        const controlRows = document.querySelectorAll('.security-control-row');
-        const domainRows = document.querySelectorAll('.security-controls-domain-header-row');
-        const noResultsDiv = document.getElementById('noResults');
-        const table = document.querySelector('.security-controls-table');
-
-        filterInput.addEventListener('keyup', function() {
-            const filterText = filterInput.value.toLowerCase().trim();
-            let visibleCount = 0;
-            const visibleDomains = new Set();
-
-            // First pass: determine which rows match and which domains are visible
-            controlRows.forEach(row => {
-                const name = row.getAttribute('data-name').toLowerCase();
-                const detail = row.getAttribute('data-detail').toLowerCase();
-                const matches = filterText === '' || name.includes(filterText) || detail.includes(filterText);
-                
-                if (matches) {
-                    row.classList.remove('hidden');
-                    visibleCount++;
-                    // Mark all parent domains as visible
-                    let prevElement = row.previousElementSibling;
-                    while (prevElement) {
-                        if (prevElement.classList.contains('security-controls-domain-header-row')) {
-                            visibleDomains.add(prevElement);
-                            break;
-                        }
-                        prevElement = prevElement.previousElementSibling;
-                    }
-                } else {
-                    row.classList.add('hidden');
-                }
-            });
-
-            // Show/hide domain headers
-            domainRows.forEach(domainRow => {
-                if (visibleDomains.has(domainRow)) {
-                    domainRow.style.display = '';
-                } else {
-                    domainRow.style.display = 'none';
-                }
-            });
-
-            // Show/hide no results message
-            if (visibleCount === 0 && filterText !== '') {
-                noResultsDiv.style.display = 'block';
-            } else {
-                noResultsDiv.style.display = 'none';
-            }
-        });
-    });
-</script>
+<script th:src="@{/ui/pages/edit-security-catalog.js(v=${appVersion})}"></script>
 </body>
 </html>
-

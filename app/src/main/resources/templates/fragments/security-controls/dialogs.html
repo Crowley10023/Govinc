@@ -1,0 +1,55 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  Dialogs of /security-control/list: version history, delete error, match details of the import wizard.
+  Behaviour: static/ui/pages/security-controls.js (history, delete) and security-controls-import.js (match details).
+-->
+<th:block th:fragment="dialogs">
+    <dialog id="historyDialog" class="gx gx-modal gx-modal--lg gx-sc-dialog" aria-labelledby="historyDialogTitle">
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="historyDialogTitle" th:text="#{securityControls.history.title}">Version history</h2>
+            <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}">
+                <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+            </button>
+        </div>
+        <div class="gx-modal__body" id="historyContent" aria-live="polite"></div>
+        <div class="gx-modal__foot">
+            <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.close}">Close</button>
+        </div>
+    </dialog>
+
+    <dialog id="deleteErrorDialog" class="gx gx-modal gx-modal--danger" aria-labelledby="deleteErrorTitle" aria-describedby="deleteErrorMessage">
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="deleteErrorTitle" th:text="#{securityControls.delete.error.title}">Cannot delete this security control</h2>
+        </div>
+        <div class="gx-modal__body">
+            <p class="gx-modal__text gx-sc-wrap" id="deleteErrorMessage"></p>
+            <p class="gx-hint" id="deleteErrorTip" hidden></p>
+        </div>
+        <div class="gx-modal__foot">
+            <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.close}">Close</button>
+        </div>
+    </dialog>
+
+    <dialog id="matchDetailModal" class="gx gx-modal gx-modal--lg gx-sc-dialog" aria-labelledby="matchDialogTitle">
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="matchDialogTitle" th:text="#{securityControls.match.title}">Matched security control details</h2>
+            <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}">
+                <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+            </button>
+        </div>
+        <div class="gx-modal__body">
+            <div id="matchDetailContent"></div>
+            <div class="gx-alert gx-alert--info">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-info"/></svg>
+                <div class="gx-alert__body" th:text="#{securityControls.match.hint}">This is the suggested control to merge with your imported control. You can confirm this action in the import wizard.</div>
+            </div>
+        </div>
+        <div class="gx-modal__foot">
+            <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.close}">Close</button>
+        </div>
+    </dialog>
+</th:block>
+</body>
+</html>

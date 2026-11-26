@@ -59,6 +59,19 @@ public class AssessmentDirectController {
     @Autowired
     private QualifiedFeedbackService qualifiedFeedbackService;
 
+    @Autowired
+    private DirectGuideRateLimiter directGuideRateLimiter;
+
+    @Autowired
+    private com.govinc.i18n.Messages msg;
+
+    private String t(String key, String fallback, Object... args) {
+        if (msg != null) {
+            return msg.getOrDefault(key, fallback, args);
+        }
+        return args.length == 0 ? fallback : java.text.MessageFormat.format(fallback, args);
+    }
+
     private static final String UNLOCK_SESSION_ATTR_PREFIX = "assessmentDirectUnlocked_";
 
     // Server-side password gate: a password-protected obfuscated URL is only considered
@@ -69,7 +82,18 @@ public class AssessmentDirectController {
         if (password == null || password.trim().isEmpty()) {
             return true;
         }
-        return Boolean.TRUE.equals(session.getAttribute(UNLOCK_SESSION_ATTR_PREFIX + urlEntity.getUrl()));
+        return unlockToken(password).equals(session.getAttribute(UNLOCK_SESSION_ATTR_PREFIX + urlEntity.getUrl()));
+    }
+
+    // The session remembers a fingerprint of the password it unlocked: when the password is changed or reset,
+    // sessions that unlocked the old one are locked again.
+    private static String unlockToken(String password) {
+        try {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            return java.util.HexFormat.of().formatHex(digest.digest(password.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private org.springframework.http.ResponseEntity<Map<String, Object>> passwordRequiredResponse() {
@@ -153,6 +177,8 @@ public class AssessmentDirectController {
                 Map<String, Object> am = new HashMap<>();
                 am.put("id", ans.getId());
                 am.put("answer", ans.getAnswer());
+                am.put("rating", ans.getRating());
+                am.put("description", ans.getDescription());
                 return am;
             }).collect(Collectors.toList());
             out.put("maturityAnswers", maturityList);
@@ -382,10 +408,13 @@ public class AssessmentDirectController {
         if (isValid) {
             // Record the unlock server-side so every other endpoint (alldata/answer/comment/
             // ping/events/finalize) is actually gated, not just the client-side UI.
-            session.setAttribute(UNLOCK_SESSION_ATTR_PREFIX + obfuscatedId, Boolean.TRUE);
+            String storedPassword = maybeUrl.get().getPassword();
+            if (storedPassword != null && !storedPassword.trim().isEmpty()) {
+                session.setAttribute(UNLOCK_SESSION_ATTR_PREFIX + obfuscatedId, unlockToken(storedPassword));
+            }
             return org.springframework.http.ResponseEntity.ok(java.util.Map.of("success", true));
         } else {
-            return org.springframework.http.ResponseEntity.status(401).body(java.util.Map.of("error", "Invalid password"));
+            return org.springframework.http.ResponseEntity.status(401).body(java.util.Map.of("error", t("srv.assessment.direct.invalidPassword", "Invalid password")));
         }
     }
 
@@ -433,11 +462,49 @@ public class AssessmentDirectController {
         }
     }
 
-    // Public AI Guide: generate guide questions (no authentication required)
-    @PostMapping("/assessment-direct/guide/questions")
+    private static org.springframework.http.ResponseEntity<Map<String, Object>> guideError(int status, String message) {
+        return org.springframework.http.ResponseEntity.status(status).body(Map.of("success", false, "message", message));
+    }
+
+    // Every public AI guide call must carry the direct-link token and pass the same gates as the other
+    // direct endpoints (valid, not expired, password unlocked) plus guide visibility, OPEN status and a rate limit.
+    private org.springframework.http.ResponseEntity<Map<String, Object>> checkGuideAccess(
+            String obfuscatedId, jakarta.servlet.http.HttpSession session, jakarta.servlet.http.HttpServletRequest httpRequest) {
+        Optional<AssessmentUrls> maybeUrl = assessmentUrlsService.findByObfuscated(obfuscatedId);
+        if (maybeUrl.isEmpty() || maybeUrl.get().getAssessment() == null) {
+            return guideError(404, t("srv.assessment.direct.linkInvalid", "This link is invalid or has expired."));
+        }
+        AssessmentUrls urlEntity = maybeUrl.get();
+        Assessment assessment = urlEntity.getAssessment();
+        LocalDate expiry = assessment.getUrlExpirationDate();
+        if (expiry != null && !LocalDate.now().isBefore(expiry)) {
+            return guideError(410, t("srv.assessment.direct.linkInvalid", "This link is invalid or has expired."));
+        }
+        if (!isAssessmentUnlocked(session, urlEntity)) {
+            return guideError(401, t("srv.assessment.direct.passwordRequired", "Please enter the password for this link first."));
+        }
+        if (!assessment.isGuideVisibleInDirect()) {
+            return guideError(403, t("srv.assessment.direct.guideUnavailable", "The AI guide is not available for this assessment."));
+        }
+        if (assessment.getStatus() != AssessmentStatus.OPEN) {
+            return guideError(423, t("srv.assessment.direct.notOpen", "Assessment is not open (current status: {0})", String.valueOf(assessment.getStatus())));
+        }
+        if (!directGuideRateLimiter.tryAcquire(obfuscatedId + "|" + httpRequest.getRemoteAddr())) {
+            return guideError(429, t("srv.ai.rateLimited", "Too many AI requests. Please wait a few minutes and try again."));
+        }
+        return null;
+    }
+
+    // Public AI Guide: generate guide questions (direct-link token required)
+    @PostMapping("/assessment-direct/{obfuscatedId}/guide/questions")
     @org.springframework.web.bind.annotation.ResponseBody
-    public Map<String, Object> generateDirectGuideQuestions(
-            @org.springframework.web.bind.annotation.RequestBody Map<String, Object> request) {
+    public org.springframework.http.ResponseEntity<Map<String, Object>> generateDirectGuideQuestions(
+            @PathVariable String obfuscatedId,
+            @org.springframework.web.bind.annotation.RequestBody Map<String, Object> request,
+            jakarta.servlet.http.HttpSession session,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        org.springframework.http.ResponseEntity<Map<String, Object>> denied = checkGuideAccess(obfuscatedId, session, httpRequest);
+        if (denied != null) return denied;
         Object controlIdObj = request.get("controlId");
         Long controlId = controlIdObj instanceof Number
                 ? ((Number) controlIdObj).longValue()
@@ -445,17 +512,22 @@ public class AssessmentDirectController {
         String controlName = (String) request.get("controlName");
         String controlDetail = (String) request.get("controlDetail");
         if (controlId == null || controlName == null || controlName.isBlank()) {
-            return Map.of("success", false, "message", "controlId and controlName are required");
+            return guideError(400, "controlId and controlName are required");
         }
-        return answeringGuideService.getAnsweringGuide(controlId, controlName, controlDetail);
+        return org.springframework.http.ResponseEntity.ok(answeringGuideService.getAnsweringGuide(controlId, controlName, controlDetail));
     }
 
-    // Public AI Guide: propose maturity answer from guide answers (no authentication required)
-    @PostMapping("/assessment-direct/guide/answer")
+    // Public AI Guide: propose maturity answer from guide answers (direct-link token required)
+    @PostMapping("/assessment-direct/{obfuscatedId}/guide/answer")
     @org.springframework.web.bind.annotation.ResponseBody
     @SuppressWarnings("unchecked")
-    public Map<String, Object> proposeDirectGuideAnswer(
-            @org.springframework.web.bind.annotation.RequestBody Map<String, Object> request) {
+    public org.springframework.http.ResponseEntity<Map<String, Object>> proposeDirectGuideAnswer(
+            @PathVariable String obfuscatedId,
+            @org.springframework.web.bind.annotation.RequestBody Map<String, Object> request,
+            jakarta.servlet.http.HttpSession session,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        org.springframework.http.ResponseEntity<Map<String, Object>> denied = checkGuideAccess(obfuscatedId, session, httpRequest);
+        if (denied != null) return denied;
         Object controlIdObj = request.get("controlId");
         Long controlId = controlIdObj instanceof Number
                 ? ((Number) controlIdObj).longValue()
@@ -468,25 +540,32 @@ public class AssessmentDirectController {
         List<String> answers = (List<String>) request.get("answers");
         List<Map<String, Object>> maturityModelAnswers = (List<Map<String, Object>>) request.get("maturityModelAnswers");
         if (controlId == null) {
-            return Map.of("success", false, "message", "controlId is required");
+            return guideError(400, "controlId is required");
         }
-        return answeringGuideService.proposeAnswerFromGuide(controlId, securityCatalogId, questions, answers, maturityModelAnswers);
+        return org.springframework.http.ResponseEntity.ok(
+                answeringGuideService.proposeAnswerFromGuide(controlId, securityCatalogId, questions, answers, maturityModelAnswers));
     }
 
-    // Public AI Guide: generate answer summary comment (no authentication required)
-    @PostMapping("/assessment-direct/guide/summary")
+    // Public AI Guide: generate answer summary comment (direct-link token required)
+    @PostMapping("/assessment-direct/{obfuscatedId}/guide/summary")
     @org.springframework.web.bind.annotation.ResponseBody
     @SuppressWarnings("unchecked")
-    public Map<String, Object> generateDirectGuideSummary(
-            @org.springframework.web.bind.annotation.RequestBody Map<String, Object> request) {
+    public org.springframework.http.ResponseEntity<Map<String, Object>> generateDirectGuideSummary(
+            @PathVariable String obfuscatedId,
+            @org.springframework.web.bind.annotation.RequestBody Map<String, Object> request,
+            jakarta.servlet.http.HttpSession session,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        org.springframework.http.ResponseEntity<Map<String, Object>> denied = checkGuideAccess(obfuscatedId, session, httpRequest);
+        if (denied != null) return denied;
         String controlName = (String) request.get("controlName");
         List<String> questions = (List<String>) request.get("questions");
         List<String> answers = (List<String>) request.get("answers");
         String proposedAnswer = (String) request.get("proposedAnswer");
         if (controlName == null || controlName.isBlank()) {
-            return Map.of("success", false, "message", "controlName is required");
+            return guideError(400, "controlName is required");
         }
-        return answeringGuideService.generateAnswerSummary(controlName, questions, answers, proposedAnswer);
+        return org.springframework.http.ResponseEntity.ok(
+                answeringGuideService.generateAnswerSummary(controlName, questions, answers, proposedAnswer));
     }
 
     // ---- SSE live-update subscription (public, with anonymous presence) ----
@@ -661,7 +740,8 @@ public class AssessmentDirectController {
         // Tamper-safe: only OPEN assessments can be moved to REVIEW
         if (assessment.getStatus() != AssessmentStatus.OPEN) {
             return org.springframework.http.ResponseEntity.status(org.springframework.http.HttpStatus.CONFLICT)
-                    .body(Map.of("success", false, "reason", "Assessment is not open (current status: " + assessment.getStatus() + ")"));
+                    .body(Map.of("success", false, "reason", t("srv.assessment.direct.notOpen",
+                            "Assessment is not open (current status: {0})", String.valueOf(assessment.getStatus()))));
         }
 
         // Require at least one answered control before allowing review
@@ -670,7 +750,7 @@ public class AssessmentDirectController {
             .filter(a -> !Boolean.TRUE.equals(a.getIsNotApplicable()) && a.getMaturityAnswer() != null).count()).orElse(0L);
         if (answeredControls == 0) {
             return org.springframework.http.ResponseEntity.status(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY)
-                    .body(Map.of("success", false, "reason", "Please answer at least one control before submitting for review."));
+                    .body(Map.of("success", false, "reason", t("srv.assessment.direct.answerOne", "Please answer at least one control before submitting for review.")));
         }
 
         // Move assessment to REVIEW state so the IS Manager can review before closing

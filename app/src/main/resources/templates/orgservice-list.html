@@ -1,98 +1,92 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title>Org Service List</title>    <meta name="_csrf" th:content="${_csrf.token}"/>
-    <meta name="_csrf_header" th:content="${_csrf.headerName}"/>
-    <script>
-      function getCsrfHeader() {
-        var header = document.querySelector('meta[name="_csrf_header"]');
-        var token = document.querySelector('meta[name="_csrf"]');
-        return header && token ? {[header.content]: token.content} : {};
-      }
-      function confirmDeleteOrgService(orgServiceId, orgServiceName) {
-          document.getElementById('deleteModal').style.display = 'flex';
-          document.getElementById('modal-delete-msg').innerText = 'Delete Org Service "' + orgServiceName + '" and all its assessments?';
-          var confirmBtn = document.getElementById('modal-confirm-delete');
-          confirmBtn.disabled = false;
-          confirmBtn.onclick = function() {
-              confirmBtn.disabled = true;
-              fetch('/orgservices/' + orgServiceId, {
-                method: 'DELETE',
-                headers: getCsrfHeader()
-              })
-                .then(function(r) {
-                  if (!r.ok) throw new Error('Failed to delete');
-                  window.location.reload();
-                })
-                .catch(function(err) {
-                  confirmBtn.disabled = false;
-                  alert('Error deleting Org Service: ' + err);
-                });
-          };
-      }
-      function closeModal() {
-        document.getElementById('deleteModal').style.display = 'none';
-      }
-    </script>
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{orgServices.list.pageTitle}">Org services</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <div class="orgservice-header">
-        <h1 class="page-title">Org Services</h1>
-        <a th:href="@{'/orgservices/create'}" class="btn-action">+ Create New Org Service</a>
-    </div>
 
-    <table class="table card">
-        <thead>
-            <tr>
-                <th>Name</th>
-                <th>Description</th>
-                <th>Org Units</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr th:each="orgService : ${orgServices}">
-                <td th:text="${orgService.name}"></td>
-                <td th:text="${orgService.description != null} ? ${orgService.description} : ''"></td>
-                <td>
-                    <span th:each="unit, s : ${orgService.orgUnits}">
-                        <span th:text="${unit.name}"></span><span th:unless="${s.last}">, </span>
-                    </span>
-                    <span th:if="${orgService.orgUnits.isEmpty()}" class="text-muted">—</span>
-                </td>
-                <td class="td-actions">
-                    <a th:href="@{'/orgservices/edit/' + ${orgService.id}}" class="btn-edit">Edit</a>
-                    <a th:href="@{|/orgservice-assessment/edit/${orgService.id}|}" class="btn-action">Assess</a>
-                    <button type="button" class="btn-danger"
-                            th:attr="data-orgservice-id=${orgService.id},data-orgservice-name=${orgService.name}"
-                            onclick="confirmDeleteOrgService(this.getAttribute('data-orgservice-id'), this.getAttribute('data-orgservice-name'))">
-                        Delete
-                    </button>
-                </td>
-            </tr>
-        </tbody>
-    </table>
-
-    <!-- Empty state message -->
-    <div th:if="${orgServices.isEmpty()}" class="no-results-found">
-        <p>No org services found. <a th:href="@{'/orgservices/create'}">Create one now</a></p>
-    </div>
-
-    <!-- Delete Confirmation Modal -->
-    <div id="deleteModal" class="modal-bg">
-      <div class="modal-popup-confirmation">
-        <h3>Confirm Delete</h3>
-        <p id="modal-delete-msg">Are you sure?</p>
-        <div class="modal-btn-row">
-            <button id="modal-confirm-delete" class="btn-danger">Yes, delete</button>
-            <button type="button" class="btn-cancel" onclick="closeModal()">Cancel</button>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{orgServices.list.pageTitle}">Org services</h1>
+            <p class="gx-page-header__subtitle" th:text="#{orgServices.list.subtitle}">Services provided by organization units and assessed for their security posture.</p>
         </div>
-      </div>
-    </div>
-</div>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--primary" th:href="@{/orgservices/create}">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{orgServices.action.create}">Create org service</span>
+            </a>
+        </div>
+    </header>
+
+    <section class="gx-card" aria-labelledby="orgServicesTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="orgServicesTitle" th:text="#{orgServices.list.title}">All org services</h2>
+            </div>
+            <span class="gx-toolbar__meta" th:text="#{orgServices.count(${#lists.size(orgServices)})}"></span>
+        </div>
+
+        <div th:if="${#lists.isEmpty(orgServices)}" class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-layers"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{orgServices.empty.title}">No org services found</h3>
+            <p th:text="#{orgServices.empty.text}">Create an org service to assess it.</p>
+            <a class="gx-btn gx-btn--primary" th:href="@{/orgservices/create}" th:text="#{orgServices.empty.action}">Create one now</a>
+        </div>
+
+        <div th:if="${not #lists.isEmpty(orgServices)}" class="gx-table-wrap">
+            <table class="gx-table" id="orgServicesTable" data-gx-sortable>
+                <caption class="gx-sr-only" th:text="#{orgServices.list.title}">All org services</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" data-sort="text" th:text="#{orgServices.col.name}">Name</th>
+                        <th scope="col" data-sort="text" th:text="#{orgServices.col.description}">Description</th>
+                        <th scope="col" th:text="#{orgServices.col.orgUnits}">Org units</th>
+                        <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="orgService : ${orgServices}">
+                        <td class="gx-table__primary" th:text="${orgService.name}"></td>
+                        <td th:text="${orgService.description != null} ? ${orgService.description} : ''"></td>
+                        <td>
+                            <span th:each="unit, s : ${orgService.orgUnits}">
+                                <span th:text="${unit.name}"></span><span th:unless="${s.last}">, </span>
+                            </span>
+                            <span th:if="${orgService.orgUnits.isEmpty()}">—</span>
+                        </td>
+                        <td class="gx-table__actions">
+                            <a class="gx-btn gx-btn--ghost gx-btn--sm" th:href="@{'/orgservices/edit/' + ${orgService.id}}"
+                               th:aria-label="#{orgServices.action.editNamed(${orgService.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>
+                                <span th:text="#{common.edit}">Edit</span>
+                            </a>
+                            <a class="gx-btn gx-btn--ghost gx-btn--sm" th:href="@{|/orgservice-assessment/edit/${orgService.id}|}"
+                               th:aria-label="#{orgServices.action.assessNamed(${orgService.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-clipboard"/></svg>
+                                <span th:text="#{orgServices.action.assess}">Assess</span>
+                            </a>
+                            <button type="button" class="gx-btn gx-btn--danger-ghost gx-btn--sm" data-gx-delete
+                                    th:data-id="${orgService.id}" th:data-name="${orgService.name}"
+                                    th:aria-label="#{orgServices.action.deleteNamed(${orgService.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                                <span th:text="#{common.delete}">Delete</span>
+                            </button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<script th:src="@{/ui/pages/orgservice-list.js(v=${appVersion})}"></script>
 </body>
 </html>

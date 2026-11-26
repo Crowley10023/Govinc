@@ -1,0 +1,255 @@
+/*
+ * statistics.js - /statistics dashboard: loads /api/dashboard, fills KPIs and tables and draws the
+ * Chart.js charts with GX design tokens (read from CSS custom properties) and localised texts.
+ */
+(function () {
+  'use strict';
+
+  var root = document.getElementById('gx-main');
+  var statusEl = document.getElementById('statsStatus');
+  var errorBox = document.getElementById('statsError');
+
+  function el(id) { return document.getElementById(id); }
+
+  function tokens() {
+    return GX.theme.chartColors();
+  }
+
+  function formatDate(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+    if (!m) return iso || '';
+    var date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    try {
+      return date.toLocaleDateString(document.documentElement.lang || undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    } catch (e) {
+      return iso;
+    }
+  }
+
+  function statusLabel(status) {
+    if (!status) return '';
+    var label = root.getAttribute('data-status-' + String(status).toLowerCase());
+    return label || status;
+  }
+
+  function statusTone(status) {
+    switch (status) {
+      case 'OPEN': return 'info';
+      case 'REVIEW': return 'warning';
+      case 'COMPLETED': return 'success';
+      default: return 'neutral';
+    }
+  }
+
+  function clear(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function cell(text, className) {
+    var td = document.createElement('td');
+    if (className) td.className = className;
+    td.textContent = text;
+    return td;
+  }
+
+  function messageRow(tbody, colspan, text) {
+    var tr = document.createElement('tr');
+    var td = cell(text, 'gx-hint');
+    td.setAttribute('colspan', String(colspan));
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  }
+
+  function noData() { return GX.t('statistics.noData', 'No data'); }
+
+  function chartDefaults(colors) {
+    Chart.defaults.color = colors.text;
+    Chart.defaults.borderColor = colors.grid;
+    Chart.defaults.font.family = window.getComputedStyle(document.body).fontFamily;
+  }
+
+  function reducedMotion() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function barOptions(colors, datasetLabel, horizontal) {
+    var valueAxis = { beginAtZero: true, ticks: { precision: 0 }, grid: { color: colors.grid } };
+    var categoryAxis = { grid: { display: false } };
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      indexAxis: horizontal ? 'y' : 'x',
+      animation: reducedMotion() ? false : undefined,
+      scales: horizontal ? { x: valueAxis, y: categoryAxis } : { x: categoryAxis, y: valueAxis },
+      plugins: {
+        legend: { display: true, position: 'bottom', labels: { boxWidth: 12 } },
+        tooltip: {
+          callbacks: {
+            label: function (ctx) {
+              var value = horizontal ? ctx.parsed.x : ctx.parsed.y;
+              return GX.t('statistics.tooltip.assessments', 'Assessments: {0}', [value]);
+            }
+          }
+        }
+      }
+    };
+  }
+
+  var drawn = {};
+
+  function drawBarChart(canvasId, labels, values, datasetLabel, colorKey, horizontal) {
+    var canvas = el(canvasId);
+    if (typeof Chart === 'undefined' || !canvas) return;
+    drawn[canvasId] = [canvasId, labels, values, datasetLabel, colorKey, horizontal];
+    var colors = tokens();
+    chartDefaults(colors);
+    var existing = Chart.getChart(canvas);
+    if (existing) existing.destroy();
+    new Chart(canvas, {
+      type: 'bar',
+      data: { labels: labels, datasets: [{ label: datasetLabel, data: values, backgroundColor: colors[colorKey], borderRadius: 4, maxBarThickness: 36 }] },
+      options: barOptions(colors, datasetLabel, horizontal)
+    });
+  }
+
+  document.addEventListener('gx:themechange', function () {
+    Object.keys(drawn).forEach(function (id) { drawBarChart.apply(null, drawn[id]); });
+  });
+
+  function maxIndex(values) {
+    var best = 0;
+    values.forEach(function (v, i) { if (v > values[best]) best = i; });
+    return best;
+  }
+
+  function renderMonthly(monthly) {
+    var rows = el('monthlyTable').querySelector('tbody');
+    var summary = el('monthlySummary');
+    var canvas = el('monthlyChart');
+    clear(rows);
+    if (!monthly || !monthly.length) {
+      messageRow(rows, 2, noData());
+      summary.textContent = noData();
+      canvas.setAttribute('aria-label', noData());
+      return;
+    }
+    var labels = monthly.map(function (m) { return m.label; });
+    var values = monthly.map(function (m) { return m.count; });
+    var total = values.reduce(function (a, b) { return a + b; }, 0);
+
+    monthly.forEach(function (m) {
+      var tr = document.createElement('tr');
+      tr.appendChild(cell(m.label));
+      tr.appendChild(cell(String(m.count), 'gx-table__num'));
+      rows.appendChild(tr);
+    });
+
+    var text;
+    if (total === 0) {
+      text = GX.t('statistics.monthly.summaryNone', 'No assessments were created in the last 12 months.');
+    } else {
+      var top = maxIndex(values);
+      text = GX.t('statistics.monthly.summary', '{0} assessments created in the last 12 months; the most in {1} ({2}).', [total, labels[top], values[top]]);
+    }
+    summary.textContent = text;
+    canvas.setAttribute('aria-label', GX.t('statistics.monthly.aria', 'Bar chart of assessments created per month. {0}', [text]));
+    drawBarChart('monthlyChart', labels, values, GX.t('statistics.chart.created', 'Assessments created'), 'brand', false);
+  }
+
+  function renderDistribution(distribution) {
+    var rows = el('distributionTable').querySelector('tbody');
+    var summary = el('distributionSummary');
+    var canvas = el('distributionChart');
+    var wrap = el('distributionWrap');
+    clear(rows);
+    if (!distribution || !distribution.length) {
+      messageRow(rows, 2, noData());
+      summary.textContent = noData();
+      wrap.classList.add('gx-hidden');
+      return;
+    }
+    var labels = distribution.map(function (d) {
+      return d.catalogName || GX.t('statistics.catalogFallback', 'Catalog #{0}', [d.catalogId || '']);
+    });
+    var values = distribution.map(function (d) { return d.count; });
+
+    distribution.forEach(function (d, i) {
+      var tr = document.createElement('tr');
+      tr.appendChild(cell(labels[i]));
+      tr.appendChild(cell(String(d.count), 'gx-table__num'));
+      rows.appendChild(tr);
+    });
+
+    var top = maxIndex(values);
+    var text = GX.t('statistics.distribution.summary', '{0} security catalogs; the most assessments: {1} ({2}).', [distribution.length, labels[top], values[top]]);
+    summary.textContent = text;
+    canvas.setAttribute('aria-label', GX.t('statistics.distribution.aria', 'Bar chart of assessments per security catalog. {0}', [text]));
+    wrap.style.height = Math.max(180, distribution.length * 34 + 70) + 'px';
+    drawBarChart('distributionChart', labels, values, GX.t('statistics.chart.assessments', 'Assessments'), 'info', true);
+  }
+
+  function renderRecent(recent) {
+    var rows = el('recentTable').querySelector('tbody');
+    clear(rows);
+    if (!recent || !recent.length) {
+      messageRow(rows, 4, GX.t('statistics.recent.none', 'No recent assessments'));
+      return;
+    }
+    recent.forEach(function (a) {
+      var tr = document.createElement('tr');
+      var nameCell = document.createElement('td');
+      nameCell.className = 'gx-table__primary';
+      var link = document.createElement('a');
+      link.href = '/assessment/' + encodeURIComponent(a.id == null ? '' : a.id);
+      link.textContent = a.name || GX.t('statistics.assessmentFallback', 'Assessment #{0}', [a.id == null ? '' : a.id]);
+      nameCell.appendChild(link);
+      tr.appendChild(nameCell);
+      tr.appendChild(cell(a.catalogName || '—'));
+      tr.appendChild(cell(a.creationDate ? formatDate(a.creationDate) : '—'));
+      var statusCell = document.createElement('td');
+      if (a.status) {
+        var badge = document.createElement('span');
+        badge.className = 'gx-badge gx-badge--' + statusTone(a.status);
+        badge.textContent = statusLabel(a.status);
+        statusCell.appendChild(badge);
+      }
+      tr.appendChild(statusCell);
+      rows.appendChild(tr);
+    });
+  }
+
+  function render(data) {
+    el('assessmentsCount').textContent = data.assessmentsCount != null ? data.assessmentsCount : '0';
+    el('maturityAnswers').textContent = data.maturityAnswers != null ? data.maturityAnswers : '0';
+    el('catalogsCount').textContent = data.distribution && data.distribution.length ? data.distribution.length : '0';
+    var latest = data.recentAssessments && data.recentAssessments.length ? data.recentAssessments[0].creationDate : null;
+    el('recentSummary').textContent = latest ? formatDate(latest) : '—';
+
+    renderMonthly(data.monthlyCreatedAssessments);
+    renderDistribution(data.distribution);
+    renderRecent(data.recentAssessments);
+  }
+
+  GX.fetch('/api/dashboard', { headers: { 'Accept': 'application/json' } })
+    .then(function (response) {
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      return response.json();
+    })
+    .then(function (data) {
+      render(data);
+      statusEl.textContent = GX.t('statistics.status.loaded', 'Statistics loaded.');
+    })
+    .catch(function () {
+      statusEl.textContent = '';
+      errorBox.classList.remove('gx-hidden');
+      ['monthlySummary', 'distributionSummary'].forEach(function (id) { el(id).textContent = ''; });
+      ['monthlyTable', 'distributionTable', 'recentTable'].forEach(function (id) {
+        var rows = el(id).querySelector('tbody');
+        clear(rows);
+        messageRow(rows, id === 'recentTable' ? 4 : 2, noData());
+      });
+      el('distributionWrap').classList.add('gx-hidden');
+      el('monthlyChart').parentNode.classList.add('gx-hidden');
+      GX.toast(GX.t('statistics.error.loadFailed', 'Statistics could not be loaded.'), 'danger');
+    });
+})();

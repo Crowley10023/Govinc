@@ -1,6 +1,7 @@
 package com.govinc.service;
 
 import com.govinc.entity.GeneralConfig;
+import com.govinc.i18n.I18nService;
 import com.govinc.repository.GeneralConfigRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -15,8 +16,16 @@ public class GeneralConfigService {
     @Autowired
     private GeneralConfigRepository generalConfigRepository;
 
+    @Autowired(required = false)
+    private I18nService i18nService;
+
     private volatile int cachedTimeoutMinutes = 30;
     private volatile boolean initialized = false;
+
+    /** Returns the configured default UI language tag, or null when none is set. */
+    public String getDefaultLanguage() {
+        return getOrCreate().getDefaultLanguage();
+    }
 
     /** Returns the configured session timeout in minutes (cached). */
     public int getSessionTimeoutMinutes() {
@@ -33,8 +42,10 @@ public class GeneralConfigService {
 
     /** Forces a reload of the cached config from the database. */
     public void refresh() {
-        generalConfigRepository.findByConfigKey("default").ifPresent(c ->
-                cachedTimeoutMinutes = c.getSessionTimeoutMinutes());
+        generalConfigRepository.findByConfigKey("default").ifPresent(c -> {
+            cachedTimeoutMinutes = c.getSessionTimeoutMinutes();
+            if (i18nService != null) i18nService.setConfiguredDefault(c.getDefaultLanguage());
+        });
         initialized = true;
     }
 

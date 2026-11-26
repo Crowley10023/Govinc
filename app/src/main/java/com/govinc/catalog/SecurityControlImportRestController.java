@@ -85,6 +85,8 @@ public class SecurityControlImportRestController {
             System.out.println("========================================\n");
             return ResponseEntity.ok(results);
             
+        } catch (com.govinc.util.OpenAIUtil.AiUnavailableException e) {
+            throw e;
         } catch (Exception e) {
             System.err.println("\n========================================");
             System.err.println("[API ERROR] Error analyzing controls: " + e.getMessage());
@@ -124,6 +126,8 @@ public class SecurityControlImportRestController {
             
             return ResponseEntity.ok(result);
             
+        } catch (com.govinc.util.OpenAIUtil.AiUnavailableException e) {
+            throw e;
         } catch (Exception e) {
             System.err.println("\n========================================");
             System.err.println("[API ERROR] Error analyzing single control: " + e.getMessage());

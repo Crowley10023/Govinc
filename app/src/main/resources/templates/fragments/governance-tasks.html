@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  Shared governance task markup (used by governance-tasks.html and governance-project-detail.html).
+  Behaviour: static/ui/pages/governance-task-common.js, styles: static/ui/pages/governance-tasks.css.
+  Model attribute "statuses" (TaskStatus[]) is required by statusMenu and taskDialog.
+-->
+
+<!-- One task as gx-task item. showProject: show requestor and project (tasks overview); returnUrl: back link of the control editor -->
+<article th:fragment="taskItem(task, showProject, returnUrl)" class="gx-task gx-task--row" data-gx-task
+         th:with="taskStatus=${task.status != null ? task.status.name() : 'IDENTIFIED'},
+                  overdue=${task.dueDate != null and (task.status == null or task.status.name() != 'DONE') and task.dueDate.isBefore(#temporals.createToday())}"
+         th:data-task-id="${task.id}"
+         th:data-status="${taskStatus}"
+         th:data-title="${task.title}"
+         th:data-description="${task.description}"
+         th:data-user-id="${task.assignedUser != null ? task.assignedUser.id : ''}"
+         th:data-project-id="${task.project != null ? task.project.id : ''}"
+         th:data-control-id="${task.securityControl != null ? task.securityControl.id : ''}"
+         th:data-catalog-id="${task.securityCatalog != null ? task.securityCatalog.id : ''}"
+         th:data-assessment-id="${task.assessment != null ? task.assessment.id : ''}"
+         th:data-due-date="${task.dueDate != null ? #temporals.format(task.dueDate, 'yyyy-MM-dd') : ''}">
+    <div class="gx-task__head">
+        <button type="button" class="gx-task__title" data-gx-task-edit th:text="${task.title}">Task</button>
+        <div class="gx-task__actions">
+            <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" data-gx-task-edit
+                    th:aria-label="#{govTasks.item.editNamed(${task.title})}">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>
+                <span th:text="#{common.edit}">Edit</span>
+            </button>
+            <button type="button" class="gx-btn gx-btn--danger-ghost gx-btn--sm" data-gx-task-delete
+                    th:aria-label="#{govTasks.item.deleteNamed(${task.title})}">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                <span th:text="#{common.delete}">Delete</span>
+            </button>
+        </div>
+    </div>
+    <div class="gx-task__meta">
+        <span class="gx-statusmenu">
+            <button type="button" class="gx-badge gx-statusmenu__btn" data-gx-status-trigger
+                    th:classappend="${taskStatus == 'DONE' ? 'gx-badge--success' : (taskStatus == 'IN_PROGRESS' ? 'gx-badge--info' : (taskStatus == 'READY_FOR_APPROVAL' ? 'gx-badge--warning' : 'gx-badge--neutral'))}"
+                    aria-haspopup="menu" aria-expanded="false" th:title="#{govTasks.status.change}">
+                <span class="gx-statusmenu__label" th:text="#{${'task.status.' + taskStatus}}">Identified</span>
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-chevron-down"/></svg>
+            </button>
+        </span>
+        <span th:if="${task.assignedUser != null}">
+            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-user"/></svg>
+            <span th:text="#{govTasks.item.assignedTo(${task.assignedUser.name})}">Assigned to</span>
+        </span>
+        <span th:if="${task.assignedUser == null}">
+            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-user"/></svg>
+            <span th:text="#{govTasks.item.unassigned}">Unassigned</span>
+        </span>
+        <span th:if="${showProject and task.createdBy != null}">
+            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-users"/></svg>
+            <span th:text="#{govTasks.item.requestedBy(${task.createdBy.name})}">Requested by</span>
+        </span>
+        <span th:if="${showProject and task.project != null}">
+            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-folder"/></svg>
+            <a class="gx-link" th:href="@{/governance/projects/{id}(id=${task.project.id})}"
+               th:text="${task.project.name}">Project</a>
+        </span>
+        <span th:if="${task.securityControl != null}">
+            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-link"/></svg>
+            <a class="gx-link" th:href="@{/security-control/edit(id=${task.securityControl.id},returnUrl=${returnUrl})}"
+               th:text="${task.securityControl.name}">Control</a>
+        </span>
+        <span th:if="${task.securityCatalog != null}">
+            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-link"/></svg>
+            <a class="gx-link" th:href="@{/security-catalog/edit(id=${task.securityCatalog.id})}"
+               th:text="${task.securityCatalog.name}">Catalog</a>
+        </span>
+        <span th:if="${task.assessment != null}">
+            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-link"/></svg>
+            <a class="gx-link" th:href="@{/assessment/{id}(id=${task.assessment.id})}"
+               th:text="${task.assessment.name}">Assessment</a>
+        </span>
+        <span th:if="${task.dueDate != null}" th:classappend="${overdue} ? 'is-overdue'">
+            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use th:href="${overdue} ? '#gx-i-alert' : '#gx-i-calendar'"/></svg>
+            <span th:if="${overdue}" th:text="#{govTasks.item.overdue(${#temporals.format(task.dueDate, #messages.msg('format.date'))})}">Overdue</span>
+            <span th:unless="${overdue}" th:text="#{govTasks.item.due(${#temporals.format(task.dueDate, #messages.msg('format.date'))})}">Due</span>
+        </span>
+    </div>
+</article>
+
+<!-- Quick status menu; the script moves this single element below the clicked status badge -->
+<ul th:fragment="statusMenu" id="govStatusMenu" class="gx-statusmenu__list" role="menu" hidden
+    th:aria-label="#{govTasks.status.menu}">
+    <li role="none" th:each="s : ${statuses}">
+        <button type="button" role="menuitem" class="gx-statusmenu__item" th:data-status="${s.name()}"
+                th:text="#{${'task.status.' + s.name()}}">Status</button>
+    </li>
+</ul>
+
+<!-- Create/edit dialog. withProject: show the project select (tasks overview); fixedProjectId: project of the detail page -->
+<th:block th:fragment="taskDialog(projects, catalogs, withProject, fixedProjectId)">
+    <dialog id="taskDialog" class="gx gx-modal gx-modal--lg" aria-labelledby="taskDialogTitle"
+            th:data-title-create="#{govTasks.dialog.create.title}"
+            th:data-title-edit="#{govTasks.dialog.edit.title}"
+            th:data-submit-create="#{govTasks.dialog.create.submit}"
+            th:data-submit-edit="#{govTasks.dialog.edit.submit}"
+            th:data-project-none-create="#{govTasks.dialog.field.project.none}"
+            th:data-project-none-edit="#{govTasks.dialog.field.project.noneEdit}"
+            th:data-with-project="${withProject}"
+            th:data-project-id="${fixedProjectId}">
+        <form id="taskForm" novalidate>
+            <div class="gx-modal__head">
+                <h2 class="gx-modal__title" id="taskDialogTitle" th:text="#{govTasks.dialog.create.title}">Create task</h2>
+                <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}">
+                    <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+                </button>
+            </div>
+            <div class="gx-modal__body">
+                <input type="hidden" id="taskId">
+                <div class="gx-form-grid">
+                    <div class="gx-field gx-field--wide">
+                        <label class="gx-label" for="taskTitle">
+                            <span th:text="#{govTasks.dialog.field.title}">Title</span><span class="gx-required" aria-hidden="true">*</span>
+                        </label>
+                        <input type="text" id="taskTitle" class="gx-input" required aria-describedby="taskTitleError"
+                               th:placeholder="#{govTasks.dialog.field.title.placeholder}">
+                        <p class="gx-field-error" id="taskTitleError" hidden th:text="#{govTasks.dialog.field.title.error}">Title is required</p>
+                    </div>
+                    <div class="gx-field gx-field--wide">
+                        <label class="gx-label" for="taskDescription" th:text="#{govTasks.dialog.field.description}">Description</label>
+                        <textarea id="taskDescription" class="gx-textarea" rows="2"
+                                  th:placeholder="#{govTasks.dialog.field.description.placeholder}"></textarea>
+                    </div>
+                    <div class="gx-field gx-field--wide" id="taskStatusField" hidden>
+                        <span class="gx-label" id="taskStatusLabel" th:text="#{govTasks.dialog.field.status}">Status</span>
+                        <div class="gx-segmented" role="group" aria-labelledby="taskStatusLabel" id="taskStatusGroup">
+                            <button type="button" class="gx-segmented__btn" aria-pressed="false" th:each="s : ${statuses}"
+                                    th:data-status="${s.name()}" th:text="#{${'task.status.' + s.name()}}">Status</button>
+                        </div>
+                        <input type="hidden" id="taskStatus">
+                    </div>
+                    <div class="gx-field">
+                        <label class="gx-label" for="taskUser" th:text="#{govTasks.dialog.field.assignee}">Assigned to</label>
+                        <select id="taskUser" class="gx-select">
+                            <option value="" th:text="#{govTasks.dialog.field.assignee.none}">Select user</option>
+                            <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.name}"></option>
+                        </select>
+                    </div>
+                    <div class="gx-field">
+                        <label class="gx-label" for="taskDueDate" th:text="#{govTasks.dialog.field.dueDate}">Due date</label>
+                        <input type="date" id="taskDueDate" class="gx-input">
+                    </div>
+                    <div class="gx-field gx-field--wide" th:if="${withProject}">
+                        <label class="gx-label" for="taskProject">
+                            <span th:text="#{govTasks.dialog.field.project}">Project</span><span class="gx-required" id="taskProjectRequired" aria-hidden="true">*</span>
+                        </label>
+                        <select id="taskProject" class="gx-select" aria-describedby="taskProjectError">
+                            <option value="" th:text="#{govTasks.dialog.field.project.none}">Select project</option>
+                            <option th:each="p : ${projects}" th:value="${p.id}" th:text="${p.name}"></option>
+                        </select>
+                        <p class="gx-field-error" id="taskProjectError" hidden th:text="#{govTasks.dialog.field.project.error}">Project is required</p>
+                    </div>
+                    <div class="gx-field gx-field--wide">
+                        <span class="gx-label" id="taskLinkLabel" th:text="#{govTasks.dialog.field.related}">Related item</span>
+                        <div class="gx-segmented" role="group" aria-labelledby="taskLinkLabel" id="taskLinkGroup">
+                            <button type="button" class="gx-segmented__btn" data-link-type="none" aria-pressed="true" th:text="#{govTasks.dialog.related.none}">None</button>
+                            <button type="button" class="gx-segmented__btn" data-link-type="control" aria-pressed="false" th:text="#{govTasks.dialog.related.control}">Security control</button>
+                            <button type="button" class="gx-segmented__btn" data-link-type="catalog" aria-pressed="false" th:text="#{govTasks.dialog.related.catalog}">Security catalog</button>
+                            <button type="button" class="gx-segmented__btn" data-link-type="assessment" aria-pressed="false" th:text="#{govTasks.dialog.related.assessment}">Assessment</button>
+                        </div>
+                    </div>
+                    <div class="gx-field gx-field--wide" data-link-panel="control" hidden>
+                        <label class="gx-label" for="taskControl" th:text="#{govTasks.dialog.related.control}">Security control</label>
+                        <select id="taskControl" class="gx-select">
+                            <option value="" th:text="#{govTasks.dialog.related.control.none}">Select control</option>
+                            <option th:each="sc : ${securityControls}" th:value="${sc.id}" th:text="${sc.name}"></option>
+                        </select>
+                    </div>
+                    <div class="gx-field gx-field--wide" data-link-panel="catalog" hidden>
+                        <label class="gx-label" for="taskCatalog" th:text="#{govTasks.dialog.related.catalog}">Security catalog</label>
+                        <select id="taskCatalog" class="gx-select">
+                            <option value="" th:text="#{govTasks.dialog.related.catalog.none}">Select catalog</option>
+                            <option th:each="cat : ${catalogs}" th:value="${cat.id}" th:text="${cat.name}"></option>
+                        </select>
+                    </div>
+                    <div class="gx-field gx-field--wide" data-link-panel="assessment" hidden>
+                        <label class="gx-label" for="taskAssessment" th:text="#{govTasks.dialog.related.assessment}">Assessment</label>
+                        <select id="taskAssessment" class="gx-select">
+                            <option value="" th:text="#{govTasks.dialog.related.assessment.none}">Select assessment</option>
+                            <option th:each="assessment : ${assessments}" th:value="${assessment.id}" th:text="${assessment.name}"></option>
+                        </select>
+                    </div>
+                </div>
+                <p id="taskFormError" class="gx-field-error" role="alert" hidden></p>
+            </div>
+            <div class="gx-modal__foot">
+                <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+                <button type="submit" id="taskSubmit" class="gx-btn gx-btn--primary" th:text="#{govTasks.dialog.create.submit}">Create task</button>
+            </div>
+        </form>
+    </dialog>
+</th:block>
+</body>
+</html>

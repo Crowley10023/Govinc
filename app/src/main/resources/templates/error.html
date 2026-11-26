@@ -1,20 +1,37 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title>Error</title>
     <meta charset="UTF-8">
-    <th:block th:replace="~{navigation :: navHead}"></th:block></head>
-<body>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{error.pageTitle}">Error</title>
+    <th:block th:replace="~{navigation :: navHead}"></th:block>
+</head>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title">An error occurred</h1>
-    <p th:text="${message}"></p>
-    <div th:if="${showDetails}">
-        <h2>Error Details</h2>
-        <pre th:text="${details}"></pre>
-    </div>
-    <a href="/" class="back-link">Back to Landing Page</a>
-</div>
+
+<main id="gx-main" class="gx gx-page">
+    <section class="gx-card">
+        <div class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-alert"/></svg></span>
+            <h1 class="gx-empty__title" th:text="#{error.title}">Something went wrong</h1>
+            <p th:text="#{error.text}">An unexpected error occurred. Please try again or go back to the home page.</p>
+            <p class="gx-code" th:if="${!#strings.isEmpty(message)}" th:text="${message}"></p>
+            <div class="gx-page-header__actions">
+                <button type="button" class="gx-btn gx-btn--secondary" onclick="history.back()" th:text="#{common.goBack}">Go back</button>
+                <a class="gx-btn gx-btn--primary" href="/" th:text="#{common.goHome}">Go to home</a>
+            </div>
+        </div>
+    </section>
+
+    <section class="gx-card gx-section" th:if="${showDetails}">
+        <div class="gx-card__head">
+            <h2 class="gx-card__title" th:text="#{error.details}">Error details</h2>
+        </div>
+        <div class="gx-card__body gx-card__body--pad">
+            <pre class="gx-pre" th:text="${details}"></pre>
+        </div>
+    </section>
+</main>
 </body>
 </html>

@@ -39,6 +39,8 @@ public class ComplianceService {
     private OrgUnitService orgUnitService;
     @Autowired
     private OrgServiceAssessmentRepository orgServiceAssessmentRepository;
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
 
     // Get all ComplianceChecks
     public List<ComplianceCheck> findAll() { return complianceCheckRepository.findAll(); }
@@ -53,6 +55,8 @@ public class ComplianceService {
     public static class ComplianceResult {
         private boolean compliant;
         private Map<String, Object> thresholdsDetails;
+        // display text (localised rule type) per thresholdsDetails key
+        private Map<String, String> thresholdLabels = new HashMap<>();
         private int checkedAssessments;
         // coverage reporting
         private int controlsAnswered;
@@ -71,6 +75,10 @@ public class ComplianceService {
 
         public boolean isCompliant() { return compliant; }
         public Map<String,Object> getThresholdsDetails() { return thresholdsDetails; }
+        public Map<String,String> getThresholdLabels() { return thresholdLabels; }
+        public void setThresholdLabels(Map<String,String> thresholdLabels) {
+            this.thresholdLabels = (thresholdLabels != null) ? thresholdLabels : new HashMap<>();
+        }
         public int getCheckedAssessments() { return checkedAssessments; }
 
         public void setControlsAnswered(int covered) { this.controlsAnswered = covered; }
@@ -205,6 +213,12 @@ public class ComplianceService {
             }
         }
         return closest;
+    }
+
+    // Localised display text of a threshold type; the raw type stays the basis for the evaluation logic
+    private String thresholdTypeLabel(String type) {
+        if (type == null || messages == null) return type;
+        return messages.getOrDefault("complianceCheckEdit.type." + type, type);
     }
 
     // Evaluate one threshold for a set of control answers
@@ -371,6 +385,7 @@ public class ComplianceService {
 
             boolean compliant = true;
             Map<String,Object> thresholdDetails = new HashMap<>();
+            Map<String,String> thresholdLabels = new HashMap<>();
             if (check != null && check.getThresholds() != null) {
                 for (ComplianceThreshold t : check.getThresholds()) {
                     boolean passed = false;
@@ -386,7 +401,9 @@ public class ComplianceService {
                         }
                         passed = evaluateThreshold(t, controlAnswers);
                     }
-                    thresholdDetails.put(t.getRuleDescription() + " [" + t.getType() + " " + t.getValue() + "%]", passed);
+                    String detailKey = t.getRuleDescription() + " [" + t.getType() + " " + t.getValue() + "%]";
+                    thresholdDetails.put(detailKey, passed);
+                    thresholdLabels.put(detailKey, t.getRuleDescription() + " [" + thresholdTypeLabel(t.getType()) + " " + t.getValue() + "%]");
                     if (!passed) compliant = false;
                 }
                 if (covered == 0) compliant = false;
@@ -395,6 +412,7 @@ public class ComplianceService {
             }
 
             ComplianceResult r = new ComplianceResult(compliant, thresholdDetails, checked);
+            r.setThresholdLabels(thresholdLabels);
             r.setControlsAnswered(covered);
             r.setControlsTotal(unitTotalControls);
             r.setCoveragePercent(round(coveragePercent,2));
@@ -455,6 +473,7 @@ public class ComplianceService {
         ComplianceResult orgResult = complianceResults.get(orgUnit);
         if (orgResult == null) return new ComplianceResult(aggregateCompliant, new HashMap<>(), 0);
         ComplianceResult agg = new ComplianceResult(aggregateCompliant, orgResult.getThresholdsDetails(), orgResult.getCheckedAssessments());
+        agg.setThresholdLabels(orgResult.getThresholdLabels());
         agg.setControlsAnswered(orgResult.getControlsAnswered());
         agg.setControlsTotal(orgResult.getControlsTotal());
         agg.setCoveragePercent(orgResult.getCoveragePercent());

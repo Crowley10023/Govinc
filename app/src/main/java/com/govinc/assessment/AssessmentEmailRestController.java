@@ -2,17 +2,20 @@ package com.govinc.assessment;
 
 import com.govinc.authorization.AuthorizationService;
 import com.govinc.authorization.UnauthorizedException;
+import com.govinc.i18n.MailDraftLanguage;
 import com.govinc.service.EmailService;
 import com.govinc.service.GeneralConfigService;
 import com.govinc.user.User;
 import com.govinc.user.UserRepository;
 import com.govinc.util.OpenAIUtil;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -52,10 +55,13 @@ public class AssessmentEmailRestController {
     @Autowired
     private com.govinc.user.ExternalIntervieweeService externalIntervieweeService;
 
+    @Autowired
+    private com.govinc.i18n.Messages msg;
+
     @GetMapping("/{id}/email/external-interviewees")
     public List<String> externalInterviewees(@PathVariable Long id) {
         if (!authorizationService.canCreateAssessment() || !authorizationService.canAccessAssessment(id)) {
-            throw new UnauthorizedException("You do not have permission to send e-mails for this assessment.");
+            throw new UnauthorizedException(t("srv.assessment.email.permSend", "You do not have permission to send e-mails for this assessment."));
         }
         return externalIntervieweeService.getEmails(id);
     }
@@ -81,12 +87,12 @@ public class AssessmentEmailRestController {
             @RequestBody Map<String, Object> payload) {
 
         if (!authorizationService.canCreateAssessment()) {
-            throw new UnauthorizedException("You do not have permission to send e-mails for this assessment.");
+            throw new UnauthorizedException(t("srv.assessment.email.permSend", "You do not have permission to send e-mails for this assessment."));
         }
 
         Assessment assessment = assessmentRepository.findById(id)
                 .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
-                        org.springframework.http.HttpStatus.NOT_FOUND, "Assessment not found"));
+                        org.springframework.http.HttpStatus.NOT_FOUND, t("srv.assessment.notFound", "Assessment not found")));
 
         String purpose = payload.containsKey("purpose") ? String.valueOf(payload.get("purpose")) : "assessment";
         String baseUrl = payload.containsKey("baseUrl") ? String.valueOf(payload.get("baseUrl")) : "";
@@ -138,11 +144,14 @@ public class AssessmentEmailRestController {
                     : baseUrl.stripTrailing() + "/assessment/" + id;
         }
 
-        String assessmentName = assessment.getName() != null ? assessment.getName() : "Assessment #" + id;
+        String assessmentName = assessment.getName() != null ? assessment.getName()
+                : t("mail.draft.assessment.defaultName", "Assessment #{0}", String.valueOf(id));
         String catalogName = assessment.getSecurityCatalog() != null ? assessment.getSecurityCatalog().getName() : "";
 
         // Pre-build the HTML hyperlink so the AI embeds it consistently
-        String linkLabel = "checking".equalsIgnoreCase(purpose) ? "View Assessment Results" : "Access the Assessment";
+        String linkLabel = "checking".equalsIgnoreCase(purpose)
+                ? t("mail.draft.assessment.linkLabel.checking", "View Assessment Results")
+                : t("mail.draft.assessment.linkLabel.assessment", "Access the Assessment");
         String htmlLink = "<a href=\"" + assessmentLink + "\">" + linkLabel + "</a>";
 
         // Build greeting/salutation lines
@@ -156,35 +165,10 @@ public class AssessmentEmailRestController {
                                              ? "The external link is password-protected. Include this access password in the e-mail in clear text, e.g. \"Access password: " + urlPassword + "\".\n"
                                              : "");
 
-        String prompt;
-        if ("checking".equalsIgnoreCase(purpose)) {
-            prompt = "Write a professional and concise e-mail inviting the recipient to review and check the results of a " +
-                     "completed security assessment.\n" +
-                     recipientLine + senderLine +
-                     "Assessment name: " + assessmentName + "\n" +
-                     (catalogName.isBlank() ? "" : "Security catalog: " + catalogName + "\n") +
-                     "\n" + personalisationNote +
-                     "The e-mail should:\n" +
-                     "- Thank the recipient for their involvement\n" +
-                     "- Invite them to review the assessment results via the provided HTML link\n" +
-                     "- Ask them to verify correctness and provide feedback if needed\n" +
-                     "- Be polite and professional\n\n" +
-                     "Return ONLY a JSON object with two keys: \"subject\" and \"body\". No markdown, no code fences.";
-        } else {
-            prompt = "Write a professional and motivating e-mail inviting the recipient to participate in a security assessment.\n" +
-                     recipientLine + senderLine +
-                     "Assessment name: " + assessmentName + "\n" +
-                     (catalogName.isBlank() ? "" : "Security catalog: " + catalogName + "\n") +
-                     "\n" + personalisationNote +
-                     "The e-mail should:\n" +
-                     "- Explain the purpose of the assessment briefly\n" +
-                     "- Ask the recipient to complete their part of the assessment via the provided HTML link\n" +
-                     "- Mention the importance of timely completion\n" +
-                     "- Be polite and professional\n\n" +
-                     "Return ONLY a JSON object with two keys: \"subject\" and \"body\". No markdown, no code fences.";
-        }
+        String prompt = buildPrompt(LocaleContextHolder.getLocale(), purpose, recipientLine, senderLine,
+                assessmentName, catalogName, personalisationNote);
 
-        String aiResponse = openAIUtil.askAI(prompt, false);
+        String aiResponse = OpenAIUtil.requireUsable(openAIUtil.askAI(prompt, false));
 
         // Try to parse JSON from AI response
         try {
@@ -197,15 +181,15 @@ public class AssessmentEmailRestController {
             }
             org.json.JSONObject json = new org.json.JSONObject(cleaned);
             Map<String, String> result = new LinkedHashMap<>();
-            result.put("subject", json.optString("subject", "Assessment Notification"));
+            result.put("subject", json.optString("subject", t("mail.draft.assessment.subject.default", "Assessment Notification")));
             result.put("body", json.optString("body", aiResponse));
             return ResponseEntity.ok(result);
         } catch (Exception e) {
             // AI didn't return valid JSON — return the raw text as body with a default subject
             Map<String, String> result = new LinkedHashMap<>();
             result.put("subject", "checking".equalsIgnoreCase(purpose)
-                    ? "Please Review: " + assessmentName
-                    : "Action Required: " + assessmentName);
+                    ? t("mail.draft.assessment.subject.checking", "Please Review: {0}", assessmentName)
+                    : t("mail.draft.assessment.subject.assessment", "Action Required: {0}", assessmentName));
             result.put("body", aiResponse);
             return ResponseEntity.ok(result);
         }
@@ -229,18 +213,18 @@ public class AssessmentEmailRestController {
             @RequestBody Map<String, Object> payload) {
 
         if (!authorizationService.canCreateAssessment()) {
-            throw new UnauthorizedException("You do not have permission to send e-mails for this assessment.");
+            throw new UnauthorizedException(t("srv.assessment.email.permSend", "You do not have permission to send e-mails for this assessment."));
         }
 
         Assessment assessment = assessmentRepository.findById(id)
                 .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
-                        org.springframework.http.HttpStatus.NOT_FOUND, "Assessment not found"));
+                        org.springframework.http.HttpStatus.NOT_FOUND, t("srv.assessment.notFound", "Assessment not found")));
 
         // Determine sender from currently logged-in user
         User currentUser = authorizationService.getCurrentUser();
         if (currentUser == null || currentUser.getEmail() == null || currentUser.getEmail().isBlank()) {
             return ResponseEntity.badRequest().body(
-                    Map.of("error", "Your account does not have a valid e-mail address configured as sender."));
+                    Map.of("error", t("srv.assessment.email.noSender", "Your account does not have a valid e-mail address configured as sender.")));
         }
         String from = currentUser.getEmail();
 
@@ -266,7 +250,7 @@ public class AssessmentEmailRestController {
         boolean hasCorpDirRecipients = corpDirRecipients != null && !corpDirRecipients.isEmpty();
 
         if (recipientEmails.isEmpty() && !hasCorpDirRecipients) {
-            return ResponseEntity.badRequest().body(Map.of("error", "No recipients selected."));
+            return ResponseEntity.badRequest().body(Map.of("error", t("srv.assessment.email.noRecipients", "No recipients selected.")));
         }
 
         // Process corp-dir recipients: find or create user (preserving existing role),
@@ -313,7 +297,7 @@ public class AssessmentEmailRestController {
 
         if (recipientEmails.isEmpty()) {
             return ResponseEntity.badRequest().body(
-                    Map.of("error", "None of the selected recipients have a valid e-mail address."));
+                    Map.of("error", t("srv.assessment.email.noValidRecipient", "None of the selected recipients have a valid e-mail address.")));
         }
 
         // Security check: the internal link requires a login, so it may only go to people who can log in —
@@ -324,8 +308,9 @@ public class AssessmentEmailRestController {
                     .collect(Collectors.toList());
             if (!unregistered.isEmpty()) {
                 return ResponseEntity.badRequest().body(Map.of("error",
-                        "The internal link can only be sent to registered users or corporate directory members. " +
-                        "Not registered: " + String.join(", ", unregistered)));
+                        t("srv.assessment.email.internalLinkRestricted",
+                                "The internal link can only be sent to registered users or corporate directory members. Not registered: {0}",
+                                String.join(", ", unregistered))));
             }
         }
 
@@ -333,10 +318,10 @@ public class AssessmentEmailRestController {
         String body = String.valueOf(payload.getOrDefault("body", ""));
 
         if (subject.isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Subject must not be empty."));
+            return ResponseEntity.badRequest().body(Map.of("error", t("srv.assessment.email.subjectEmpty", "Subject must not be empty.")));
         }
         if (body.isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of("error", "E-mail body must not be empty."));
+            return ResponseEntity.badRequest().body(Map.of("error", t("srv.assessment.email.bodyEmpty", "E-mail body must not be empty.")));
         }
 
         try {
@@ -347,7 +332,7 @@ public class AssessmentEmailRestController {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.internalServerError().body(
-                    Map.of("error", "Failed to send e-mail: " + e.getMessage()));
+                    Map.of("error", t("srv.assessment.email.sendFailed", "Failed to send e-mail: {0}", String.valueOf(e.getMessage()))));
         }
         if (!internalLink) {
             try {
@@ -356,11 +341,51 @@ public class AssessmentEmailRestController {
                 org.slf4j.LoggerFactory.getLogger(AssessmentEmailRestController.class)
                     .error("E-mail sent but external interviewees could not be recorded for assessment {}", id, e);
                 return ResponseEntity.ok(Map.of("success", true, "warning", true, "message",
-                        "E-mail sent, but external interviewees could not be recorded. Please contact an administrator."));
+                        t("srv.assessment.email.sentExternalNotRecorded", "E-mail sent, but external interviewees could not be recorded. Please contact an administrator.")));
             }
         }
         return ResponseEntity.ok(Map.of(
                 "success", true,
-                "message", "E-mail sent to " + recipientEmails.size() + " recipient(s)."));
+                "message", t("srv.assessment.email.sent", "E-mail sent to {0} recipient(s).", String.valueOf(recipientEmails.size()))));
+    }
+
+    /** Prompt for the AI draft; the model is told to write in the sender's language (the request locale). */
+    static String buildPrompt(Locale locale, String purpose, String recipientLine, String senderLine,
+                              String assessmentName, String catalogName, String personalisationNote) {
+        String languageInstruction = MailDraftLanguage.promptInstruction(locale);
+        if ("checking".equalsIgnoreCase(purpose)) {
+            return "Write a professional and concise e-mail inviting the recipient to review and check the results of a " +
+                     "completed security assessment.\n" +
+                     recipientLine + senderLine +
+                     "Assessment name: " + assessmentName + "\n" +
+                     (catalogName.isBlank() ? "" : "Security catalog: " + catalogName + "\n") +
+                     "\n" + personalisationNote +
+                     "The e-mail should:\n" +
+                     "- Thank the recipient for their involvement\n" +
+                     "- Invite them to review the assessment results via the provided HTML link\n" +
+                     "- Ask them to verify correctness and provide feedback if needed\n" +
+                     "- Be polite and professional\n" +
+                     languageInstruction + "\n" +
+                     "Return ONLY a JSON object with two keys: \"subject\" and \"body\". No markdown, no code fences.";
+        }
+        return "Write a professional and motivating e-mail inviting the recipient to participate in a security assessment.\n" +
+                 recipientLine + senderLine +
+                 "Assessment name: " + assessmentName + "\n" +
+                 (catalogName.isBlank() ? "" : "Security catalog: " + catalogName + "\n") +
+                 "\n" + personalisationNote +
+                 "The e-mail should:\n" +
+                 "- Explain the purpose of the assessment briefly\n" +
+                 "- Ask the recipient to complete their part of the assessment via the provided HTML link\n" +
+                 "- Mention the importance of timely completion\n" +
+                 "- Be polite and professional\n" +
+                 languageInstruction + "\n" +
+                 "Return ONLY a JSON object with two keys: \"subject\" and \"body\". No markdown, no code fences.";
+    }
+
+    private String t(String key, String fallback, Object... args) {
+        if (msg != null) {
+            return msg.getOrDefault(key, fallback, args);
+        }
+        return args.length == 0 ? fallback : java.text.MessageFormat.format(fallback, args);
     }
 }

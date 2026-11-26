@@ -1,250 +1,292 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title>Landing Page</title>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{landing.pageTitle}">Home</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
 
-<body>
+<body class="gx-body">
     <div th:replace="~{navigation :: mainNav}"></div>
 
-    <div class="landing-container">
-        <!-- Main Content Grid -->
+    <main id="gx-main" class="gx gx-page"
+          th:with="today=${#temporals.createToday()},
+                   datePattern=${#messages.msg('format.date')},
+                   openTasks=${myOpenTasks != null ? myOpenTasks : {}},
+                   hasAssessments=${latestAssessments != null and !#lists.isEmpty(latestAssessments)}">
 
-        <!-- Latest Assessments Card -->
-        <div class="landing-card">
-            <div class="card-header">
-                <div class="card-icon-row">
-                    <div class="card-icon">📋</div>
-                    <h2>Latest Assessments</h2>
-                </div>
+        <!-- Page header -->
+        <header class="gx-page-header">
+            <div>
+                <p class="gx-page-header__eyebrow" th:text="${#temporals.format(today, #messages.msg('landing.datePattern'))}"></p>
+                <h1 class="gx-page-header__title"
+                    th:text="${userName != null} ? #{landing.greeting(${userName})} : #{landing.greetingAnonymous}">Welcome</h1>
+                <p class="gx-page-header__subtitle" th:text="#{landing.subtitle}"></p>
             </div>
-            <div class="card-body">
-                <!-- Small filter bar (client-side, remembers choices in localStorage) -->
-                <div class="filter-bar">
-                    <select id="filter-range" class="tiny" title="Date range">
-                        <option value="">All time</option>
-                        <option value="1">Last month</option>
-                        <option value="3">Last 3 months</option>
-                        <option value="12">Last 12 months</option>
-                    </select>
+            <div class="gx-page-header__actions">
+                <a th:if="${canViewAssessmentList}" class="gx-btn gx-btn--secondary" href="/assessment/list">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-list-check"/></svg>
+                    <span th:text="#{landing.action.allAssessments}"></span>
+                </a>
+                <a th:if="${canCreateAssessment}" class="gx-btn gx-btn--secondary" href="/assessment/create-campaign">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-layers"/></svg>
+                    <span th:text="#{landing.action.createCampaign}"></span>
+                </a>
+                <a th:if="${canCreateAssessment}" class="gx-btn gx-btn--primary" href="/assessment/create">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                    <span th:text="#{landing.action.createAssessment}"></span>
+                </a>
+            </div>
+        </header>
 
-                    <select id="filter-status" class="tiny">
-                        <option value="">All statuses</option>
-                        <option value="OPEN">Open</option>
-                        <option value="REVIEW">Review</option>
-                        <option value="COMPLETED">Completed</option>
-                        <option value="CLOSED">Closed</option>
-                    </select>
+        <!-- KPI tiles (clicking applies the matching status filter) -->
+        <div class="gx-grid gx-grid--kpi">
+            <button type="button" class="gx-kpi" data-gx-kpi-status="ACTIVE" aria-pressed="false">
+                <span class="gx-kpi__icon gx-kpi__icon--brand"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-clipboard"/></svg></span>
+                <span>
+                    <span class="gx-kpi__label" th:text="#{landing.kpi.active}"></span><br>
+                    <span class="gx-kpi__value" th:text="${kpiActive ?: 0}">0</span><br>
+                    <span class="gx-kpi__hint" th:text="#{landing.kpi.active.hint}"></span>
+                </span>
+            </button>
+            <button type="button" class="gx-kpi" data-gx-kpi-status="REVIEW" aria-pressed="false">
+                <span class="gx-kpi__icon gx-kpi__icon--warning"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-search"/></svg></span>
+                <span>
+                    <span class="gx-kpi__label" th:text="#{landing.kpi.review}"></span><br>
+                    <span class="gx-kpi__value" th:text="${kpiReview ?: 0}">0</span><br>
+                    <span class="gx-kpi__hint" th:text="#{landing.kpi.review.hint}"></span>
+                </span>
+            </button>
+            <button type="button" class="gx-kpi" data-gx-kpi-status="DONE" aria-pressed="false">
+                <span class="gx-kpi__icon gx-kpi__icon--success"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-check-circle"/></svg></span>
+                <span>
+                    <span class="gx-kpi__label" th:text="#{landing.kpi.completed}"></span><br>
+                    <span class="gx-kpi__value" th:text="${kpiCompleted ?: 0}">0</span><br>
+                    <span class="gx-kpi__hint" th:text="#{landing.kpi.completed.hint}"></span>
+                </span>
+            </button>
+            <div class="gx-kpi">
+                <span class="gx-kpi__icon gx-kpi__icon--info"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-gauge"/></svg></span>
+                <span>
+                    <span class="gx-kpi__label" th:text="#{landing.kpi.avgCompletion}"></span><br>
+                    <span class="gx-kpi__value" th:text="${(kpiAvgProgress ?: 0) + '%'}">0%</span><br>
+                    <span class="gx-kpi__hint" th:text="#{landing.kpi.avgCompletion.hint}"></span>
+                </span>
+            </div>
+        </div>
 
-                    <select id="filter-user" class="tiny">
-                        <option value="">All users</option>
-                        <option th:each="u : ${filterUsers}" th:value="${u.name}" th:text="${u.name}"></option>
-                    </select>
+        <div class="gx-grid gx-grid--main gx-section">
 
-                    <select id="filter-catalog" class="tiny">
-                        <option value="">All catalogs</option>
-                        <option th:each="c : ${filterCatalogs}" th:value="${c.name}" th:text="${c.name}"></option>
-                    </select>
+            <!-- Assessments -->
+            <section class="gx-card" id="gxAssessments" aria-labelledby="gxAssessmentsTitle"
+                     th:attr="data-current-user=${currentUserName}">
+                <div class="gx-card__head">
+                    <div>
+                        <h2 class="gx-card__title" id="gxAssessmentsTitle" th:text="#{landing.assessments.title}">Assessments</h2>
+                        <p class="gx-card__subtitle" th:text="#{landing.assessments.subtitle}"></p>
+                    </div>
+                    <span class="gx-toolbar__meta" id="gxResultCount" aria-live="polite"></span>
+                </div>
 
-                    <div class="flex-row gap-sm">
-                        <button id="filter-apply" class="btn-action btn-sm">Apply</button>
-                        <button id="filter-mine" class="btn-secondary btn-sm" title="Show only my assessments">Mine</button>
-                        <button id="filter-clear" class="btn-cancel btn-sm">Clear</button>
+                <div class="gx-toolbar" role="search" th:if="${hasAssessments}" th:aria-label="#{landing.filter.label}">
+                    <div class="gx-toolbar__row">
+                        <label class="gx-search">
+                            <span class="gx-sr-only" th:text="#{landing.filter.search}"></span>
+                            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-search"/></svg>
+                            <input class="gx-input" type="search" id="gxFilterQuery" autocomplete="off"
+                                   th:placeholder="#{landing.filter.search.placeholder}">
+                        </label>
+                        <div class="gx-segmented" role="group" th:aria-label="#{landing.filter.status}">
+                            <button type="button" class="gx-segmented__btn" data-status="" aria-pressed="true" th:text="#{landing.filter.status.all}"></button>
+                            <button type="button" class="gx-segmented__btn" data-status="ACTIVE" aria-pressed="false" th:text="#{landing.filter.status.active}"></button>
+                            <button type="button" class="gx-segmented__btn" data-status="OPEN" aria-pressed="false" th:text="#{assessment.status.OPEN}"></button>
+                            <button type="button" class="gx-segmented__btn" data-status="REVIEW" aria-pressed="false" th:text="#{assessment.status.REVIEW}"></button>
+                            <button type="button" class="gx-segmented__btn" data-status="DONE" aria-pressed="false" th:text="#{landing.filter.status.done}"></button>
+                        </div>
+                    </div>
+                    <div class="gx-toolbar__row">
+                        <div class="gx-field">
+                            <label class="gx-label" for="gxFilterRange" th:text="#{landing.filter.range}"></label>
+                            <select class="gx-select" id="gxFilterRange">
+                                <option value="" th:text="#{landing.filter.range.all}"></option>
+                                <option value="1" th:text="#{landing.filter.range.1}"></option>
+                                <option value="3" th:text="#{landing.filter.range.3}"></option>
+                                <option value="12" th:text="#{landing.filter.range.12}"></option>
+                            </select>
+                        </div>
+                        <div class="gx-field">
+                            <label class="gx-label" for="gxFilterUser" th:text="#{landing.filter.user}"></label>
+                            <select class="gx-select" id="gxFilterUser">
+                                <option value="" th:text="#{landing.filter.user.all}"></option>
+                                <option th:each="u : ${filterUsers}" th:value="${u.name}" th:text="${u.name}"></option>
+                            </select>
+                        </div>
+                        <div class="gx-field">
+                            <label class="gx-label" for="gxFilterCatalog" th:text="#{landing.filter.catalog}"></label>
+                            <select class="gx-select" id="gxFilterCatalog">
+                                <option value="" th:text="#{landing.filter.catalog.all}"></option>
+                                <option th:each="c : ${filterCatalogs}" th:value="${c.name}" th:text="${c.name}"></option>
+                            </select>
+                        </div>
+                        <div class="gx-field">
+                            <label class="gx-label" for="gxSort" th:text="#{landing.filter.sort}"></label>
+                            <select class="gx-select" id="gxSort">
+                                <option value="newest" th:text="#{landing.sort.newest}"></option>
+                                <option value="oldest" th:text="#{landing.sort.oldest}"></option>
+                                <option value="name" th:text="#{landing.sort.name}"></option>
+                                <option value="progressAsc" th:text="#{landing.sort.progressAsc}"></option>
+                                <option value="progressDesc" th:text="#{landing.sort.progressDesc}"></option>
+                            </select>
+                        </div>
+                        <div class="gx-toolbar__actions">
+                            <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="gxFilterMine" aria-pressed="false"
+                                    th:if="${currentUserName != null and !#strings.isEmpty(currentUserName)}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-user"/></svg>
+                                <span th:text="#{landing.filter.mine}"></span>
+                            </button>
+                            <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" id="gxFilterReset" th:text="#{landing.filter.reset}"></button>
+                        </div>
                     </div>
                 </div>
 
-                <div th:if="${latestAssessments != null and #lists.isEmpty(latestAssessments)}" class="empty-state">
-                    <p>No assessments found yet. Start creating assessments to see them here.</p>
-                </div>
-
-                <ul class="assessment-list" th:if="${latestAssessments != null and !#lists.isEmpty(latestAssessments)}">
-                    <li th:each="assessment : ${latestAssessments}" class="assessment-item"
-                        th:attr="data-creation-date=${assessment.creationDate != null ? #temporals.format(assessment.creationDate,'yyyy-MM-dd') : ''}, data-status=${assessment.status}, data-security=${assessment.securityCatalog != null ? assessment.securityCatalog.name : ''}, data-users=${assessment.createdBy != null ? assessment.createdBy.name : ''}">
-
-                        <a th:href="@{/assessment/{id}(id=${assessment.id})}" class="assessment-link">
-                            <span th:text="${assessment.name}" class="assessment-title"></span>
-
-                            <div class="assessment-meta">
-                                <span class="assessment-org"
-                                    th:text="${assessment.orgUnit != null ? assessment.orgUnit.name : 'N/A'}"></span>
-                                <span class="assessment-date"
-                                    th:text="${assessment.creationDate != null ? #temporals.format(assessment.creationDate, 'yyyy-MM-dd') : 'N/A'}"></span>
-                            </div>
-
-                            <!-- Hidden: render other involved users (if any) for client-side collection -->
-                            <div class="involved-users d-none">
-                                <span th:each="u : ${assessment.users}" th:text="${u.name}"></span>
-                            </div>
+                <div class="gx-card__body--flush">
+                    <div th:unless="${hasAssessments}" class="gx-empty">
+                        <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-inbox"/></svg></span>
+                        <h3 class="gx-empty__title" th:text="#{landing.assessments.empty.title}"></h3>
+                        <p th:text="#{landing.assessments.empty.text}"></p>
+                        <a th:if="${canCreateAssessment}" class="gx-btn gx-btn--primary gx-btn--sm" href="/assessment/create">
+                            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                            <span th:text="#{landing.action.createAssessment}"></span>
                         </a>
+                    </div>
 
-                        <!-- Right side: completion bar and leader -->
-                        <div class="assessment-side">
-                            <div class="team-leader"
-                                th:text="${assessmentTeamLeaders[assessment.id] != null ? assessmentTeamLeaders[assessment.id] : ''}"></div>
-                            <div class="completion-bar-wrapper" title="Completion">
-                                <div class="completion-bar-container">
-                                    <div class="completion-bar-fill"
-                                        th:style="'width:' + (${assessmentCompletionPercent[assessment.id] != null ? (assessmentCompletionPercent[assessment.id] > 100 ? 100 : assessmentCompletionPercent[assessment.id]) : 0}) + '%'">
-                                    </div>
-                                </div>
-                                <span class="completion-bar-pct"
-                                    th:text="${(assessmentCompletionPercent[assessment.id] != null ? (assessmentCompletionPercent[assessment.id] > 100 ? 100 : assessmentCompletionPercent[assessment.id]) : 0)} + '%'">
+                    <div class="gx-list" id="gxAssessmentList" th:if="${hasAssessments}">
+                        <a th:each="a : ${latestAssessments}" class="gx-row"
+                           th:href="@{/assessment/{id}(id=${a.id})}"
+                           th:with="pct=${assessmentCompletionPercent != null and assessmentCompletionPercent[a.id] != null ? (assessmentCompletionPercent[a.id] > 100 ? 100 : assessmentCompletionPercent[a.id]) : 0},
+                                    statusName=${a.status != null ? a.status.name() : ''},
+                                    leader=${assessmentTeamLeaders != null and assessmentTeamLeaders[a.id] != null ? assessmentTeamLeaders[a.id] : ''},
+                                    orgName=${a.orgUnit != null ? a.orgUnit.name : ''},
+                                    catalogName=${a.securityCatalog != null ? a.securityCatalog.name : ''},
+                                    people=${(a.createdBy != null ? a.createdBy.name : '') + '|' + (a.users != null ? #strings.listJoin(#lists.toList(a.users.![name]), '|') : '')}"
+                           th:attr="data-creation-date=${a.creationDate != null ? #temporals.format(a.creationDate, 'yyyy-MM-dd') : ''},
+                                    data-status=${statusName},
+                                    data-catalog=${catalogName},
+                                    data-users=${people},
+                                    data-name=${a.name},
+                                    data-progress=${pct},
+                                    data-search=${a.name + ' ' + orgName + ' ' + catalogName + ' ' + leader + ' ' + people}">
+                            <span class="gx-row__main">
+                                <span class="gx-row__title" th:text="${a.name}"></span>
+                                <span class="gx-row__meta">
+                                    <span th:if="${!#strings.isEmpty(orgName)}" th:title="#{landing.assessments.orgUnit}">
+                                        <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-building"/></svg><span th:text="${orgName}"></span>
+                                    </span>
+                                    <span th:if="${!#strings.isEmpty(catalogName)}" th:title="#{landing.assessments.catalog}">
+                                        <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-book"/></svg><span th:text="${catalogName}"></span>
+                                    </span>
+                                    <span th:if="${!#strings.isEmpty(leader)}" th:title="#{landing.assessments.leader}">
+                                        <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-user"/></svg><span th:text="${leader}"></span>
+                                    </span>
+                                    <span th:if="${a.creationDate != null}" th:title="#{landing.assessments.created}">
+                                        <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-calendar"/></svg>
+                                        <time th:datetime="${a.creationDate}" th:text="${#temporals.format(a.creationDate, datePattern)}"></time>
+                                    </span>
                                 </span>
-                            </div>
+                            </span>
+                            <span class="gx-row__side">
+                                <span th:if="${!#strings.isEmpty(statusName)}" class="gx-badge"
+                                      th:classappend="${statusName == 'OPEN' ? 'gx-badge--info' : (statusName == 'REVIEW' ? 'gx-badge--warning' : (statusName == 'COMPLETED' ? 'gx-badge--success' : 'gx-badge--neutral'))}"
+                                      th:text="#{${'assessment.status.' + statusName}}"></span>
+                            </span>
+                            <span class="gx-progress" th:title="#{landing.assessments.progress}">
+                                <span class="gx-progress__track">
+                                    <span class="gx-progress__bar" th:classappend="${pct >= 100} ? 'is-done'" th:style="'display:block;width:' + ${pct} + '%'"></span>
+                                </span>
+                                <span class="gx-progress__value" th:text="${pct} + '%'"></span>
+                            </span>
+                        </a>
+                    </div>
 
-                        </div>
-            </div>
-
-            </li>
-            </ul>
-
-            <script th:inline="javascript">
-                var currentUserName = /*[[${currentUserName}]]*/ '';
-                (function () {
-                    function $(s, ctx) { return (ctx || document).querySelector(s); }
-                    function $all(s, ctx) { return Array.from((ctx || document).querySelectorAll(s)); }
-
-                    document.addEventListener('DOMContentLoaded', function () {
-                        var list = $('.assessment-list');
-                        if (!list) return;
-                        var items = $all('.assessment-item', list);
-
-                        var userSelect = $('#filter-user');
-                        var catalogSelect = $('#filter-catalog');
-
-                        // Note: users and catalogs are populated server-side via model attributes (filterUsers, filterCatalogs)
-
-                        // Load saved filters (range, status, user, catalog)
-                        var saved = {};
-                        try { saved = JSON.parse(localStorage.getItem('landing_assessment_filters') || '{}'); } catch (e) { saved = {}; }
-                        if (saved.range) $('#filter-range').value = saved.range;
-                        if (saved.status) $('#filter-status').value = saved.status;
-                        if (saved.user) $('#filter-user').value = saved.user;
-                        if (saved.catalog) $('#filter-catalog').value = saved.catalog;
-
-                        function applyFilters(save) {
-                            var range = $('#filter-range').value || '';
-                            var status = $('#filter-status').value || '';
-                            var user = $('#filter-user').value || '';
-                            var catalog = $('#filter-catalog').value || '';
-
-                            // map range value to days
-                            var days = 0;
-                            if (range === '1') days = 30;
-                            if (range === '3') days = 90;
-                            if (range === '12') days = 365;
-
-                            var threshold = null;
-                            if (days > 0) {
-                                threshold = new Date();
-                                threshold.setHours(0, 0, 0, 0);
-                                threshold.setDate(threshold.getDate() - days);
-                            }
-
-                            items.forEach(function (li) {
-                                var visible = true;
-
-                                var dateStr = (li.getAttribute('data-creation-date') || '').toString().trim();
-                                if (dateStr && threshold) {
-                                    var d = new Date(dateStr);
-                                    if (isNaN(d.getTime())) {
-                                        // try parsing yyyy-MM-dd manually
-                                        var parts = dateStr.split('-');
-                                        if (parts.length >= 3) { d = new Date(parts[0], parts[1] - 1, parts[2]); }
-                                    }
-                                    if (!isNaN(d.getTime()) && d < threshold) visible = false;
-                                }
-
-                                var s = (li.getAttribute('data-status') || '').toString().trim();
-                                if (status && s !== status) visible = false;
-
-                                var usersAttr = (li.getAttribute('data-users') || '').toString().trim();
-                                var extraUsers = $all('div.involved-users span', li).map(function (sp) { return sp.textContent.trim(); }).filter(Boolean);
-                                var allUsers = usersAttr ? [usersAttr].concat(extraUsers) : extraUsers;
-                                if (user) {
-                                    if (!allUsers.some(function (u) { return u === user; })) visible = false;
-                                }
-
-                                var sec = (li.getAttribute('data-security') || '').toString().trim();
-                                if (catalog && sec !== catalog) visible = false;
-
-                                li.style.display = visible ? '' : 'none';
-                            });
-
-                            if (save) {
-                                try { localStorage.setItem('landing_assessment_filters', JSON.stringify({ range: range, status: status, user: user, catalog: catalog })); } catch (e) { }
-                            }
-                        }
-
-                        $('#filter-apply').addEventListener('click', function (e) { e.preventDefault(); applyFilters(true); });
-                        $('#filter-mine').addEventListener('click', function (e) {
-                            e.preventDefault();
-                            if (currentUserName) {
-                                $('#filter-user').value = currentUserName;
-                            }
-                            applyFilters(true);
-                        });
-                        $('#filter-clear').addEventListener('click', function (e) {
-                            e.preventDefault();
-                            // Reset all filter controls to their default (no filter) state
-                            $('#filter-range').value = '';
-                            $('#filter-status').value = '';
-                            $('#filter-user').value = '';
-                            $('#filter-catalog').value = '';
-
-                            // Remove any previously saved filters so a reload starts clean
-                            try { localStorage.removeItem('landing_assessment_filters'); } catch (e) { }
-
-                            // Re-apply filters with a fully cleared state
-                            applyFilters(false);
-                        });
-
-                        // Apply on load
-                        applyFilters(false);
-                    });
-                })();
-            </script>
-</div>
-
-
-        <!-- Tasks Card -->
-        <div class="landing-card">
-            <div class="card-header">
-                <div class="card-icon-row">
-                    <div class="card-icon">✓</div>
-                    <h2>My Tasks</h2>
+                    <div class="gx-empty gx-empty--compact" id="gxNoMatch" hidden>
+                        <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-filter"/></svg></span>
+                        <h3 class="gx-empty__title" th:text="#{landing.assessments.noMatch.title}"></h3>
+                        <p th:text="#{landing.assessments.noMatch.text}"></p>
+                        <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-gx-filter-reset th:text="#{landing.filter.reset}"></button>
+                    </div>
                 </div>
-            </div>
-            <div class="card-body">
-                <div th:if="${myTasks == null or #lists.isEmpty(myTasks)}" class="empty-state">
-                    <p>No tasks assigned to you.</p>
-                </div>
-                <ul class="assessment-list" th:if="${myTasks != null and !#lists.isEmpty(myTasks)}">
-                    <li th:each="task : ${myTasks}" th:if="${task.status.name() != 'DONE'}" class="assessment-item">
-                        <div class="assessment-link" style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;">
-                            <div>
-                                <span class="assessment-title" th:text="${task.title}"></span>
-                                <div class="assessment-meta">
-                                    <span class="task-status-badge"
-                                          th:classappend="${task.status.name() == 'DONE' ? 'status-done' : (task.status.name() == 'IN_PROGRESS' ? 'status-inprogress' : (task.status.name() == 'READY_FOR_APPROVAL' ? 'status-approval' : 'status-identified'))}"
-                                          th:text="${task.status.displayName}"></span>
-                                    <span th:if="${task.project != null}" class="assessment-org" th:text="'Project: ' + ${task.project.name}"></span>
-                                    <span th:if="${task.dueDate != null}" class="assessment-date" th:text="'Due: ' + ${#temporals.format(task.dueDate, 'yyyy-MM-dd')}"></span>
-                                </div>
-                            </div>
-                            <a th:href="${task.assessment != null} ? @{/assessment/{id}(id=${task.assessment.id})} : @{/governance/tasks}" class="btn-action btn-sm">View</a>
+            </section>
+
+            <!-- Side column -->
+            <div class="gx-stack">
+                <section class="gx-card" aria-labelledby="gxTasksTitle">
+                    <div class="gx-card__head">
+                        <div>
+                            <h2 class="gx-card__title" id="gxTasksTitle" th:text="#{landing.tasks.title}">My tasks</h2>
+                            <p class="gx-card__subtitle" th:text="#{landing.tasks.subtitle}"></p>
                         </div>
-                    </li>
-                </ul>
+                        <span class="gx-badge gx-badge--info gx-badge--plain" th:text="${#lists.size(openTasks)}">0</span>
+                    </div>
+                    <div class="gx-card__body--flush">
+                        <div th:if="${#lists.isEmpty(openTasks)}" class="gx-empty gx-empty--compact">
+                            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-check-circle"/></svg></span>
+                            <h3 class="gx-empty__title" th:text="#{landing.tasks.empty.title}"></h3>
+                            <p th:text="#{landing.tasks.empty.text}"></p>
+                        </div>
+                        <a th:each="task : ${openTasks}" class="gx-task"
+                           th:href="${task.assessment != null} ? @{/assessment/{id}(id=${task.assessment.id})} : @{/governance/tasks}"
+                           th:with="taskStatus=${task.status != null ? task.status.name() : 'IDENTIFIED'},
+                                    overdue=${task.dueDate != null and task.dueDate.isBefore(today)}">
+                            <span class="gx-task__title" th:text="${task.title}"></span>
+                            <span class="gx-task__meta">
+                                <span class="gx-badge"
+                                      th:classappend="${taskStatus == 'IN_PROGRESS' ? 'gx-badge--info' : (taskStatus == 'READY_FOR_APPROVAL' ? 'gx-badge--warning' : 'gx-badge--neutral')}"
+                                      th:text="#{${'task.status.' + taskStatus}}"></span>
+                                <span th:if="${task.dueDate != null}" th:classappend="${overdue} ? 'is-overdue'">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use th:href="${overdue} ? '#gx-i-alert' : '#gx-i-calendar'"/></svg>
+                                    <span th:if="${overdue}" th:text="#{landing.tasks.overdue} + ' · ' + ${#temporals.format(task.dueDate, datePattern)}"></span>
+                                    <span th:unless="${overdue}" th:text="#{landing.tasks.due(${#temporals.format(task.dueDate, datePattern)})}"></span>
+                                </span>
+                                <span th:if="${task.project != null}" th:text="#{landing.tasks.project(${task.project.name})}"></span>
+                            </span>
+                        </a>
+                    </div>
+                    <div class="gx-card__foot" th:if="${canAccessGovernance}">
+                        <a class="gx-link" href="/governance/tasks">
+                            <span th:text="#{landing.tasks.all}"></span>
+                            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-arrow-right"/></svg>
+                        </a>
+                    </div>
+                </section>
             </div>
         </div>
-    </div>
-    </div>
 
+        <!-- Workspace areas (generated from the navigation model) -->
+        <section class="gx-card gx-section" aria-labelledby="gxAreasTitle" th:if="${!#lists.isEmpty(@navigation.sections())}">
+            <div class="gx-card__head">
+                <div>
+                    <h2 class="gx-card__title" id="gxAreasTitle" th:text="#{landing.areas.title}">Workspace</h2>
+                    <p class="gx-card__subtitle" th:text="#{landing.areas.subtitle}"></p>
+                </div>
+            </div>
+            <div class="gx-card__body">
+                <div class="gx-tiles">
+                    <a th:each="section : ${@navigation.sections()}" class="gx-tile" th:href="@{${section.href}}">
+                        <span class="gx-menu__icon"><svg class="gx-icon gx-icon--sm" aria-hidden="true"><use th:href="'#gx-i-' + ${section.icon}"/></svg></span>
+                        <span>
+                            <span class="gx-tile__title" th:text="#{${section.labelKey}}"></span>
+                            <span class="gx-tile__desc" th:text="#{${section.descriptionKey}}"></span>
+                        </span>
+                    </a>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script th:src="@{/ui/gx-landing.js(v=${appVersion})}"></script>
 </body>
 
 </html>

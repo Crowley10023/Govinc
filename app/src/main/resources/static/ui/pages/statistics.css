@@ -1,0 +1,8 @@
+/* statistics.css - layout of /statistics (chart boxes: .gx-chart in gx.css) */
+.gx-stat-split { display: grid; gap: var(--gx-space-5); grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; }
+@media (max-width: 900px) { .gx-stat-split { grid-template-columns: minmax(0, 1fr); } }
+.gx-stat-data { margin-top: var(--gx-space-4); }
+.gx-stat-data > summary { cursor: pointer; color: var(--gx-brand-fg); font-weight: var(--gx-fw-semibold); padding: var(--gx-space-1) 0; }
+.gx-stat-data > summary:focus-visible { outline: none; box-shadow: var(--gx-focus); border-radius: var(--gx-radius-sm); }
+.gx-stat-data .gx-table-wrap { margin-top: var(--gx-space-3); }
+.gx-stat-kpi-date { font-size: var(--gx-fs-2xl); }

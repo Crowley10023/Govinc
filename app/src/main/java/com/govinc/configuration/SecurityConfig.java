@@ -59,10 +59,10 @@ public class SecurityConfig {
             "/assessment-direct/*/answer",
             "/assessment-direct/*/control/*/comment",
             "/assessment-direct/*/finalize",
-            // Public AI guide endpoints for assessment-direct
-            "/assessment-direct/guide/questions",
-            "/assessment-direct/guide/answer",
-            "/assessment-direct/guide/summary",
+            // AI guide endpoints for assessment-direct (token in the path, validated in the controller)
+            "/assessment-direct/*/guide/questions",
+            "/assessment-direct/*/guide/answer",
+            "/assessment-direct/*/guide/summary",
 
             // External integration API (authenticated with API key header)
             "/public-api/**",
@@ -72,8 +72,7 @@ public class SecurityConfig {
             "/favicon.ico",
             "/title.png",
             "/theme-css",
-            "/style.css",
-            "/general.css",
+            "/ui/**",
             "/config/image-upload/preview",
 
             // Login and OAuth endpoints must be reachable without prior authentication
@@ -93,9 +92,9 @@ public class SecurityConfig {
             "/assessment-direct/*/answer",
             "/assessment-direct/*/control/*/comment",
             "/assessment-direct/*/finalize",
-            "/assessment-direct/guide/questions",
-            "/assessment-direct/guide/answer",
-            "/assessment-direct/guide/summary",
+            "/assessment-direct/*/guide/questions",
+            "/assessment-direct/*/guide/answer",
+            "/assessment-direct/*/guide/summary",
             // Session keepalive is a pure ping (no state change) so CSRF is not needed
             "/session/keepalive"
     };

@@ -1,0 +1,14 @@
+/* error-log-config.css - expandable exception entries of /config/error-log. */
+
+.gx-errlog { min-width: 0; border: 1px solid var(--gx-border); border-radius: var(--gx-radius-md); background: var(--gx-surface); }
+.gx-errlog[open] { border-color: var(--gx-border-strong); }
+.gx-errlog__summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gx-space-2) var(--gx-space-3); padding: var(--gx-space-3) var(--gx-space-4); cursor: pointer; border-radius: var(--gx-radius-md); }
+.gx-errlog__summary:hover { background: var(--gx-surface-hover); }
+.gx-errlog__summary:focus-visible { outline: none; box-shadow: var(--gx-focus); }
+.gx-errlog__time { color: var(--gx-text-3); font-size: var(--gx-fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gx-errlog__message { font-weight: var(--gx-fw-semibold); min-width: 0; flex: 1 1 240px; }
+.gx-errlog__class, .gx-errlog__uri, .gx-errlog__message { overflow-wrap: anywhere; word-break: break-word; }
+.gx-errlog__class { max-width: 100%; height: auto; min-height: 22px; white-space: normal; }
+.gx-errlog__body { display: grid; gap: var(--gx-space-3); padding: 0 var(--gx-space-4) var(--gx-space-4); }
+.gx-errlog__request { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gx-space-2); }
+.gx-errlog__body .gx-pre { max-height: 420px; }

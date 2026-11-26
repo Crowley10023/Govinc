@@ -4,6 +4,10 @@ import com.govinc.assessment.Assessment;
 import com.govinc.authorization.AuthorizationService;
 import com.govinc.entity.EmailConfiguration;
 import com.govinc.governance.GovernanceTask;
+import com.govinc.i18n.I18nService;
+import com.govinc.i18n.MailMessages;
+import com.govinc.i18n.Messages;
+import com.govinc.i18n.UserLanguageService;
 import com.govinc.governance.GovernanceTaskRepository;
 import com.govinc.governance.GovernanceTaskService;
 import com.govinc.governance.NewTaskNotification;
@@ -24,6 +28,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
@@ -52,11 +57,23 @@ class PersonalSettingsAndTaskNotificationTest {
         ReflectionTestUtils.setField(taskService, "eventPublisher", eventPublisher);
     }
 
+    private static UserLanguageService languages(UserRepository repository) {
+        return new UserLanguageService(repository, new I18nService(List.of("en", "de")));
+    }
+
+    private static MailMessages mailMessages(UserRepository repository) {
+        ResourceBundleMessageSource source = new ResourceBundleMessageSource();
+        source.setBasename("messages");
+        source.setDefaultEncoding("UTF-8");
+        source.setFallbackToSystemLocale(false);
+        return new MailMessages(languages(repository), new Messages(source));
+    }
+
     @Test
     void savesOnlyTheCurrentUsersPreference() {
         User user = new User("First", "User", "first@example.com");
         when(authorizationService.getCurrentUser()).thenReturn(user);
-        PersonalSettingsController controller = new PersonalSettingsController(authorizationService, userRepository);
+        PersonalSettingsController controller = new PersonalSettingsController(authorizationService, userRepository, languages(userRepository));
         assertThat(controller.getSettings().mailForNewTasks()).isFalse();
         assertThat(controller.saveSettings(new PersonalSettingsController.Settings(true)).mailForNewTasks()).isTrue();
         assertThat(controller.getSettings().mailForNewTasks()).isTrue();
@@ -69,7 +86,7 @@ class PersonalSettingsAndTaskNotificationTest {
 
     @Test
     void rejectsSettingsWhenUserIsMissing() {
-        PersonalSettingsController controller = new PersonalSettingsController(authorizationService, userRepository);
+        PersonalSettingsController controller = new PersonalSettingsController(authorizationService, userRepository, languages(userRepository));
         assertThatThrownBy(controller::getSettings).isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(userRepository);
     }
@@ -103,8 +120,35 @@ class PersonalSettingsAndTaskNotificationTest {
     }
 
     @Test
+    void savesPreferredLanguageOnlyWhenSupported() {
+        User user = new User("First", "User", "first@example.com");
+        when(authorizationService.getCurrentUser()).thenReturn(user);
+        PersonalSettingsController controller = new PersonalSettingsController(authorizationService, userRepository, languages(userRepository));
+        assertThat(controller.saveSettings(new PersonalSettingsController.Settings(null, "de-CH")).preferredLanguage()).isEqualTo("de");
+        assertThat(user.getPreferredLanguage()).isEqualTo("de");
+        assertThat(user.isMailForNewTasks()).isFalse();
+        assertThatThrownBy(() -> controller.saveSettings(new PersonalSettingsController.Settings(null, "xx")))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(user.getPreferredLanguage()).isEqualTo("de");
+        assertThat(controller.saveSettings(new PersonalSettingsController.Settings(true, "")).preferredLanguage()).isNull();
+        assertThat(user.getPreferredLanguage()).isNull();
+        assertThat(user.isMailForNewTasks()).isTrue();
+    }
+
+    @Test
+    void emailIsRenderedInTheRecipientsStoredLanguage() throws Exception {
+        User recipient = new User("Assigned", "User", "assigned@example.com");
+        recipient.setPreferredLanguage("de");
+        when(userRepository.findByEmail("assigned@example.com")).thenReturn(Optional.of(recipient));
+        NewTaskNotificationListener listener = new NewTaskNotificationListener(emailService, mailMessages(userRepository));
+        listener.onNewTask(new NewTaskNotification("assigned@example.com", "creator@example.com", "<Task>"));
+        verify(emailService).sendEmail("creator@example.com", List.of("assigned@example.com"),
+                "Neue Aufgabe zugewiesen", "Ihnen wurde eine neue Aufgabe zugewiesen: &lt;Task&gt;");
+    }
+
+    @Test
     void emailUsesExistingServiceAndEscapesTaskTitle() throws Exception {
-        NewTaskNotificationListener listener = new NewTaskNotificationListener(emailService);
+        NewTaskNotificationListener listener = new NewTaskNotificationListener(emailService, mailMessages(userRepository));
         listener.onNewTask(new NewTaskNotification("assigned@example.com", "creator@example.com", "<Task>"));
         verify(emailService).sendEmail("creator@example.com", List.of("assigned@example.com"),
                 "New task assigned", "A new task has been assigned to you: &lt;Task&gt;");
@@ -116,7 +160,7 @@ class PersonalSettingsAndTaskNotificationTest {
         config.setSmtpUsername("notifications@example.com");
         when(emailService.getConfiguration()).thenReturn(config);
         doThrow(new IllegalStateException("SMTP unavailable")).when(emailService).sendEmail(anyString(), anyList(), anyString(), anyString());
-        NewTaskNotificationListener listener = new NewTaskNotificationListener(emailService);
+        NewTaskNotificationListener listener = new NewTaskNotificationListener(emailService, mailMessages(userRepository));
         assertThatCode(() -> listener.onNewTask(new NewTaskNotification("assigned@example.com", null, "Task")))
                 .doesNotThrowAnyException();
         verify(emailService).sendEmail(eq("notifications@example.com"), anyList(), anyString(), anyString());
@@ -166,7 +210,7 @@ class PersonalSettingsAndTaskNotificationTest {
 
         @Bean
         NewTaskNotificationListener listener(EmailService mail) {
-            return new NewTaskNotificationListener(mail);
+            return new NewTaskNotificationListener(mail, mailMessages(mock(UserRepository.class)));
         }
 
         @Bean

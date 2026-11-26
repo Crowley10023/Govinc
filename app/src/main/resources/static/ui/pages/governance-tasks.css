@@ -1,0 +1,6 @@
+/* governance-tasks.css - task items (extension of .gx-task); used by /governance/tasks and project detail. Head/actions and the status menu live in gx.css. */
+.gx-task__title { text-align: left; overflow-wrap: anywhere; color: inherit; }
+.gx-task__title:hover { color: var(--gx-brand-strong); text-decoration: underline; }
+.gx-task--row { cursor: pointer; }
+.gx-task__meta > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.gx-task__meta .gx-link { font-weight: var(--gx-fw-medium); overflow-wrap: anywhere; }

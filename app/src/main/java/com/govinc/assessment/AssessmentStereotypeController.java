@@ -25,9 +25,12 @@ public class AssessmentStereotypeController {
     @Autowired
     private AuthorizationService authorizationService;
 
+    @Autowired
+    private com.govinc.i18n.Messages msg;
+
     private void checkAccess() {
         if (!authorizationService.isAdmin() && !authorizationService.isInformationSecurityManager()) {
-            throw new UnauthorizedException("You do not have permission to manage stereotypes.");
+            throw new UnauthorizedException(msg.getOrDefault("srv.assessment.permManageStereotypes", "You do not have permission to manage stereotypes."));
         }
     }
 

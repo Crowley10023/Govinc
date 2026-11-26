@@ -22,6 +22,14 @@ public class EmailService {
     @Autowired
     private EmailConfigurationRepository emailConfigurationRepository;
 
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
+
+    private String t(String key, String fallback, Object... args) {
+        if (messages != null) return messages.getOrDefault(key, fallback, args);
+        return args.length == 0 ? fallback : java.text.MessageFormat.format(fallback, args);
+    }
+
     /**
      * Retrieve the active email configuration (first record in the table).
      * Returns {@code null} when no configuration exists yet.
@@ -44,7 +52,8 @@ public class EmailService {
     public void sendEmail(String from, List<String> recipients, String subject, String body) throws Exception {
         EmailConfiguration config = getConfiguration();
         if (config == null || config.getSmtpHost() == null || config.getSmtpHost().isBlank()) {
-            throw new IllegalStateException("E-Mail is not configured. Please set up SMTP settings in E-Mail Configuration.");
+            throw new IllegalStateException(t("srv.email.notConfigured",
+                    "E-Mail is not configured. Please set up SMTP settings in E-Mail Configuration."));
         }
 
         // Domain validation
@@ -56,8 +65,8 @@ public class EmailService {
             }
             for (String recipient : recipients) {
                 if (!recipient.trim().toLowerCase().endsWith(domain)) {
-                    throw new IllegalArgumentException(
-                            "Recipient address '" + recipient + "' is not in the allowed domain '" + allowedDomain + "'.");
+                    throw new IllegalArgumentException(t("srv.email.domainNotAllowed",
+                            "Recipient address ''{0}'' is not in the allowed domain ''{1}''.", recipient, allowedDomain));
                 }
             }
         }

@@ -57,7 +57,7 @@ public class AssessmentDetailsService {
      * SSE-broadcast for) the wrong assessment.</p>
      *
      * <p>For lookups by the AssessmentDetails' own primary key (only used by
-     * the legacy {@code /assessmentdetails/details|edit/{id}} endpoints), call
+     * the legacy redirects {@code /assessmentdetails/details|edit/{id}}), call
      * {@link AssessmentDetailsRepository#findById(Object)} directly.</p>
      */
     public Optional<AssessmentDetails> findByAssessmentId(Long assessmentId) {

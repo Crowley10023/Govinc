@@ -37,12 +37,19 @@ public class OrgUnitController {
     @Autowired
     private AuthorizationService authorizationService;
 
+    @Autowired
+    private com.govinc.i18n.Messages msg;
+
+    private UnauthorizedException denied(String key, String fallback) {
+        return new UnauthorizedException(msg.getOrDefault(key, fallback));
+    }
+
     // View for HTML rendering (Thymeleaf)
     @GetMapping({ "/list", "/list.html" })
     public String listOrgUnitsView(Model model) {
         // Authorization check: only ADMIN and ISM can view org units
         if (!authorizationService.canViewOrgUnits()) {
-            throw new UnauthorizedException("You do not have permission to view organization units.");
+            throw denied("srv.org.unit.permView", "You do not have permission to view organization units.");
         }
         List<OrgUnit> orgUnits = orgUnitService.getAllOrgUnits();
         model.addAttribute("orgUnits", orgUnits);
@@ -57,7 +64,7 @@ public class OrgUnitController {
             Model model) {
         // Authorization check: only ADMIN and ISM can create org units
         if (!authorizationService.canAccessOrganization()) {
-            throw new UnauthorizedException("You do not have permission to create organization units.");
+            throw denied("srv.org.unit.permCreate", "You do not have permission to create organization units.");
         }
         OrgUnit orgUnit = new OrgUnit();
         if (parentId != null) {
@@ -78,7 +85,7 @@ public class OrgUnitController {
                                   Model model) {
         // Authorization check: only ADMIN and ISM can edit org units
         if (!authorizationService.canAccessOrganization()) {
-            throw new UnauthorizedException("You do not have permission to edit organization units.");
+            throw denied("srv.org.unit.permEdit", "You do not have permission to edit organization units.");
         }
         Optional<OrgUnit> orgUnitOpt = orgUnitService.getOrgUnit(id);
         if (orgUnitOpt.isEmpty()) {
@@ -105,7 +112,7 @@ public class OrgUnitController {
             Model model) {
         // Authorization check: only ADMIN and ISM can save org units
         if (!authorizationService.canAccessOrganization()) {
-            throw new UnauthorizedException("You do not have permission to save organization units.");
+            throw denied("srv.org.unit.permSave", "You do not have permission to save organization units.");
         }
         // Handle Parent
         if (parentId != null) {
@@ -150,7 +157,7 @@ public class OrgUnitController {
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public List<OrgUnit> getAllOrgUnits() {
         if (!authorizationService.canViewOrgUnits()) {
-            throw new UnauthorizedException("You do not have permission to view organization units.");
+            throw denied("srv.org.unit.permView", "You do not have permission to view organization units.");
         }
         return orgUnitService.getAllOrgUnits();
     }
@@ -160,7 +167,7 @@ public class OrgUnitController {
     @GetMapping(value = "/{id:\\d+}", produces = MediaType.APPLICATION_JSON_VALUE)
     public Optional<OrgUnit> getOrgUnit(@PathVariable Long id) {
         if (!authorizationService.canViewOrgUnits()) {
-            throw new UnauthorizedException("You do not have permission to view organization units.");
+            throw denied("srv.org.unit.permView", "You do not have permission to view organization units.");
         }
         return orgUnitService.getOrgUnit(id);
     }
@@ -170,7 +177,7 @@ public class OrgUnitController {
     @GetMapping(value = "/children/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
     public List<OrgUnit> getChildrenOfOrgUnit(@PathVariable Long id) {
         if (!authorizationService.canViewOrgUnits()) {
-            throw new UnauthorizedException("You do not have permission to view organization units.");
+            throw denied("srv.org.unit.permView", "You do not have permission to view organization units.");
         }
         List<OrgUnit> children = orgUnitService.getChildrenOfOrgUnit(id);
         System.out.println("Children for OrgUnit ID " + id + ":");
@@ -185,7 +192,7 @@ public class OrgUnitController {
     @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
     public OrgUnit addOrgUnit(@RequestBody OrgUnit orgUnit) {
         if (!authorizationService.canAccessOrganization()) {
-            throw new UnauthorizedException("You do not have permission to create organization units.");
+            throw denied("srv.org.unit.permCreate", "You do not have permission to create organization units.");
         }
         return orgUnitService.addOrgUnit(orgUnit);
     }
@@ -196,14 +203,14 @@ public class OrgUnitController {
     public ResponseEntity<?> deleteOrgUnit(@PathVariable Long id) {
         // Security architecture: only ADMIN and INFORMATION_SECURITY_MANAGER are allowed to delete.
         if (!authorizationService.canAccessOrganization()) {
-            throw new UnauthorizedException("You do not have permission to delete organization units.");
+            throw denied("srv.org.unit.permDelete", "You do not have permission to delete organization units.");
         }
 
         try {
             orgUnitService.deleteOrgUnit(id);
             Map<String, Object> body = new HashMap<>();
             body.put("status", "ok");
-            body.put("message", "Organization unit deleted.");
+            body.put("message", msg.getOrDefault("srv.org.unit.deleted", "Organization unit deleted."));
             return ResponseEntity.ok(body);
         } catch (IllegalArgumentException ex) {
             Map<String, Object> body = new HashMap<>();
@@ -222,7 +229,7 @@ public class OrgUnitController {
     @GetMapping(value = "/tree/{id}/fulltree", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> getOrgUnitFullTree(@PathVariable Long id) {
         if (!authorizationService.canViewOrgUnits()) {
-            throw new UnauthorizedException("You do not have permission to view organization units.");
+            throw denied("srv.org.unit.permView", "You do not have permission to view organization units.");
         }
         Optional<OrgUnit> orgUnitOpt = orgUnitService.getOrgUnitWithChildrenRecursive(id);
         if (orgUnitOpt.isEmpty()) {
@@ -240,13 +247,13 @@ public class OrgUnitController {
     @GetMapping(value = "/tree/top/fulltree", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> getTopLevelOrgTree() {
         if (!authorizationService.canViewOrgUnits()) {
-            throw new UnauthorizedException("You do not have permission to view organization units.");
+            throw denied("srv.org.unit.permView", "You do not have permission to view organization units.");
         }
 
         List<OrgUnit> roots = orgUnitService.getTopLevelOrgUnitsWithChildrenRecursive();
         Map<String, Object> virtualRoot = new HashMap<>();
         virtualRoot.put("id", 0L);
-        virtualRoot.put("name", "Organisation Chart");
+        virtualRoot.put("name", msg.getOrDefault("srv.org.unit.chartRoot", "Organisation Chart"));
         virtualRoot.put("leader", null);
         virtualRoot.put("children", roots);
         return ResponseEntity.ok(virtualRoot);
@@ -268,7 +275,7 @@ public class OrgUnitController {
     @GetMapping("/tree-view/{id}")
     public String orgTreeView(@PathVariable Long id, Model model) {
         if (!authorizationService.canViewOrgUnits()) {
-            throw new UnauthorizedException("You do not have permission to view organization units.");
+            throw denied("srv.org.unit.permView", "You do not have permission to view organization units.");
         }
         Optional<OrgUnit> orgUnitOpt = orgUnitService.getOrgUnitWithChildrenRecursive(id);
         OrgUnit orgUnit = orgUnitOpt.orElse(null);
@@ -283,7 +290,7 @@ public class OrgUnitController {
     @GetMapping("/tree-view")
     public String orgTreeTopLevelView(Model model) {
         if (!authorizationService.canViewOrgUnits()) {
-            throw new UnauthorizedException("You do not have permission to view organization units.");
+            throw denied("srv.org.unit.permView", "You do not have permission to view organization units.");
         }
 
         model.addAttribute("orgUnit", new OrgUnit());

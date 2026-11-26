@@ -1,214 +1,75 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta name="_csrf" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:content="${_csrf.headerName}">
-    <title>Org Unit Reporting</title>
-    <script src="/webjars/chart.js/3.9.1/dist/chart.min.js"></script>
-    <script src="/org-unit-wizard.js"></script>
+    <title th:text="#{orgUnitReporting.pageTitle}">Org unit reporting</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/pages/org-unit-reporting.css(v=${appVersion})}">
 </head>
-<body>
-    <div th:replace="~{navigation :: mainNav}"></div>
-    <div class="container">
-        <h1 class="page-title">Org Unit Reporting</h1>
-        <p class="text-muted">Select an organisation unit to view the maturity development and answer coverage per security catalog, across all assessments in chronological order.</p>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
 
-        <div class="reporting-card">
-            <div class="reporting-selector">
-                <label>Organisation Unit:</label>
-                <input type="hidden" id="org-unit-id-hidden" />
-                <div style="display:flex;align-items:center;gap:0.5em;">
-                    <span id="org-unit-label" style="min-width:180px;padding:0.3em 0.6em;background:#f0f0f5;border-radius:4px;border:1px solid #ccc;"></span>
-                    <button type="button" class="btn-secondary btn-sm" id="chooseReportingOrgUnitBtn">Choose&hellip;</button>
-                    <button type="button" class="btn-cancel btn-sm" id="clearReportingOrgUnitBtn" style="display:none;" onclick="clearReportingOrgUnit()">&#10005;</button>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{orgUnitReporting.pageTitle}">Org unit reporting</h1>
+            <p class="gx-page-header__subtitle" th:text="#{orgUnitReporting.subtitle}">Maturity development and answer coverage per security catalog across all assessments of an organisation unit, in chronological order.</p>
+        </div>
+    </header>
+
+    <div class="gx-stack">
+        <section class="gx-card" aria-labelledby="reportingSelectorTitle">
+            <div class="gx-card__head">
+                <h2 class="gx-card__title" id="reportingSelectorTitle" th:text="#{orgUnitReporting.selector.title}">Organisation unit</h2>
+            </div>
+            <div class="gx-card__body gx-card__body--pad">
+                <div class="gx-field" role="group" aria-labelledby="reportingOrgUnitCaption">
+                    <span class="gx-label" id="reportingOrgUnitCaption" th:text="#{orgUnitReporting.field.orgUnit}">Organisation unit</span>
+                    <input type="hidden" id="org-unit-id-hidden" />
+                    <div class="gx-picker">
+                        <span class="gx-picker__value is-empty" id="org-unit-label" aria-live="polite"
+                              th:data-empty-text="#{orgUnitReporting.field.orgUnit.none}"
+                              th:text="#{orgUnitReporting.field.orgUnit.none}">No organisation unit selected</span>
+                        <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="chooseReportingOrgUnitBtn" th:text="#{orgUnitReporting.action.choose}">Choose…</button>
+                        <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" id="clearReportingOrgUnitBtn" hidden
+                                th:aria-label="#{orgUnitReporting.action.clear}" th:title="#{orgUnitReporting.action.clear}">
+                            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-x"/></svg>
+                        </button>
+                    </div>
                 </div>
             </div>
-            <div id="loading-indicator">Loading chart data...</div>
-            <div id="chart-placeholder">Please select an organisation unit to display the charts.</div>
-            <div id="no-data-msg" style="display:none; color:#888; font-style:italic;">
-                No assessment data found for the selected organisation unit.
+        </section>
+
+        <div id="reporting-status" role="status" aria-live="polite">
+            <div id="loading-indicator" class="gx-empty gx-empty--compact" hidden>
+                <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-refresh"/></svg></span>
+                <p th:text="#{orgUnitReporting.loading}">Loading chart data…</p>
+            </div>
+            <div id="chart-placeholder" class="gx-empty gx-empty--compact">
+                <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-chart"/></svg></span>
+                <p th:text="#{orgUnitReporting.placeholder}">Please select an organisation unit to display the charts.</p>
+            </div>
+            <div id="no-data-msg" class="gx-empty gx-empty--compact" hidden>
+                <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-inbox"/></svg></span>
+                <p th:text="#{orgUnitReporting.noData}">No assessment data found for the selected organisation unit.</p>
             </div>
         </div>
-
-        <div id="charts-container"></div>
-    </div>
-
-    <!-- Org Unit Wizard Modal -->
-    <div id="reportingOrgUnitModal" style="display:none;position:fixed;inset:0;z-index:1200;background:rgba(0,0,0,0.45);align-items:center;justify-content:center;">
-        <div class="ou-wizard-modal-inner" style="background:#fff;border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,0.18);">
-            <div class="ou-wizard-title" style="padding:1em 1.2em 0.5em;font-weight:700;font-size:1.1em;border-bottom:1px solid #e0e0e8;">Choose Org Unit</div>
-            <div id="reportingOrgUnitViewport" class="ou-wizard-viewport" style="padding:0.7em 1.2em;"></div>
-            <div class="ou-wizard-footer" style="padding:0.7em 1.2em;border-top:1px solid #e0e0e8;display:flex;justify-content:flex-end;gap:0.5em;">
-                <button type="button" class="btn-cancel" id="reportingOrgUnitCancelBtn">Cancel</button>
-            </div>
+        <div id="error-msg" class="gx-alert gx-alert--danger" role="alert" hidden>
+            <span class="gx-alert__body" th:text="#{orgUnitReporting.error}">Error loading data. Please try again.</span>
         </div>
+
+        <div id="charts-container" class="gx-stack"></div>
     </div>
+</main>
 
-    <script>
-        var catalogChartInstances = [];
+<th:block th:replace="~{fragments/org-unit-picker :: picker(id='reportingOrgUnitModal', title=#{orgUnitReporting.orgUnitModal.title})}"></th:block>
 
-        function escHtml(str) {
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
-        }
-
-        function loadOrgUnitCharts(orgUnitId) {
-
-            // Destroy previous charts
-            catalogChartInstances.forEach(function (c) { try { c.destroy(); } catch(e) {} });
-            catalogChartInstances = [];
-            document.getElementById('charts-container').innerHTML = '';
-            document.getElementById('no-data-msg').style.display = 'none';
-            document.getElementById('chart-placeholder').style.display = 'none';
-
-            if (!orgUnitId) {
-                document.getElementById('chart-placeholder').style.display = 'block';
-                return;
-            }
-
-            document.getElementById('loading-indicator').style.display = 'block';
-
-            fetch('/reporting/org-unit/data?orgUnitId=' + encodeURIComponent(orgUnitId))
-                .then(function (resp) {
-                    if (!resp.ok) throw new Error('Request failed');
-                    return resp.json();
-                })
-                .then(function (catalogs) {
-                    document.getElementById('loading-indicator').style.display = 'none';
-                    if (!catalogs || catalogs.length === 0) {
-                        document.getElementById('no-data-msg').style.display = 'block';
-                        return;
-                    }
-                    renderCatalogCharts(catalogs);
-                })
-                .catch(function () {
-                    document.getElementById('loading-indicator').style.display = 'none';
-                    document.getElementById('no-data-msg').textContent = 'Error loading data. Please try again.';
-                    document.getElementById('no-data-msg').style.display = 'block';
-                });
-        }
-
-        function renderCatalogCharts(catalogs) {
-            var container = document.getElementById('charts-container');
-
-            catalogs.forEach(function (catalog, idx) {
-                var pts = catalog.assessments;
-                if (!pts || pts.length === 0) return;
-
-                var canvasId = 'catalog-chart-' + idx;
-                var card = document.createElement('div');
-                card.className = 'reporting-card';
-                card.innerHTML =
-                    '<div class="catalog-chart-title">' + escHtml(catalog.catalogName) + '</div>' +
-                    '<div class="chart-wrapper"><canvas id="' + canvasId + '"></canvas></div>' +
-                    '<p class="coverage-note">' +
-                        '<span style="display:inline-block;width:12px;height:12px;background:rgba(54,162,235,0.75);border:1px solid #2274A5;margin-right:4px;vertical-align:middle;"></span>Avg Maturity (%)&nbsp;&nbsp;' +
-                        '<span style="display:inline-block;width:20px;height:3px;background:#FFA726;margin-right:4px;vertical-align:middle;"></span>Coverage (% controls answered)' +
-                    '</p>';
-                container.appendChild(card);
-
-                var maturityData = pts.map(function (p) { return p.averageRating; });
-                var coverageData = pts.map(function (p) { return p.coveragePercent; });
-                var dateLabels  = pts.map(function (p) { return p.dateLabel; });
-
-                var ctx = document.getElementById(canvasId);
-                var instance = new Chart(ctx, {
-                    type: 'bar',
-                    data: {
-                        labels: dateLabels,
-                        datasets: [
-                            {
-                                type: 'bar',
-                                label: 'Avg Maturity (%)',
-                                data: maturityData,
-                                backgroundColor: 'rgba(54,162,235,0.75)',
-                                borderColor: '#2274A5',
-                                borderWidth: 1,
-                                order: 2,
-                                yAxisID: 'y'
-                            },
-                            {
-                                type: 'line',
-                                label: 'Coverage (%)',
-                                data: coverageData,
-                                borderColor: '#FFA726',
-                                backgroundColor: 'rgba(255,167,38,0.10)',
-                                borderWidth: 2,
-                                pointRadius: 4,
-                                pointBackgroundColor: '#FFA726',
-                                fill: false,
-                                tension: 0.2,
-                                order: 1,
-                                yAxisID: 'y'
-                            }
-                        ]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: {
-                            legend: { display: true, position: 'top' },
-                            tooltip: {
-                                callbacks: {
-                                    afterBody: function (context) {
-                                        if (!context || context.length === 0) return [];
-                                        var i = context[0].dataIndex;
-                                        var p = pts[i];
-                                        return [
-                                            'Assessment: ' + p.assessmentName,
-                                            'Answered: ' + p.answeredCount + ' / ' + p.totalControls
-                                        ];
-                                    }
-                                }
-                            }
-                        },
-                        scales: {
-                            x: {
-                                title: { display: true, text: 'Assessment date' },
-                                ticks: { maxRotation: 30, minRotation: 0 }
-                            },
-                            y: {
-                                beginAtZero: true,
-                                max: 100,
-                                ticks: { stepSize: 10 },
-                                title: { display: true, text: '%' }
-                            }
-                        }
-                    }
-                });
-                catalogChartInstances.push(instance);
-            });
-        }
-
-        function clearReportingOrgUnit() {
-            document.getElementById('org-unit-id-hidden').value = '';
-            document.getElementById('org-unit-label').textContent = '';
-            document.getElementById('clearReportingOrgUnitBtn').style.display = 'none';
-            loadOrgUnitCharts('');
-        }
-
-        document.addEventListener('DOMContentLoaded', function () {
-            createOrgUnitWizard({
-                modalId:        'reportingOrgUnitModal',
-                viewportId:     'reportingOrgUnitViewport',
-                openButtonId:   'chooseReportingOrgUnitBtn',
-                cancelButtonId: 'reportingOrgUnitCancelBtn',
-                closeOnSelect:  true,
-                selectedId:     function() { return document.getElementById('org-unit-id-hidden').value; },
-                onSelect: function(unit) {
-                    document.getElementById('org-unit-id-hidden').value = String(unit.id);
-                    document.getElementById('org-unit-label').textContent = unit.name;
-                    document.getElementById('clearReportingOrgUnitBtn').style.display = '';
-                    loadOrgUnitCharts(unit.id);
-                }
-            });
-        });
-    </script>
+<script src="/webjars/chart.js/3.9.1/dist/chart.min.js"></script>
+<script th:src="@{/org-unit-wizard.js(v=${appVersion})}"></script>
+<script th:src="@{/ui/pages/org-unit-reporting.js(v=${appVersion})}"></script>
 </body>
 </html>

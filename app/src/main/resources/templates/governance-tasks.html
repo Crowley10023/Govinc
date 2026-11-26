@@ -1,565 +1,98 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta name="_csrf" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:content="${_csrf.headerName}">
-    <title>Tasks - Governance</title>
+    <title th:text="#{govTasks.pageTitle}">Governance tasks</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
-    <style>
-        /* Governance Tasks — use full horizontal space */
-        .container { max-width: none !important; }
-        /* Clickable task row */
-        .task-row { cursor: pointer; }
-        .task-row:hover td { background: #f0f4ff; }
-        /* Status pill mini-popup */
-        .status-pill-anchor { position: relative; display: inline-block; }
-        .status-mini-popup {
-            position: absolute;
-            top: calc(100% + 4px);
-            left: 0;
-            z-index: 200;
-            background: #fff;
-            border: 1px solid #d0d4e0;
-            border-radius: 8px;
-            padding: 6px 8px;
-            box-shadow: 0 4px 16px rgba(0,0,0,0.14);
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            min-width: 170px;
-        }
-        .status-mini-popup .smp-pill {
-            display: block;
-            width: 100%;
-            padding: 5px 10px;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            font-size: 0.85em;
-            text-align: left;
-            font-weight: 500;
-        }
-        .status-mini-popup .smp-pill:hover { opacity: 0.82; }
-        .smp-identified  { background: #e0eaff; color: #2558c8; }
-        .smp-inprogress  { background: #fff3cd; color: #856404; }
-        .smp-approval    { background: #cfe2ff; color: #0a58ca; }
-        .smp-done        { background: #d1e7dd; color: #146c43; }
-        /* Badge fade transition */
-        .task-status-badge { transition: opacity 0.25s ease, transform 0.25s ease; }
-        .task-status-badge.status-updating { opacity: 0; transform: scale(0.85); }
-    </style>
+    <link rel="stylesheet" th:href="@{/ui/pages/governance-tasks.css(v=${appVersion})}">
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title">Governance Tasks</h1>
 
-    <div class="mb-2em">
-        <button type="button" class="btn-action" onclick="openCreateTaskModal()">Create Task</button>
-    </div>
-
-    <!-- Filter Bar -->
-    <div class="filter-card">
-        <div class="filter-inputs">
-            <div>
-                <label for="filterStatus">Status:</label>
-                <select id="filterStatus" onchange="applyTaskFilters()">
-                    <option value="">All Statuses</option>
-                    <option th:each="s : ${statuses}" th:value="${s.name()}" th:text="${s.displayName}"></option>
-                </select>
-            </div>
-            <div>
-                <label for="filterUser">Assigned To:</label>
-                <select id="filterUser" onchange="applyTaskFilters()">
-                    <option value="">All Users</option>
-                    <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.name}"></option>
-                </select>
-            </div>
-            <div>
-                <label for="filterProject">Project:</label>
-                <select id="filterProject" onchange="applyTaskFilters()">
-                    <option value="">All Projects</option>
-                    <option th:each="p : ${projects}" th:value="${p.id}" th:text="${p.name}"></option>
-                </select>
-            </div>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{govTasks.pageTitle}">Governance tasks</h1>
+            <p class="gx-page-header__subtitle" th:text="#{govTasks.subtitle}">Track remediation tasks across all governance projects.</p>
         </div>
-    </div>
-
-    <table class="table card" id="tasksTable">
-        <thead>
-            <tr>
-                <th>Title</th>
-                <th>Status</th>
-                <th>Assigned To</th>
-                <th>Requestor</th>
-                <th>Project</th>
-                <th>Related Item</th>
-                <th>Due Date</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody id="tasksTbody">
-            <tr th:each="task : ${tasks}" class="task-row"
-                th:data-task-id="${task.id}"
-                th:data-status="${task.status.name()}"
-                th:data-title="${task.title}"
-                th:data-description="${task.description}"
-                th:data-user="${task.assignedUser != null ? task.assignedUser.id : ''}"
-                th:data-user-id="${task.assignedUser != null ? task.assignedUser.id : ''}"
-                th:data-project="${task.project != null ? task.project.id : ''}"
-                th:data-project-id="${task.project != null ? task.project.id : ''}"
-                th:data-control-id="${task.securityControl != null ? task.securityControl.id : ''}"
-                th:data-catalog-id="${task.securityCatalog != null ? task.securityCatalog.id : ''}"
-                th:data-assessment-id="${task.assessment != null ? task.assessment.id : ''}"
-                th:data-due-date="${task.dueDate != null ? #temporals.format(task.dueDate, 'yyyy-MM-dd') : ''}"
-                onclick="openEditTaskModal(this)">
-                <td th:text="${task.title}"></td>
-                <td onclick="event.stopPropagation()">
-                    <div class="status-pill-anchor">
-                        <span class="task-status-badge"
-                              th:classappend="${task.status.name() == 'DONE' ? 'status-done' : (task.status.name() == 'IN_PROGRESS' ? 'status-inprogress' : (task.status.name() == 'READY_FOR_APPROVAL' ? 'status-approval' : 'status-identified'))}"
-                              th:text="${task.status.displayName}"
-                              th:data-task-id="${task.id}"
-                              style="cursor:pointer;"
-                              onclick="openStatusMiniPopup(this)"></span>
-                    </div>
-                </td>
-                <td th:text="${task.assignedUser != null ? task.assignedUser.name : '-'}"></td>
-                <td th:text="${task.createdBy != null ? task.createdBy.name : '-'}"></td>
-                <td th:text="${task.project != null ? task.project.name : '-'}"></td>
-                <td onclick="event.stopPropagation()">
-                    <span th:if="${task.securityControl == null and task.securityCatalog == null and task.assessment == null}">-</span>
-                    <a th:if="${task.securityControl != null}"
-                       th:href="@{/security-control/edit(id=${task.securityControl.id},returnUrl='/governance/tasks')}"
-                       th:text="${task.securityControl.name}"
-                       class="link related-item-control"></a>
-                    <a th:if="${task.securityCatalog != null}"
-                       th:href="@{/security-catalog/edit(id=${task.securityCatalog.id})}"
-                       th:text="${task.securityCatalog.name}"
-                       class="link related-item-catalog"></a>
-                          <a th:if="${task.assessment != null}" th:href="@{/assessment/{id}(id=${task.assessment.id})}"
-                              th:text="${task.assessment.name}" class="link related-item-assessment"></a>
-                </td>
-                <td th:text="${task.dueDate != null ? #temporals.format(task.dueDate, 'yyyy-MM-dd') : '-'}"></td>
-                <td onclick="event.stopPropagation()">
-                    <button type="button" class="btn-danger btn-sm" th:data-task-id="${task.id}" onclick="deleteTask(this)">Delete</button>
-                </td>
-            </tr>
-        </tbody>
-    </table>
-    <div th:if="${tasks == null or #lists.isEmpty(tasks)}" class="empty-state">
-        <p>No tasks found. Create a task to get started.</p>
-    </div>
-</div>
-
-<!-- Create Task Modal -->
-<div id="createTaskModal" class="modal-bg">
-    <div class="modal-popup task-modal">
-        <div class="task-modal-header">
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="4" rx="1"/><rect x="3" y="7" width="18" height="14" rx="2"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></svg>
-            <h3>Create Task</h3>
+        <div class="gx-page-header__actions">
+            <button type="button" class="gx-btn gx-btn--primary" data-gx-task-create>
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{govTasks.action.create}">Create task</span>
+            </button>
         </div>
-        <div class="modal-form">
-            <label>Title *
-                <input type="text" id="newTaskTitle" placeholder="Task title...">
-                <span class="field-error" id="newTaskTitleError">Title is required</span>
-            </label>
-            <label>Description
-                <textarea id="newTaskDescription" rows="2" placeholder="Optional notes or context..."></textarea>
-            </label>
-            <div class="modal-form-row">
-                <label>Assigned To
-                    <select id="newTaskUser">
-                        <option value="">— Select User —</option>
+    </header>
+
+    <section class="gx-card" aria-labelledby="govTasksTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="govTasksTitle" th:text="#{govTasks.list.title}">Tasks</h2>
+                <p class="gx-card__subtitle" th:text="#{govTasks.list.subtitle}">Click a task to edit it or use the status badge to change its status quickly.</p>
+            </div>
+            <span class="gx-toolbar__meta" id="taskCount" role="status" aria-live="polite"
+                  th:text="#{govTasks.count(${#lists.size(tasks)},${#lists.size(tasks)})}">0 of 0</span>
+        </div>
+
+        <div class="gx-toolbar" role="search" th:if="${not #lists.isEmpty(tasks)}">
+            <div class="gx-toolbar__row">
+                <div class="gx-field">
+                    <label class="gx-label" for="filterStatus" th:text="#{govTasks.filter.status}">Status</label>
+                    <select id="filterStatus" class="gx-select">
+                        <option value="" th:text="#{govTasks.filter.status.all}">All statuses</option>
+                        <option th:each="s : ${statuses}" th:value="${s.name()}" th:text="#{${'task.status.' + s.name()}}"></option>
+                    </select>
+                </div>
+                <div class="gx-field">
+                    <label class="gx-label" for="filterUser" th:text="#{govTasks.filter.user}">Assigned to</label>
+                    <select id="filterUser" class="gx-select">
+                        <option value="" th:text="#{govTasks.filter.user.all}">All users</option>
                         <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.name}"></option>
                     </select>
-                </label>
-                <label>Due Date
-                    <input type="date" id="newTaskDueDate">
-                </label>
-            </div>
-            <label>Project *
-                <select id="newTaskProject">
-                    <option value="">— Select Project —</option>
-                    <option th:each="p : ${projects}" th:value="${p.id}" th:text="${p.name}"></option>
-                </select>
-                <span class="field-error" id="newTaskProjectError">Project is required</span>
-            </label>
-            <div class="task-link-section">
-                <div class="task-link-label">Related Item</div>
-                <div class="link-type-toggle" id="newTaskLinkToggle">
-                    <button type="button" class="link-type-btn link-active" data-type="none" onclick="setNewTaskLinkType('none')">None</button>
-                    <button type="button" class="link-type-btn" data-type="control" onclick="setNewTaskLinkType('control')">Security Control</button>
-                    <button type="button" class="link-type-btn" data-type="catalog" onclick="setNewTaskLinkType('catalog')">Security Catalog</button>
-                    <button type="button" class="link-type-btn" data-type="assessment" onclick="setNewTaskLinkType('assessment')">Assessment</button>
                 </div>
-                <div id="newTaskControlRow" style="display:none;">
-                    <select id="newTaskControl">
-                        <option value="">— Select Control —</option>
-                        <option th:each="sc : ${securityControls}" th:value="${sc.id}" th:text="${sc.name}"></option>
+                <div class="gx-field">
+                    <label class="gx-label" for="filterProject" th:text="#{govTasks.filter.project}">Project</label>
+                    <select id="filterProject" class="gx-select">
+                        <option value="" th:text="#{govTasks.filter.project.all}">All projects</option>
+                        <option th:each="p : ${projects}" th:value="${p.id}" th:text="${p.name}"></option>
                     </select>
                 </div>
-                <div id="newTaskCatalogRow" style="display:none;">
-                    <select id="newTaskCatalog">
-                        <option value="">— Select Catalog —</option>
-                        <option th:each="cat : ${securityCatalogs}" th:value="${cat.id}" th:text="${cat.name}"></option>
-                    </select>
-                </div>
-                <div id="newTaskAssessmentRow" style="display:none;">
-                    <select id="newTaskAssessment">
-                        <option value="">-- Select Assessment --</option>
-                        <option th:each="assessment : ${assessments}" th:value="${assessment.id}" th:text="${assessment.name}"></option>
-                    </select>
+                <div class="gx-toolbar__actions">
+                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-gx-filter-reset th:text="#{common.resetFilters}">Reset filters</button>
                 </div>
             </div>
         </div>
-        <div class="modal-btn-row">
-            <button type="button" class="btn-cancel" onclick="closeCreateTaskModal()">Cancel</button>
-            <button type="button" class="btn-action" onclick="submitCreateTask()">Create Task</button>
+
+        <div th:if="${#lists.isEmpty(tasks)}" class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-list-check"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{govTasks.empty.title}">No tasks yet</h3>
+            <p th:text="#{govTasks.empty.text}">Create a task to get started.</p>
+            <button type="button" class="gx-btn gx-btn--primary" data-gx-task-create th:text="#{govTasks.empty.action}">Create the first task</button>
         </div>
-    </div>
-</div>
 
-<!-- Edit Task Modal -->
-<div id="editTaskModal" class="modal-bg">
-    <div class="modal-popup task-modal">
-        <div class="task-modal-header">
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-            <h3>Edit Task</h3>
+        <div th:if="${not #lists.isEmpty(tasks)}" class="gx-card__body--flush" id="taskList">
+            <th:block th:each="task : ${tasks}">
+                <th:block th:replace="~{fragments/governance-tasks :: taskItem(${task}, true, '/governance/tasks')}"></th:block>
+            </th:block>
         </div>
-        <input type="hidden" id="editTaskId">
-        <div class="modal-form">
-            <label>Title *
-                <input type="text" id="editTaskTitle" placeholder="Task title...">
-                <span class="field-error" id="editTaskTitleError">Title is required</span>
-            </label>
-            <label>Description
-                <textarea id="editTaskDescription" rows="2" placeholder="Optional notes or context..."></textarea>
-            </label>
-            <label>Status
-                <div class="status-pill-group">
-                    <button type="button" class="status-pill pill-identified" data-status="IDENTIFIED" onclick="selectStatusPill(this)">Identified</button>
-                    <button type="button" class="status-pill pill-inprogress" data-status="IN_PROGRESS" onclick="selectStatusPill(this)">In Progress</button>
-                    <button type="button" class="status-pill pill-approval" data-status="READY_FOR_APPROVAL" onclick="selectStatusPill(this)">Ready for Approval</button>
-                    <button type="button" class="status-pill pill-done" data-status="DONE" onclick="selectStatusPill(this)">Done</button>
-                </div>
-                <input type="hidden" id="editTaskStatus">
-            </label>
-            <div class="modal-form-row">
-                <label>Assigned To
-                    <select id="editTaskUser">
-                        <option value="">— Select User —</option>
-                        <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.name}"></option>
-                    </select>
-                </label>
-                <label>Due Date
-                    <input type="date" id="editTaskDueDate">
-                </label>
-            </div>
-            <label>Project
-                <select id="editTaskProject">
-                    <option value="">— No Project —</option>
-                    <option th:each="p : ${projects}" th:value="${p.id}" th:text="${p.name}"></option>
-                </select>
-            </label>
-            <div class="task-link-section">
-                <div class="task-link-label">Related Item</div>
-                <div class="link-type-toggle" id="editTaskLinkToggle">
-                    <button type="button" class="link-type-btn link-active" data-type="none" onclick="setEditTaskLinkType('none')">None</button>
-                    <button type="button" class="link-type-btn" data-type="control" onclick="setEditTaskLinkType('control')">Security Control</button>
-                    <button type="button" class="link-type-btn" data-type="catalog" onclick="setEditTaskLinkType('catalog')">Security Catalog</button>
-                    <button type="button" class="link-type-btn" data-type="assessment" onclick="setEditTaskLinkType('assessment')">Assessment</button>
-                </div>
-                <div id="editTaskControlRow" style="display:none;">
-                    <select id="editTaskControl">
-                        <option value="">— Select Control —</option>
-                        <option th:each="sc : ${securityControls}" th:value="${sc.id}" th:text="${sc.name}"></option>
-                    </select>
-                </div>
-                <div id="editTaskCatalogRow" style="display:none;">
-                    <select id="editTaskCatalog">
-                        <option value="">— Select Catalog —</option>
-                        <option th:each="cat : ${securityCatalogs}" th:value="${cat.id}" th:text="${cat.name}"></option>
-                    </select>
-                </div>
-                <div id="editTaskAssessmentRow" style="display:none;">
-                    <select id="editTaskAssessment">
-                        <option value="">-- Select Assessment --</option>
-                        <option th:each="assessment : ${assessments}" th:value="${assessment.id}" th:text="${assessment.name}"></option>
-                    </select>
-                </div>
-            </div>
+
+        <div id="taskNoMatch" class="gx-empty" hidden>
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-search"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{govTasks.noMatch.title}">No tasks match the filters</h3>
+            <p th:text="#{govTasks.noMatch.text}">Change or reset the filters to see more tasks.</p>
+            <button type="button" class="gx-btn gx-btn--secondary" data-gx-filter-reset th:text="#{common.resetFilters}">Reset filters</button>
         </div>
-        <div class="modal-btn-row">
-            <button type="button" class="btn-cancel" onclick="closeEditTaskModal()">Cancel</button>
-            <button type="button" class="btn-action" onclick="submitEditTask()">Save Changes</button>
-        </div>
-    </div>
-</div>
+    </section>
 
-<!-- Delete Confirmation Modal -->
-<div id="deleteTaskModal" class="modal-bg">
-    <div class="modal-popup-confirmation">
-        <h3>Delete Task</h3>
-        <p>Are you sure you want to delete this task? This action cannot be undone.</p>
-        <input type="hidden" id="deleteTaskId">
-        <div class="modal-btn-row">
-            <button type="button" class="btn-cancel" onclick="closeDeleteTaskModal()">Cancel</button>
-            <button type="button" class="btn-danger" onclick="confirmDeleteTask()">Delete</button>
-        </div>
-    </div>
-</div>
+    <th:block th:replace="~{fragments/governance-tasks :: statusMenu}"></th:block>
+</main>
 
-<script>
-    var csrfToken = document.querySelector('meta[name="_csrf"]').content;
-    var csrfHeader = document.querySelector('meta[name="_csrf_header"]').content;
+<th:block th:replace="~{fragments/governance-tasks :: taskDialog(${projects}, ${securityCatalogs}, true, null)}"></th:block>
 
-    function applyTaskFilters() {
-        var status = document.getElementById('filterStatus').value;
-        var user = document.getElementById('filterUser').value;
-        var project = document.getElementById('filterProject').value;
-        document.querySelectorAll('.task-row').forEach(function(row) {
-            var show = true;
-            if (status && row.getAttribute('data-status') !== status) show = false;
-            if (user && row.getAttribute('data-user') !== user) show = false;
-            if (project && row.getAttribute('data-project') !== project) show = false;
-            row.style.display = show ? '' : 'none';
-        });
-    }
-
-    function setNewTaskLinkType(type) {
-        document.querySelectorAll('#newTaskLinkToggle .link-type-btn').forEach(function(b) {
-            b.classList.toggle('link-active', b.getAttribute('data-type') === type);
-        });
-        document.getElementById('newTaskControlRow').style.display = type === 'control' ? '' : 'none';
-        document.getElementById('newTaskCatalogRow').style.display = type === 'catalog' ? '' : 'none';
-        document.getElementById('newTaskAssessmentRow').style.display = type === 'assessment' ? '' : 'none';
-    }
-    function setEditTaskLinkType(type) {
-        document.querySelectorAll('#editTaskLinkToggle .link-type-btn').forEach(function(b) {
-            b.classList.toggle('link-active', b.getAttribute('data-type') === type);
-        });
-        document.getElementById('editTaskControlRow').style.display = type === 'control' ? '' : 'none';
-        document.getElementById('editTaskCatalogRow').style.display = type === 'catalog' ? '' : 'none';
-        document.getElementById('editTaskAssessmentRow').style.display = type === 'assessment' ? '' : 'none';
-    }
-    function getActiveLinkType(toggleId) {
-        var active = document.querySelector('#' + toggleId + ' .link-active');
-        return active ? active.getAttribute('data-type') : 'none';
-    }
-
-    function openCreateTaskModal() {
-        document.getElementById('newTaskTitle').value = '';
-        document.getElementById('newTaskDescription').value = '';
-        document.getElementById('newTaskUser').value = '';
-        document.getElementById('newTaskProject').value = '';
-        document.getElementById('newTaskDueDate').value = '';
-        setNewTaskLinkType('none');
-        document.getElementById('newTaskTitleError').style.display = 'none';
-        document.getElementById('newTaskProjectError').style.display = 'none';
-        document.getElementById('createTaskModal').style.display = 'flex';
-        document.getElementById('newTaskTitle').focus();
-    }
-    function closeCreateTaskModal() {
-        document.getElementById('createTaskModal').style.display = 'none';
-    }
-
-    function submitCreateTask() {
-        var titleErr = document.getElementById('newTaskTitleError');
-        var projectErr = document.getElementById('newTaskProjectError');
-        titleErr.style.display = 'none';
-        projectErr.style.display = 'none';
-        var title = document.getElementById('newTaskTitle').value.trim();
-        if (!title) { titleErr.style.display = ''; document.getElementById('newTaskTitle').focus(); return; }
-        var projectId = document.getElementById('newTaskProject').value;
-        if (!projectId) { projectErr.style.display = ''; return; }
-        var linkType = getActiveLinkType('newTaskLinkToggle');
-        var payload = {
-            title: title,
-            description: document.getElementById('newTaskDescription').value.trim() || null,
-            assignedUserId: document.getElementById('newTaskUser').value || null,
-            projectId: projectId,
-            securityControlId: linkType === 'control' ? (document.getElementById('newTaskControl').value || null) : null,
-            securityCatalogId: linkType === 'catalog' ? (document.getElementById('newTaskCatalog').value || null) : null,
-            assessmentId: linkType === 'assessment' ? (document.getElementById('newTaskAssessment').value || null) : null,
-            dueDate: document.getElementById('newTaskDueDate').value || null
-        };
-        var headers = { 'Content-Type': 'application/json' };
-        headers[csrfHeader] = csrfToken;
-        fetch('/governance/tasks/create', {
-            method: 'POST', headers: headers, body: JSON.stringify(payload)
-        }).then(function(r) {
-            if (r.ok) { window.location.reload(); } else { alert('Failed to create task'); }
-        });
-    }
-
-    function selectStatusPill(btn) {
-        var group = btn.closest('.status-pill-group');
-        group.querySelectorAll('.status-pill').forEach(function(p) { p.classList.remove('pill-active'); });
-        btn.classList.add('pill-active');
-        document.getElementById('editTaskStatus').value = btn.getAttribute('data-status');
-    }
-
-    function openEditTaskModal(btn) {
-        document.getElementById('editTaskId').value = btn.getAttribute('data-task-id');
-        document.getElementById('editTaskTitle').value = btn.getAttribute('data-title') || '';
-        document.getElementById('editTaskDescription').value = btn.getAttribute('data-description') || '';
-        var currentStatus = btn.getAttribute('data-status') || '';
-        document.getElementById('editTaskStatus').value = currentStatus;
-        document.querySelectorAll('#editTaskModal .status-pill').forEach(function(p) {
-            p.classList.toggle('pill-active', p.getAttribute('data-status') === currentStatus);
-        });
-        document.getElementById('editTaskUser').value = btn.getAttribute('data-user-id') || '';
-        document.getElementById('editTaskProject').value = btn.getAttribute('data-project-id') || '';
-        document.getElementById('editTaskDueDate').value = btn.getAttribute('data-due-date') || '';
-        var controlId = btn.getAttribute('data-control-id') || '';
-        var catalogId = btn.getAttribute('data-catalog-id') || '';
-        var assessmentId = btn.getAttribute('data-assessment-id') || '';
-        var linkType = assessmentId ? 'assessment' : (controlId ? 'control' : (catalogId ? 'catalog' : 'none'));
-        setEditTaskLinkType(linkType);
-        if (controlId) document.getElementById('editTaskControl').value = controlId;
-        if (catalogId) document.getElementById('editTaskCatalog').value = catalogId;
-        if (assessmentId) document.getElementById('editTaskAssessment').value = assessmentId;
-        document.getElementById('editTaskTitleError').style.display = 'none';
-        document.getElementById('editTaskModal').style.display = 'flex';
-    }
-    function closeEditTaskModal() {
-        document.getElementById('editTaskModal').style.display = 'none';
-    }
-    function submitEditTask() {
-        var taskId = document.getElementById('editTaskId').value;
-        var title = document.getElementById('editTaskTitle').value.trim();
-        var titleErr = document.getElementById('editTaskTitleError');
-        if (!title) { titleErr.style.display = ''; document.getElementById('editTaskTitle').focus(); return; }
-        titleErr.style.display = 'none';
-        var linkType = getActiveLinkType('editTaskLinkToggle');
-        var payload = {
-            title: title,
-            description: document.getElementById('editTaskDescription').value.trim() || null,
-            status: document.getElementById('editTaskStatus').value,
-            assignedUserId: document.getElementById('editTaskUser').value || null,
-            projectId: document.getElementById('editTaskProject').value || null,
-            securityControlId: linkType === 'control' ? (document.getElementById('editTaskControl').value || null) : null,
-            securityCatalogId: linkType === 'catalog' ? (document.getElementById('editTaskCatalog').value || null) : null,
-            assessmentId: linkType === 'assessment' ? (document.getElementById('editTaskAssessment').value || null) : null,
-            dueDate: document.getElementById('editTaskDueDate').value || null
-        };
-        var headers = { 'Content-Type': 'application/json' };
-        headers[csrfHeader] = csrfToken;
-        fetch('/governance/tasks/' + taskId, {
-            method: 'PUT', headers: headers, body: JSON.stringify(payload)
-        }).then(function(r) {
-            if (r.ok) { window.location.reload(); } else { alert('Failed to save task'); }
-        });
-    }
-
-    function updateTaskStatus(sel) {
-        var taskId = sel.getAttribute('data-task-id');
-        var headers = { 'Content-Type': 'application/json' };
-        headers[csrfHeader] = csrfToken;
-        fetch('/governance/tasks/' + taskId + '/status', {
-            method: 'PUT', headers: headers, body: JSON.stringify({ status: sel.value })
-        }).then(function(r) {
-            if (r.ok) { window.location.reload(); } else { alert('Failed to update status'); }
-        });
-    }
-
-    // ---- Status mini-popup ----
-    var _activeMiniPopup = null;
-
-    function openStatusMiniPopup(badge) {
-        closeStatusMiniPopup();
-        var taskId = badge.getAttribute('data-task-id');
-        var popup = document.createElement('div');
-        popup.className = 'status-mini-popup';
-        popup.innerHTML =
-            '<button class="smp-pill smp-identified"  data-status="IDENTIFIED"        onclick="applyStatusFromPopup(this)">Identified</button>' +
-            '<button class="smp-pill smp-inprogress"  data-status="IN_PROGRESS"       onclick="applyStatusFromPopup(this)">In Progress</button>' +
-            '<button class="smp-pill smp-approval"    data-status="READY_FOR_APPROVAL" onclick="applyStatusFromPopup(this)">Ready for Approval</button>' +
-            '<button class="smp-pill smp-done"        data-status="DONE"              onclick="applyStatusFromPopup(this)">Done</button>';
-        popup.setAttribute('data-task-id', taskId);
-        badge.parentNode.appendChild(popup);
-        _activeMiniPopup = popup;
-        setTimeout(function() {
-            document.addEventListener('click', _closeMiniPopupOutside, { once: true });
-        }, 0);
-    }
-
-    function _closeMiniPopupOutside(e) {
-        if (_activeMiniPopup && !_activeMiniPopup.contains(e.target)) {
-            closeStatusMiniPopup();
-        }
-    }
-
-    function closeStatusMiniPopup() {
-        if (_activeMiniPopup) {
-            _activeMiniPopup.remove();
-            _activeMiniPopup = null;
-        }
-    }
-
-    function applyStatusFromPopup(btn) {
-        var popup = btn.closest('.status-mini-popup');
-        var taskId = popup.getAttribute('data-task-id');
-        var status = btn.getAttribute('data-status');
-
-        // Status display name + CSS class map
-        var statusMeta = {
-            'IDENTIFIED':        { label: 'Identified',          cls: 'status-identified' },
-            'IN_PROGRESS':       { label: 'In Progress',         cls: 'status-inprogress' },
-            'READY_FOR_APPROVAL':{ label: 'Ready for Approval',  cls: 'status-approval'   },
-            'DONE':              { label: 'Done',                cls: 'status-done'       }
-        };
-
-        // Find the badge from the anchor that owns this popup
-        var anchor = popup.parentNode;
-        var badge = anchor ? anchor.querySelector('.task-status-badge') : null;
-
-        closeStatusMiniPopup();
-
-        var headers = { 'Content-Type': 'application/json' };
-        headers[csrfHeader] = csrfToken;
-        fetch('/governance/tasks/' + taskId + '/status', {
-            method: 'PUT', headers: headers, body: JSON.stringify({ status: status })
-        }).then(function(r) {
-            if (!r.ok) { alert('Failed to update status'); return; }
-            if (!badge || !statusMeta[status]) return;
-            var meta = statusMeta[status];
-            // Fade out
-            badge.classList.add('status-updating');
-            setTimeout(function() {
-                // Swap class and text
-                badge.classList.remove('status-identified','status-inprogress','status-approval','status-done');
-                badge.classList.add(meta.cls);
-                badge.textContent = meta.label;
-                // Update row data-status for filter
-                var row = badge.closest('tr');
-                if (row) row.setAttribute('data-status', status);
-                // Fade back in
-                badge.classList.remove('status-updating');
-            }, 260);
-        });
-    }
-
-    function deleteTask(btn) {
-        document.getElementById('deleteTaskId').value = btn.getAttribute('data-task-id');
-        document.getElementById('deleteTaskModal').style.display = 'flex';
-    }
-    function closeDeleteTaskModal() {
-        document.getElementById('deleteTaskModal').style.display = 'none';
-    }
-    function confirmDeleteTask() {
-        var taskId = document.getElementById('deleteTaskId').value;
-        var headers = {};
-        headers[csrfHeader] = csrfToken;
-        fetch('/governance/tasks/' + taskId, {
-            method: 'DELETE', headers: headers
-        }).then(function(r) {
-            if (r.ok) { window.location.reload(); } else { alert('Failed to delete task'); }
-        });
-    }
-</script>
+<script th:src="@{/ui/pages/governance-task-common.js(v=${appVersion})}"></script>
+<script th:src="@{/ui/pages/governance-tasks.js(v=${appVersion})}"></script>
 </body>
 </html>

@@ -1,948 +1,207 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta name="_csrf" th:content="${_csrf.token}" />
     <meta name="_csrf_header" th:content="${_csrf.headerName}" />
-    <title>Org Service Assessment</title>
+    <title th:text="#{osa.page.title}">Org service assessment</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/pages/org-assessment.css(v=${appVersion})}">
 </head>
 
-<body>
-    <div th:replace="~{navigation :: mainNav}"></div>
-    <div class="container">
-        <div class="assessment-header">
-            <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:0.5em;">
-                <div>
-                    <h1 class="page-title">Org Service Assessment</h1>
-                    <h2 th:text="${assessment.orgService.name}"></h2>
-                    <div class="info-message">
-                        <strong>Number of applicable maturity answers:</strong> <span class="stat-number"
-                            th:text="${applicableCount}"></span>
-                    </div>
-                </div>
-                <div style="flex-shrink:0;padding-top:0.3em;display:flex;gap:0.5em;flex-wrap:wrap;align-items:flex-start;">
-                    <a th:href="@{/orgservice-assessment/simple/{id}(id=${assessment.orgService.id})}"
-                       class="btn-action"
-                       style="display:inline-flex;align-items:center;gap:6px;font-size:0.88em;text-decoration:none;">
-                        &#128065; Simple View
-                    </a>
-                    <button type="button" class="btn-action" onclick="copySimpleViewUrl()"
-                            title="Copy Simple View URL to clipboard"
-                            style="display:inline-flex;align-items:center;gap:6px;font-size:0.88em;">
-                        &#128279; Copy Link
-                    </button>
-                </div>
-            </div>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
+
+<main id="gx-main" class="gx gx-page">
+    <nav th:aria-label="#{common.breadcrumb}">
+        <ol class="gx-breadcrumb">
+            <li><a th:href="@{/orgservice-assessment/list}" th:text="#{osa.breadcrumb.list}">Org service assessments</a></li>
+            <li aria-current="page" th:text="${assessment.orgService.name}"></li>
+        </ol>
+    </nav>
+
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{osa.page.title}">Org service assessment</h1>
+            <p class="gx-page-header__subtitle gx-osa-service" th:text="${assessment.orgService.name}"></p>
+        </div>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--secondary" th:href="@{/orgservice-assessment/simple/{id}(id=${assessment.orgService.id})}">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-eye"/></svg>
+                <span th:text="#{osa.action.simpleView}">Simple view</span>
+            </a>
+            <button type="button" id="copyLinkBtn" class="gx-btn gx-btn--secondary" th:title="#{osa.action.copyLink.title}">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-link"/></svg>
+                <span th:text="#{osa.action.copyLink}">Copy link</span>
+            </button>
+        </div>
+    </header>
+
+    <div th:if="${errorMsg}" class="gx-alert gx-alert--danger" role="alert">
+        <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+        <span th:text="${errorMsg}"></span>
+    </div>
+
+    <section class="gx-card" aria-labelledby="osaSummaryTitle">
+        <div class="gx-card__body gx-osa-summary">
+            <h2 class="gx-sr-only" id="osaSummaryTitle" th:text="#{osa.summary.title}">Assessment version</h2>
             <div th:replace="~{orgservice-assessment-version-bar :: bar}"></div>
+            <div class="gx-osa-stat">
+                <span class="gx-label" th:text="#{osa.summary.applicable}">Number of applicable maturity answers</span>
+                <span class="gx-osa-stat__value" th:text="${applicableCount}">0</span>
+            </div>
         </div>
+    </section>
 
-        <!-- Show error message if present -->
-        <div th:if="${errorMsg}" class="error-message">
-            <span th:text="${errorMsg}"></span>
-        </div>
+    <form id="assessmentForm" class="gx-section">
+        <input type="hidden" name="id" th:value="${assessment.id}" />
+        <input type="hidden" name="orgServiceId" th:value="${assessment.orgService.id}" />
+        <input type="hidden" name="assessmentDate" th:value="${assessment.assessmentDate}" />
 
-        <form id="assessmentForm">
-            <input type="hidden" name="id" th:value="${assessment.id}" />
-            <input type="hidden" name="orgServiceId" th:value="${assessment.orgService.id}" />
-            <input type="hidden" name="assessmentDate" th:value="${assessment.assessmentDate}" />
-
-            <!-- Filter Section -->
-            <div class="filter-section">
-                <div class="filter-controls">
-                    <div class="filter-group">
-                        <label for="filterText">Search by Title or Description</label>
-                        <input type="search" id="filterText" placeholder="Type to filter controls..." />
-                    </div>
-
-                    <div class="filter-group">
-                        <label for="maturityModelSelect">Maturity Model (for answering ease)</label>
-                        <select id="maturityModelSelect">
-                            <option value="">-- Select a model --</option>
-                        </select>
-                    </div>
-
-                    <div class="filter-group">
-                        <label for="filterCatalog">Security Catalog</label>
-                        <select id="filterCatalog">
-                            <option value="">-- All catalogs --</option>
-                        </select>
-                    </div>
-
-                    <div class="filter-group">
-                        <div class="filter-checkbox-group">
-                            <input type="checkbox" id="hideRatedByAnother" />
-                            <label for="hideRatedByAnother">Hide rated by another</label>
-                        </div>                        
-                        <div class="filter-checkbox-group">
-                            <input type="checkbox" id="filterRated" />
-                            <label for="filterRated">Only applicable</label>
-                        </div>
-                    </div>
-
+        <section class="gx-card" aria-labelledby="osaControlsTitle">
+            <div class="gx-card__head">
+                <div>
+                    <h2 class="gx-card__title" id="osaControlsTitle" th:text="#{osa.controls.title}">Security controls</h2>
+                    <p class="gx-card__subtitle" th:text="#{osa.controls.subtitle}">Answers are saved automatically.</p>
                 </div>
+                <span id="osaSaveStatus" class="gx-osa-status" role="status" aria-live="polite"></span>
+            </div>
 
-                <div class="filter-stats">
-                    <div class="filter-stat-item">
-                        <span>Showing:</span>
-                        <span class="stat-number"><span id="visibleCount" th:text="${controls.size()}"></span>/<span
-                                th:text="${controls.size()}"></span></span>
+            <div class="gx-toolbar" role="search">
+                <div class="gx-toolbar__row">
+                    <div class="gx-field">
+                        <label class="gx-label" for="filterText" th:text="#{osa.filter.text}">Search by title or description</label>
+                        <input type="search" id="filterText" class="gx-input" th:placeholder="#{osa.filter.text.placeholder}" autocomplete="off" />
                     </div>
-                    <div class="filter-stat-item">
-                        <button type="button" id="clearFiltersBtn" class="btn-cancel">Clear Filters</button>
+                    <div class="gx-field">
+                        <label class="gx-label" for="maturityModelSelect" th:text="#{osa.filter.model}">Maturity model (for answering ease)</label>
+                        <select id="maturityModelSelect" class="gx-select">
+                            <option value="" th:text="#{osa.filter.model.none}">Select a model</option>
+                        </select>
                     </div>
+                    <div class="gx-field">
+                        <label class="gx-label" for="filterCatalog" th:text="#{osa.filter.catalog}">Security catalog</label>
+                        <select id="filterCatalog" class="gx-select">
+                            <option value="" th:text="#{osa.filter.catalog.all}">All catalogs</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="gx-toolbar__row">
+                    <div class="gx-osa-filterchecks">
+                        <label class="gx-switch">
+                            <input type="checkbox" id="hideRatedByAnother" />
+                            <span class="gx-switch__track"></span>
+                            <span th:text="#{osa.filter.hideLinked}">Hide rated by another</span>
+                        </label>
+                        <label class="gx-switch">
+                            <input type="checkbox" id="filterRated" />
+                            <span class="gx-switch__track"></span>
+                            <span th:text="#{osa.filter.onlyApplicable}">Only applicable</span>
+                        </label>
+                    </div>
+                    <div class="gx-toolbar__actions">
+                        <button type="button" id="clearFiltersBtn" class="gx-btn gx-btn--ghost gx-btn--sm" th:text="#{common.resetFilters}">Reset filters</button>
+                    </div>
+                    <span class="gx-toolbar__meta" id="visibleCount" role="status" aria-live="polite"
+                          th:text="#{osa.count(${controls.size()}, ${controls.size()})}">0 of 0</span>
                 </div>
             </div>
 
-            <!-- Controls Table -->
-            <div class="form-table-wrapper">
-                <table class="controls-table">
+            <div class="gx-table-wrap" th:unless="${#lists.isEmpty(controls)}">
+                <table class="gx-table gx-osa-table">
+                    <caption class="gx-sr-only" th:text="#{osa.controls.title}">Security controls</caption>
                     <thead>
                         <tr>
-                            <th>Security Control</th>
-                            <th class="w-150">Applicable</th>
-                            <th class="w-120">Percent</th>
-                            <th class="w-250">Comment</th>
+                            <th scope="col" class="gx-osa-col-control" th:text="#{osa.col.control}">Security control</th>
+                            <th scope="col" class="gx-osa-col-applicable" th:text="#{osa.col.applicable}">Applicable</th>
+                            <th scope="col" class="gx-osa-col-answer" th:text="#{osa.col.percent}">Percent</th>
+                            <th scope="col" class="gx-osa-col-comment" th:text="#{osa.col.comment}">Comment</th>
                         </tr>
                     </thead>
                     <tbody id="controlsTableBody">
-                        <tr th:each="control,stat : ${controls}"
+                        <tr th:each="control : ${controls}"
                             th:attr="data-control-id=${control.securityControl.id},data-catalog-id=${#lists.isEmpty(control.securityControl.securityCatalogs) ? '' : control.securityControl.securityCatalogs.iterator().next().id}"
                             th:data-prev-percent="${prevVersion >= 1} ? ${prevMap[control.securityControl.id]?.percent ?: 0} : null"
                             th:data-prev-comment="${prevVersion >= 1} ? ${prevMap[control.securityControl.id]?.comment ?: ''} : null"
                             th:data-prev-version="${prevVersion >= 1} ? ${prevVersion} : null"
+                            th:classappend="${control.answeredByAnotherAssessment} ? 'is-linked'"
                             class="control-row">
                             <td>
-                                <div class="control-name" th:text="${control.securityControl.name}"></div>
-                                <div class="control-detail" th:text="${control.securityControl.detail}"></div>
+                                <div class="control-name gx-osa-name" th:text="${control.securityControl.name}"></div>
+                                <div class="control-detail gx-osa-detail" th:text="${control.securityControl.detail}"></div>
                             </td>
                             <td>
-                                <input type="checkbox" class="control-checkbox control-applicable"
-                                    th:value="${control.securityControl.id}" th:checked="${control.applicable}"
-                                    th:disabled="${control.answeredByAnotherAssessment}" />
-                                <div class="linked-service-info" th:if="${control.answeredByAnotherAssessment}">
+                                <label class="gx-check-row">
+                                    <input type="checkbox" class="control-applicable"
+                                           th:value="${control.securityControl.id}" th:checked="${control.applicable}"
+                                           th:disabled="${control.answeredByAnotherAssessment}" />
+                                    <span class="gx-sr-only" th:text="#{osa.row.applicable.label(${control.securityControl.name})}">Applicable</span>
+                                </label>
+                                <div class="gx-osa-linked" th:if="${control.answeredByAnotherAssessment}"
+                                     th:title="#{osa.row.linked.title(${control.answeredByOrgServiceName})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-link"/></svg>
                                     <b th:text="${control.answeredByOrgServiceName}"></b>
                                 </div>
                             </td>
                             <td>
-                                <input type="number" min="0" max="100" class="control-input control-percent"
-                                    th:value="${control.percent}" required
-                                    th:disabled="${control.answeredByAnotherAssessment}" />
-                                <div class="org-answer-row" style="display:none;align-items:center;gap:4px;">
-                                    <select class="control-select control-answer d-none"
-                                        th:disabled="${control.answeredByAnotherAssessment}"></select>
-                                    <button type="button" class="answering-guide-btn org-guide-btn" style="display:none;"
-                                        th:disabled="${control.answeredByAnotherAssessment}"
-                                        onclick="openOrgGuide(this)" title="Get AI-powered answering guide">💡</button>
+                                <input type="number" min="0" max="100" class="gx-input gx-osa-percent control-percent"
+                                       th:value="${control.percent}" required
+                                       th:aria-label="#{osa.row.percent.label(${control.securityControl.name})}"
+                                       th:disabled="${control.answeredByAnotherAssessment}" />
+                                <div class="gx-osa-answer" data-osa-answers hidden>
+                                    <select class="gx-select control-answer"
+                                            th:aria-label="#{osa.row.answer.label(${control.securityControl.name})}"
+                                            th:disabled="${control.answeredByAnotherAssessment}"></select>
+                                    <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" data-osa-guide hidden
+                                            th:disabled="${control.answeredByAnotherAssessment}"
+                                            th:title="#{osa.row.guide.title}"
+                                            th:aria-label="#{osa.row.guide.label(${control.securityControl.name})}">
+                                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-sparkles"/></svg>
+                                    </button>
                                 </div>
                             </td>
                             <td>
-                                <textarea class="control-comment"
-                                    th:attr="data-control-id=${control.securityControl.id},data-catalog-id=${#lists.isEmpty(control.securityControl.securityCatalogs) ? '' : control.securityControl.securityCatalogs.iterator().next().id}"
-                                    placeholder="Add comment (optional)"
-                                    th:disabled="${control.answeredByAnotherAssessment}"
-                                    th:text="${control.comment}"></textarea>
+                                <textarea class="gx-textarea gx-osa-comment control-comment"
+                                          th:attr="data-control-id=${control.securityControl.id}"
+                                          th:placeholder="#{osa.row.comment.placeholder}"
+                                          th:aria-label="#{osa.row.comment.label(${control.securityControl.name})}"
+                                          th:disabled="${control.answeredByAnotherAssessment}"
+                                          th:text="${control.comment}"></textarea>
                             </td>
                         </tr>
                     </tbody>
                 </table>
-                <div id="noResults" class="no-results d-none">
-                    No security controls match your filters.
-                </div>
             </div>
 
-            <!-- Button Group -->
-            <div class="form-actions">
-                <a th:href="@{/orgservices/list}" class="btn-cancel">Back to Org Services</a>
+            <div th:if="${#lists.isEmpty(controls)}" class="gx-empty gx-empty--compact">
+                <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-shield"/></svg></span>
+                <h3 class="gx-empty__title" th:text="#{osa.empty.none.title}">No security controls available.</h3>
+                <p th:text="#{osa.empty.none.text}">There are no security controls to assess yet.</p>
             </div>
-        </form>
-    </div>
 
-    <!-- Save Notification -->
-    <div id="saveNotification" class="save-notification">
-        <span class="checkmark">✓</span>
-        <span class="notification-text">Changes saved successfully</span>
-    </div>
+            <div id="noResults" class="gx-empty gx-empty--compact" th:if="${not #lists.isEmpty(controls)}" hidden>
+                <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-search"/></svg></span>
+                <h3 class="gx-empty__title" th:text="#{osa.empty.title}">No security controls match your filters.</h3>
+                <p th:text="#{osa.empty.text}">Change or reset the filters to see more controls.</p>
+            </div>
+        </section>
 
-    <!-- Copy Toast -->
-    <div id="copyToast" style="display:none;position:fixed;bottom:2em;left:50%;transform:translateX(-50%);background:#2563eb;color:#fff;padding:0.6em 1.4em;border-radius:24px;font-size:0.95em;box-shadow:0 4px 16px rgba(0,0,0,0.18);z-index:9999;align-items:center;gap:0.5em;"></div>
-    <style>
-        @keyframes copyToastIn  { from { opacity:0; transform:translateX(-50%) translateY(16px); } to { opacity:1; transform:translateX(-50%) translateY(0); } }
-        @keyframes copyToastOut { from { opacity:1; } to { opacity:0; transform:translateX(-50%) translateY(8px); } }
-        .copy-toast-in  { animation: copyToastIn  0.28s ease forwards; }
-        .copy-toast-out { animation: copyToastOut 0.32s ease forwards; }
-    </style>
-
-    <!-- Answering Guide Modal -->
-    <div class="modal-bg" id="org-guide-modal-bg" style="display:none;">
-        <div class="modal-popup answering-guide-popup">
-            <!-- Loading overlay (covers whole popup during AI fetch) -->
-            <div class="guide-overlay" id="org-guide-overlay">
-                <div class="guide-overlay-spinner"></div>
-                <div class="guide-overlay-label" id="org-guide-overlay-label">Generating questions&hellip;</div>
-            </div>
-            <div class="answering-guide-header">
-                <h3>Answering Guide</h3>
-                <button type="button" class="modal-close-btn" onclick="closeOrgGuide()">X</button>
-            </div>
-            <div class="answering-guide-body">
-                <div class="guide-left-panel">
-                    <div class="answering-guide-content">
-                        <div id="org-guide-control-name" class="guide-control-name"></div>
-                        <div id="org-guide-loading" class="guide-loading guide-loading-initial">
-                            <div class="loading-spinner"></div>
-                            <p>Generating questions from AI...</p>
-                        </div>
-                        <div id="org-guide-questions" class="guide-questions"></div>
-                        <div id="org-guide-generating" class="guide-loading guide-loading-submit" style="display:none;">
-                            <div class="loading-spinner"></div>
-                            <p>Generating answer from AI...</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="guide-right-panel">
-                    <h4 class="guide-right-panel-title">Maturity Answers</h4>
-                    <div id="org-guide-maturity-list" class="guide-maturity-answers-list"></div>
-                </div>
-            </div>
-            <div class="modal-btn-row">
-                <button type="button" class="btn-cancel" onclick="closeOrgGuide()">Close</button>
-            </div>
+        <div class="gx-form-actions gx-form-actions--start">
+            <a th:href="@{/orgservices/list}" class="gx-btn gx-btn--secondary">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-arrow-left"/></svg>
+                <span th:text="#{osa.action.backToServices}">Back to org services</span>
+            </a>
         </div>
-    </div>
-
-    <script th:inline="javascript">window.OSA_READONLY = /*[[${readOnly}]]*/ false; window.OSA_HISTORY = JSON.parse(/*[[${historyJson}]]*/ '{}');</script>
-    <script src="/osa-versions.js"></script>
-    <script>
-        const assessmentId = document.querySelector('input[name="id"]').value;
-        const orgServiceId = document.querySelector('input[name="orgServiceId"]').value;
-        const assessmentDate = document.querySelector('input[name="assessmentDate"]').value;
-
-        // Get CSRF token from meta tag or hidden input
-        let csrfToken = '';
-        let csrfHeader = '';
-        const csrfMeta = document.querySelector('meta[name="_csrf"]');
-        const csrfHeaderMeta = document.querySelector('meta[name="_csrf_header"]');
-        if (csrfMeta) {
-            csrfToken = csrfMeta.getAttribute('content');
-            csrfHeader = csrfHeaderMeta ? csrfHeaderMeta.getAttribute('content') : 'X-CSRF-TOKEN';
-        }
-
-        const filterTextInput = document.getElementById('filterText');
-        const filterRatedCheckbox = document.getElementById('filterRated');
-        const hideRatedByAnotherCheckbox = document.getElementById('hideRatedByAnother');
-        const filterCatalogSelect = document.getElementById('filterCatalog');
-        const maturityModelSelect = document.getElementById('maturityModelSelect');
-        const clearFiltersBtn = document.getElementById('clearFiltersBtn');
-        const tableBody = document.getElementById('controlsTableBody');
-        const noResults = document.getElementById('noResults');
-        const visibleCountSpan = document.getElementById('visibleCount');
-        const totalCount = document.querySelectorAll('.control-row').length;
-        const saveNotification = document.getElementById('saveNotification');
-
-        // Store current maturity model data
-        let currentMaturityModel = null;
-        let maturityModels = [];
-
-        // Load maturity models on page load
-        function loadMaturityModels() {
-            fetch('/maturitymodel/api/all')
-                .then(response => response.json())
-                .then(data => {
-                    maturityModels = data;
-                    // Populate the dropdown
-                    maturityModels.forEach(model => {
-                        const option = document.createElement('option');
-                        option.value = model.id;
-                        option.textContent = model.name;
-                        maturityModelSelect.appendChild(option);
-                    });
-                })
-                .catch(error => console.error('Error loading maturity models:', error));
-        }
-
-        // Handle maturity model selection
-        maturityModelSelect.addEventListener('change', function () {
-            const modelId = this.value;
-
-            if (modelId === '') {
-                // Reset to normal input mode
-                currentMaturityModel = null;
-                switchToInputMode();
-            } else {
-                // Load the selected model and switch to dropdown mode
-                const model = maturityModels.find(m => m.id == modelId);
-                currentMaturityModel = model;
-                switchToAnswerMode(model);
-            }
-        });
-
-        function switchToInputMode() {
-            // Show all percent inputs, hide answer selects and guide buttons
-            document.querySelectorAll('.control-row').forEach(row => {
-                const percentInput = row.querySelector('.control-percent');
-                const answerSelect = row.querySelector('.control-answer');
-                const guideBtn = row.querySelector('.org-guide-btn');
-                const answerRow = row.querySelector('.org-answer-row');
-                percentInput.style.display = 'block';
-                answerSelect.style.display = 'none';
-                answerSelect.classList.add('d-none');
-                answerSelect.value = '';
-                answerSelect.removeEventListener('change', handleAnswerChange);
-                if (guideBtn) guideBtn.style.display = 'none';
-                if (answerRow) answerRow.style.display = 'none';
-            });
-        }
-
-        function switchToAnswerMode(model) {
-            // Show all answer selects and hide all percent inputs
-            document.querySelectorAll('.control-row').forEach(row => {
-                const percentInput = row.querySelector('.control-percent');
-                const answerSelect = row.querySelector('.control-answer');
-
-                // Clear previous options
-                answerSelect.innerHTML = '';
-
-                // Add "-- Select an answer --" option
-                const defaultOption = document.createElement('option');
-                defaultOption.value = '';
-                defaultOption.textContent = '-- Select an answer --';
-                answerSelect.appendChild(defaultOption);
-
-                // Add maturity answers as options, sorted by rating ascending
-                if (model.maturityAnswers && Array.isArray(model.maturityAnswers)) {
-                    const sortedAnswers = model.maturityAnswers.slice().sort((a, b) => (a.rating || 0) - (b.rating || 0));
-                    sortedAnswers.forEach(answer => {
-                        const option = document.createElement('option');
-                        option.value = answer.rating;
-                        option.textContent = answer.answer;
-                        answerSelect.appendChild(option);
-                    });
-                }
-
-                // Set current percent value to the select if a matching answer exists
-                const currentPercent = percentInput.value;
-                if (currentPercent && currentPercent !== '0') {
-                    answerSelect.value = currentPercent;
-                }
-
-                percentInput.style.display = 'none';
-                answerSelect.classList.remove('d-none');
-                answerSelect.style.display = 'block';
-                answerSelect.addEventListener('change', handleAnswerChange);
-
-                // Show answer row wrapper
-                const answerRow = row.querySelector('.org-answer-row');
-                if (answerRow) answerRow.style.display = 'flex';
-
-                // Show guide button only for editable and applicable rows
-                const guideBtn = row.querySelector('.org-guide-btn');
-                const isApplicable = row.querySelector('.control-applicable').checked;
-                if (guideBtn && !guideBtn.disabled && isApplicable) guideBtn.style.display = 'inline-block';
-            });
-        }
-
-        function handleAnswerChange(event) {
-            const row = event.target.closest('.control-row');
-            const controlId = row.getAttribute('data-control-id');
-            const answerSelect = event.target;
-            const percentValue = answerSelect.value;
-            const applicable = row.querySelector('.control-applicable').checked;
-
-            // Update the hidden percent value for backend submission
-            const percentInput = row.querySelector('.control-percent');
-            percentInput.value = percentValue;
-
-            // Save the change
-            saveControlChange(controlId, applicable, percentValue);
-        }
-
-        // Load security catalogs into dropdown
-        function loadSecurityCatalogs() {
-            fetch('/security-catalog/api')
-                .then(response => response.json())
-                .then(catalogs => {
-                    catalogs.forEach(catalog => {
-                        const option = document.createElement('option');
-                        option.value = catalog.id;
-                        option.textContent = catalog.name;
-                        filterCatalogSelect.appendChild(option);
-                    });
-                })
-                .catch(error => console.error('Error loading catalogs:', error));
-        }
-
-        function applyFilters() {
-            const selectedCatalog = filterCatalogSelect.value;
-            const searchText = filterTextInput.value.toLowerCase();
-            const showOnlyRated = filterRatedCheckbox.checked;
-            const hideRatedByAnother = hideRatedByAnotherCheckbox.checked;
-            let visibleCount = 0;
-
-            document.querySelectorAll('.control-row').forEach(row => {
-                const controlName = row.querySelector('.control-name').textContent.toLowerCase();
-                const controlDetail = row.querySelector('.control-detail').textContent.toLowerCase();
-                const isApplicable = row.querySelector('.control-applicable').checked;
-                const isDisabled = row.querySelector('.control-applicable').disabled;
-
-                const matchesSearch = searchText === '' ||
-                    controlName.includes(searchText) ||
-                    controlDetail.includes(searchText);
-
-                const matchesRatedFilter = !showOnlyRated || isApplicable;
-
-                const catalogMatch = selectedCatalog === '' || (row.getAttribute('data-catalog-id') === selectedCatalog);
-
-                const matchesRatedByAnotherFilter = !hideRatedByAnother || !isDisabled;
-
-                if (matchesSearch && matchesRatedFilter && matchesRatedByAnotherFilter && catalogMatch) {
-                    row.classList.remove('hidden');
-                    visibleCount++;
-                } else {
-                    row.classList.add('hidden');
-                }
-            });
-
-            visibleCountSpan.textContent = visibleCount;
-            noResults.style.display = visibleCount === 0 ? 'block' : 'none';
-        }
-
-        function clearFilters() {
-            filterTextInput.value = '';
-            filterRatedCheckbox.checked = false;
-            hideRatedByAnotherCheckbox.checked = false;
-            maturityModelSelect.value = '';
-            currentMaturityModel = null;
-            switchToInputMode();
-            applyFilters();
-        }
-
-        function showSaveNotification(isSuccess = true) {
-            saveNotification.classList.remove('hide', 'error');
-            const notificationText = saveNotification.querySelector('.notification-text');
-
-            if (!isSuccess) {
-                saveNotification.classList.add('error');
-                notificationText.textContent = 'Failed to save changes';
-            } else {
-                notificationText.textContent = 'Changes saved successfully';
-            }
-
-            saveNotification.classList.add('show');
-
-            setTimeout(() => {
-                saveNotification.classList.add('hide');
-                setTimeout(() => {
-                    saveNotification.classList.remove('show', 'hide');
-                }, 300);
-            }, 2500);
-        }
-
-        function saveControlChange(controlId, applicable, percent) {
-            const formData = new FormData();
-            formData.append('id', assessmentId);
-            formData.append('orgServiceId', orgServiceId);
-            formData.append('assessmentDate', assessmentDate);
-            formData.append('controlId', controlId);
-            formData.append('applicable', applicable);
-            formData.append('percent', percent);
-
-            const headers = {};
-            if (csrfToken) {
-                headers[csrfHeader] = csrfToken;
-            }
-
-            fetch('/orgservice-assessment/save-control', {
-                method: 'POST',
-                body: formData,
-                headers: headers
-            })
-                .then(response => {
-                    if (!response.ok) {
-                        throw new Error('Network response was not ok');
-                    }
-                    return response.json();
-                })
-                .then(data => {
-                    if (data.success) {
-                        showSaveNotification(true);
-                    } else {
-                        showSaveNotification(false);
-                    }
-                })
-                .catch(error => {
-                    console.error('Error:', error);
-                    showSaveNotification(false);
-                });
-        }
-
-        function saveControlComment(controlId, comment) {
-            const headers = {
-                'Content-Type': 'application/json'
-            };
-            if (csrfToken) {
-                headers[csrfHeader] = csrfToken;
-            }
-
-            fetch('/orgservice-assessment/save-control-comment', {
-                method: 'PUT',
-                body: JSON.stringify({ id: assessmentId, controlId: controlId, comment: comment }),
-                headers: headers
-            })
-                .then(response => {
-                    if (!response.ok) {
-                        throw new Error('Network response was not ok');
-                    }
-                    return response.json();
-                })
-                .then(data => {
-                    if (data.success) {
-                        showSaveNotification(true);
-                    } else {
-                        showSaveNotification(false);
-                    }
-                })
-                .catch(error => {
-                    console.error('Error:', error);
-                    showSaveNotification(false);
-                });
-        }
-
-        function updatePercentFieldState(row) {
-            const checkbox = row.querySelector('.control-applicable');
-            const percentInput = row.querySelector('.control-percent');
-            const answerSelect = row.querySelector('.control-answer');
-            const isApplicable = checkbox.checked;
-            const isLocked = checkbox.disabled;
-
-            // Enable percent input/select only if applicable is checked or locked
-            // Disable if not applicable and not locked
-            if (!isApplicable && !isLocked) {
-                percentInput.disabled = true;
-                answerSelect.disabled = true;
-                percentInput.value = '0';
-                answerSelect.value = '';
-            } else {
-                percentInput.disabled = isLocked;
-                answerSelect.disabled = isLocked;
-            }
-        }
-
-        // Event listeners for applicable checkboxes
-        document.querySelectorAll('.control-applicable').forEach(checkbox => {
-            checkbox.addEventListener('change', function () {
-                const row = this.closest('.control-row');
-                const controlId = row.getAttribute('data-control-id');
-
-                let percent;
-                if (currentMaturityModel) {
-                    // In model mode, get from the select
-                    const answerSelect = row.querySelector('.control-answer');
-                    percent = answerSelect.value || '0';
-                } else {
-                    // In input mode, get from the input
-                    percent = row.querySelector('.control-percent').value;
-                }
-
-                const applicable = this.checked;
-
-                // Update the field state
-                updatePercentFieldState(row);
-
-                // Update guide button visibility based on applicable state and current mode
-                const guideBtn = row.querySelector('.org-guide-btn');
-                if (guideBtn && !guideBtn.disabled && currentMaturityModel) {
-                    guideBtn.style.display = applicable ? 'inline-block' : 'none';
-                }
-
-                saveControlChange(controlId, applicable, percent);
-                applyFilters();
-            });
-        });
-
-        // Event listeners for percent inputs
-        document.querySelectorAll('.control-percent').forEach(input => {
-            let timeout;
-            input.addEventListener('change', function () {
-                clearTimeout(timeout);
-                const row = this.closest('.control-row');
-                const controlId = row.getAttribute('data-control-id');
-                const applicable = row.querySelector('.control-applicable').checked;
-                const percent = this.value;
-
-                timeout = setTimeout(() => {
-                    saveControlChange(controlId, applicable, percent);
-                }, 500);
-            });
-        });
-
-        // Event listeners for comment textareas
-        var debounceTimers = {};
-        document.querySelectorAll('.control-comment').forEach(textarea => {
-            textarea.addEventListener('input', function () {
-                const controlId = this.getAttribute('data-control-id');
-                const comment = this.value;
-
-
-                if (debounceTimers[controlId]) {
-                    clearTimeout(debounceTimers[controlId]);
-                }
-
-                debounceTimers[controlId] = setTimeout(() => {
-                    textarea.style.background = '';
-
-
-                    if (comment.trim() !== '' || comment.length > 0) {
-                        textarea.style.background = '#fffbe8';
-                        saveControlComment(controlId, comment);
-                    }
-                }, 650);
-            });
-        });
-
-        // Initialize percent field states on page load
-        document.querySelectorAll('.control-row').forEach(row => {
-            updatePercentFieldState(row);
-        });
-
-        // Load maturity models on page load
-        loadMaturityModels();
-
-        filterTextInput.addEventListener('input', applyFilters);
-        filterRatedCheckbox.addEventListener('change', applyFilters);
-        hideRatedByAnotherCheckbox.addEventListener('change', applyFilters);
-        clearFiltersBtn.addEventListener('click', clearFilters);
-        filterCatalogSelect.addEventListener('change', applyFilters);
-        loadSecurityCatalogs();
-
-        function copySimpleViewUrl() {
-            var url = window.location.origin + '/orgservice-assessment/simple/' + orgServiceId;
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(url).then(function() {
-                    showCopyToast('Link copied to clipboard!');
-                }).catch(function() {
-                    fallbackCopyUrl(url);
-                });
-            } else {
-                fallbackCopyUrl(url);
-            }
-        }
-
-        function fallbackCopyUrl(url) {
-            var ta = document.createElement('textarea');
-            ta.value = url;
-            ta.style.cssText = 'position:fixed;top:-999px;left:-999px;';
-            document.body.appendChild(ta);
-            ta.select();
-            try {
-                document.execCommand('copy');
-                showCopyToast('Link copied to clipboard!');
-            } catch (e) {
-                showCopyToast('Could not copy: ' + url, true);
-            }
-            document.body.removeChild(ta);
-        }
-
-        function showCopyToast(msg, isError) {
-            var toast = document.getElementById('copyToast');
-            toast.textContent = msg;
-            toast.style.background = isError ? '#c0392b' : '#2563eb';
-            toast.style.display = 'flex';
-            toast.classList.remove('copy-toast-out');
-            toast.classList.add('copy-toast-in');
-            setTimeout(function() {
-                toast.classList.remove('copy-toast-in');
-                toast.classList.add('copy-toast-out');
-                setTimeout(function() { toast.style.display = 'none'; }, 350);
-            }, 2200);
-        }
-    </script>
-
-    <script>
-        // =================== Answering Guide (Org Service Assessment) ===================
-        var _orgGuideState = { controlId: null, controlName: null, questions: [], guideAnswers: [], proposedAnswer: null };
-
-        function escapeOrgGuideHtml(str) {
-            var d = document.createElement('div');
-            d.appendChild(document.createTextNode(str || ''));
-            return d.innerHTML;
-        }
-
-        // Build fetch headers including CSRF token (csrfToken/csrfHeader are declared in the main script block)
-        function _orgGuideFetchHeaders() {
-            var h = { 'Content-Type': 'application/json' };
-            if (typeof csrfToken !== 'undefined' && csrfToken && typeof csrfHeader !== 'undefined' && csrfHeader) {
-                h[csrfHeader] = csrfToken;
-            }
-            return h;
-        }
-
-        function _orgGuideShowOverlay(label) {
-            var el = document.getElementById('org-guide-overlay');
-            var lbl = document.getElementById('org-guide-overlay-label');
-            if (lbl) lbl.textContent = label || 'Loading\u2026';
-            if (el) el.classList.add('active');
-        }
-        function _orgGuideHideOverlay() {
-            var el = document.getElementById('org-guide-overlay');
-            if (el) el.classList.remove('active');
-        }
-
-        function openOrgGuide(btn) {
-            var row = btn.closest('.control-row');
-            var controlId = row.getAttribute('data-control-id');
-            var controlName = row.querySelector('.control-name') ? row.querySelector('.control-name').textContent.trim() : '';
-            var controlDetail = row.querySelector('.control-detail') ? row.querySelector('.control-detail').textContent.trim() : '';
-
-            _orgGuideState = { controlId: controlId, controlName: controlName, questions: [], guideAnswers: [], proposedAnswer: null };
-
-            document.getElementById('org-guide-control-name').innerHTML =
-                '<h4>' + escapeOrgGuideHtml(controlName) + '</h4><p>' + escapeOrgGuideHtml(controlDetail) + '</p>';
-            document.getElementById('org-guide-questions').innerHTML = '';
-            document.getElementById('org-guide-questions').style.display = '';
-            document.getElementById('org-guide-generating').style.display = 'none';
-            document.getElementById('org-guide-loading').style.display = 'none';
-            document.getElementById('org-guide-modal-bg').style.display = 'flex';
-            _orgGuideShowOverlay('Generating questions…');
-
-            populateOrgGuideMaturity();
-
-            fetch('/assessment/generate-answering-guide-questions', {
-                method: 'POST',
-                headers: _orgGuideFetchHeaders(),
-                body: JSON.stringify({ controlId: controlId, controlName: controlName, controlDetail: controlDetail, securityCatalogId: 0 })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(resp) {
-                _orgGuideHideOverlay();
-                document.getElementById('org-guide-loading').style.display = 'none';
-                if (resp && resp.questions && Array.isArray(resp.questions)) {
-                    _orgGuideState.questions = resp.questions;
-                    renderOrgGuideQuestions(resp.questions);
-                } else {
-                    document.getElementById('org-guide-questions').innerHTML = '<p style="color:red;">' + escapeOrgGuideHtml(resp.message || 'Could not load questions.') + '</p>';
-                    document.getElementById('org-guide-questions').style.display = 'block';
-                }
-            })
-            .catch(function() {
-                _orgGuideHideOverlay();
-                document.getElementById('org-guide-loading').style.display = 'none';
-                document.getElementById('org-guide-questions').innerHTML = '<p style="color:red;">Error generating questions. Please try again.</p>';
-                document.getElementById('org-guide-questions').style.display = 'block';
-            });
-        }
-
-        function renderOrgGuideQuestions(questions) {
-            var noModel = !currentMaturityModel;
-            var html = '<div class="questions-container">';
-            questions.forEach(function(q, i) {
-                html += '<div class="question-item">';
-                html += '<div class="question-label">' + (i + 1) + '. ' + escapeOrgGuideHtml(q) + '</div>';
-                html += '<div class="question-answer-options">';
-                html += '<button type="button" class="question-pill" data-qi="' + i + '" data-val="Yes" onclick="selectOrgGuidePill(this)">Yes</button>';
-                html += '<button type="button" class="question-pill" data-qi="' + i + '" data-val="No" onclick="selectOrgGuidePill(this)">No</button>';
-                html += '</div></div>';
-            });
-            if (noModel) {
-                html += '<p style="color:#e07800;font-size:0.88em;margin:0.5em 0;">⚠ Select a maturity model to enable answer suggestions.</p>';
-            }
-            html += '<button type="button" class="guide-submit-answers-btn"' + (noModel ? ' disabled title="Select a maturity model first"' : '') + ' onclick="submitOrgGuideAnswers()">Submit Answers</button>';
-            html += '</div>';
-            var el = document.getElementById('org-guide-questions');
-            el.innerHTML = html;
-            el.style.display = 'flex';
-        }
-
-        function selectOrgGuidePill(btn) {
-            var qi = btn.getAttribute('data-qi');
-            document.querySelectorAll('#org-guide-questions .question-pill[data-qi="' + qi + '"]').forEach(function(p) {
-                p.classList.remove('question-pill-selected');
-            });
-            btn.classList.add('question-pill-selected');
-        }
-
-        function submitOrgGuideAnswers() {
-            var answers = [];
-            var allAnswered = true;
-            for (var i = 0; i < _orgGuideState.questions.length; i++) {
-                var sel = document.querySelector('#org-guide-questions .question-pill[data-qi="' + i + '"].question-pill-selected');
-                if (!sel) { allAnswered = false; break; }
-                answers.push(sel.getAttribute('data-val'));
-            }
-            if (!allAnswered) { alert('Please answer all questions before submitting.'); return; }
-            _orgGuideState.guideAnswers = answers;
-
-            if (!currentMaturityModel || !currentMaturityModel.maturityAnswers) {
-                alert('Please select a maturity model to enable answer suggestions.');
-                return;
-            }
-            var maturityModelAnswers = currentMaturityModel.maturityAnswers.map(function(a) {
-                return { id: a.id, answer: a.answer, rating: a.rating, description: a.description || '' };
-            });
-
-            document.getElementById('org-guide-questions').style.display = 'none';
-            document.getElementById('org-guide-generating').style.display = 'none';
-            _orgGuideShowOverlay('Generating answer…');
-
-            fetch('/assessment/generate-answer-from-guide', {
-                method: 'POST',
-                headers: _orgGuideFetchHeaders(),
-                body: JSON.stringify({
-                    controlId: _orgGuideState.controlId,
-                    securityCatalogId: 0,
-                    questions: _orgGuideState.questions,
-                    answers: answers,
-                    maturityModelAnswers: maturityModelAnswers
-                })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(resp) {
-                _orgGuideHideOverlay();
-                document.getElementById('org-guide-generating').style.display = 'none';
-                if (resp && resp.proposedAnswer) {
-                    _orgGuideState.proposedAnswer = resp.proposedAnswer;
-                    document.getElementById('org-guide-questions').style.display = 'flex';
-                    highlightOrgGuideAnswer(resp.proposedAnswer);
-                    // No takeover row — user clicks the highlighted card on the right panel
-                } else {
-                    alert('Error generating answer. Please try again.');
-                    document.getElementById('org-guide-questions').style.display = 'flex';
-                }
-            })
-            .catch(function() {
-                _orgGuideHideOverlay();
-                document.getElementById('org-guide-generating').style.display = 'none';
-                document.getElementById('org-guide-questions').style.display = 'flex';
-                alert('Error generating answer. Please try again.');
-            });
-        }
-
-        // Inject the Apply / Retry row below the question list after AI proposes an answer
-        function showOrgGuideTakeoverBtn(proposedAnswer) {
-            var existing = document.getElementById('org-guide-takeover-row');
-            if (existing) existing.remove();
-            var container = document.querySelector('#org-guide-questions .questions-container');
-            if (!container) return;
-            var div = document.createElement('div');
-            div.id = 'org-guide-takeover-row';
-            div.style.cssText = 'margin-top:1em;display:flex;gap:0.5em;align-items:center;flex-wrap:wrap;border-top:1px solid #e0e0e0;padding-top:0.75em;';
-            div.innerHTML =
-                '<span style="font-size:0.9em;color:#333;">Suggested: <strong>' + escapeOrgGuideHtml(proposedAnswer) + '</strong></span>' +
-                '<button type="button" class="btn-primary" onclick="applyOrgGuideProposedAnswer()" style="font-size:0.85em;padding:4px 12px;">✔ Apply</button>' +
-                '<button type="button" class="btn-cancel" onclick="discardOrgGuideProposal()" style="font-size:0.85em;padding:4px 8px;">↩ Retry</button>';
-            container.appendChild(div);
-        }
-
-        // Apply the AI-proposed answer to the control row
-        function applyOrgGuideProposedAnswer() {
-            if (!_orgGuideState.proposedAnswer || !currentMaturityModel) return;
-            var match = (currentMaturityModel.maturityAnswers || []).find(function(a) {
-                return a.answer === _orgGuideState.proposedAnswer;
-            });
-            if (match) {
-                applyOrgGuideAnswer(match.rating, match.answer);
-            } else {
-                alert('Could not match proposed answer. Please apply manually from the right panel.');
-            }
-        }
-
-        // Clear the proposal and let the user re-answer
-        function discardOrgGuideProposal() {
-            _orgGuideState.proposedAnswer = null;
-            document.querySelectorAll('#org-guide-maturity-list .maturity-answer-card').forEach(function(c) {
-                c.classList.remove('maturity-answer-suggested');
-            });
-            var row = document.getElementById('org-guide-takeover-row');
-            if (row) row.remove();
-        }
-
-        function highlightOrgGuideAnswer(proposedAnswer) {
-            var matched = null;
-            document.querySelectorAll('#org-guide-maturity-list .maturity-answer-card').forEach(function(card) {
-                if (card.getAttribute('data-answer') === proposedAnswer) {
-                    card.classList.add('maturity-answer-suggested');
-                    matched = card;
-                } else {
-                    card.classList.remove('maturity-answer-suggested');
-                }
-            });
-            if (matched) {
-                var list = document.getElementById('org-guide-maturity-list');
-                list.scrollTop = (matched.offsetTop || 0) - 30;
-            }
-        }
-
-        function populateOrgGuideMaturity() {
-            var list = document.getElementById('org-guide-maturity-list');
-            list.innerHTML = '';
-            if (!currentMaturityModel || !currentMaturityModel.maturityAnswers) {
-                list.innerHTML = '<p style="color:#888;font-size:0.88em;padding:0.5em 0;">Select a maturity model to see available answers here.</p>';
-                return;
-            }
-            currentMaturityModel.maturityAnswers.forEach(function(a) {
-                var card = document.createElement('div');
-                card.className = 'maturity-answer-card';
-                card.setAttribute('data-answer', a.answer || '');
-                card.innerHTML = '<span class="maturity-answer-name">' + escapeOrgGuideHtml(a.answer || '') + '</span>';
-                card.addEventListener('click', function() {
-                    applyOrgGuideAnswer(a.rating, a.answer);
-                });
-                list.appendChild(card);
-            });
-        }
-
-        function applyOrgGuideAnswer(rating, answerText) {
-            var controlId = _orgGuideState.controlId;
-            var controlName = _orgGuideState.controlName || '';
-            var capturedQuestions = (_orgGuideState.questions || []).slice();
-            var capturedAnswers = (_orgGuideState.guideAnswers || []).slice();
-            if (!controlId) return;
-            var row = document.querySelector('.control-row[data-control-id="' + controlId + '"]');
-            if (!row) return;
-            var answerSelect = row.querySelector('.control-answer');
-            var percentInput = row.querySelector('.control-percent');
-            var applicable = row.querySelector('.control-applicable').checked;
-            if (percentInput) percentInput.value = String(rating);
-            if (answerSelect && currentMaturityModel) answerSelect.value = String(rating);
-            saveControlChange(controlId, applicable, String(rating));
-            closeOrgGuide();
-            // Generate AI guide summary and populate comment
-            fetch('/assessment/generate-answer-summary', {
-                method: 'POST',
-                headers: _orgGuideFetchHeaders(),
-                body: JSON.stringify({ controlName: controlName, questions: capturedQuestions, answers: capturedAnswers, proposedAnswer: answerText || '' })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(resp) {
-                if (resp && resp.success && resp.summary) {
-                    var ta = row.querySelector('.control-comment');
-                    if (ta && !ta.disabled) {
-                        ta.value = resp.summary;
-                        ta.dispatchEvent(new Event('input', { bubbles: true }));
-                    }
-                }
-            })
-            .catch(function() { /* summary is optional */ });
-        }
-
-        function closeOrgGuide() {
-            document.getElementById('org-guide-modal-bg').style.display = 'none';
-            _orgGuideHideOverlay();
-            _orgGuideState = { controlId: null, controlName: null, questions: [], guideAnswers: [], proposedAnswer: null };
-            document.getElementById('org-guide-loading').style.display = 'flex';
-            document.getElementById('org-guide-questions').innerHTML = '';
-            document.getElementById('org-guide-questions').style.display = '';
-            document.getElementById('org-guide-generating').style.display = 'none';
-            document.getElementById('org-guide-maturity-list').innerHTML = '';
-        }
-
-        document.addEventListener('DOMContentLoaded', function() {
-            var bg = document.getElementById('org-guide-modal-bg');
-            if (bg) bg.addEventListener('mousedown', function(e) { if (e.target === this) closeOrgGuide(); });
-        });
-    </script>
+    </form>
+</main>
+
+<th:block th:replace="~{fragments/osa-guide :: guideDialog}"></th:block>
+
+<script th:inline="javascript">window.OSA_READONLY = /*[[${readOnly}]]*/ false; window.OSA_HISTORY = JSON.parse(/*[[${historyJson}]]*/ '{}');</script>
+<script th:src="@{/ui/pages/osa-common.js(v=${appVersion})}"></script>
+<script th:src="@{/osa-versions.js(v=${appVersion})}"></script>
+<script th:src="@{/ui/pages/orgservice-assessment.js(v=${appVersion})}"></script>
 </body>
-
 </html>

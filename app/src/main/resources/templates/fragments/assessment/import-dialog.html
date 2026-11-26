@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- Import answers from a document. Behaviour: static/assessment-import.js (rows of the review table are rendered client-side). -->
+<dialog th:fragment="importDialog" id="assessment-import-dialog" class="gx gx-modal gx-modal--import" aria-labelledby="assessment-import-title" data-gx-modal-static>
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" id="assessment-import-title">
+            <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-upload"/></svg>
+            <span th:text="#{assessmentImport.title}">Import answers from a document</span>
+        </h2>
+        <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+    </div>
+
+    <div class="gx-import__body">
+        <!-- Step 1: file upload -->
+        <div id="import-step-upload" class="gx-stack">
+            <p class="gx-hint" th:text="#{assessmentImport.intro}">Upload a PDF, Word, Excel or text document.</p>
+            <div class="gx-import__file">
+                <label class="gx-sr-only" for="import-file-input" th:text="#{assessmentImport.fileLabel}">Document</label>
+                <input type="file" id="import-file-input" class="gx-file" accept=".pdf,.docx,.doc,.xlsx,.xls,.txt,.md,.csv">
+                <button type="button" class="gx-btn gx-btn--primary" id="import-analyze-btn">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-sparkles"/></svg>
+                    <span th:text="#{assessmentImport.analyze}">Analyze</span>
+                </button>
+            </div>
+        </div>
+
+        <p id="import-status" class="gx-ad-status" role="status" aria-live="polite"></p>
+
+        <!-- Step 2: proposals review -->
+        <div id="import-step-review" class="gx-stack" hidden>
+            <div class="gx-import__bar">
+                <strong id="import-summary"></strong>
+                <span class="gx-import__bar-actions">
+                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="import-accept-all-btn" th:text="#{assessmentImport.acceptAll}">Accept all</button>
+                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="import-reject-all-btn" th:text="#{assessmentImport.rejectAll}">Reject all</button>
+                </span>
+            </div>
+            <div class="gx-table-wrap gx-scroll">
+                <table class="gx-table gx-table--compact gx-import__table">
+                    <caption class="gx-sr-only" th:text="#{a11y3.assessmentImport.table.caption}">Proposed answers from the document</caption>
+                    <thead>
+                    <tr>
+                        <th scope="col" class="gx-ad-checkcol"><span class="gx-sr-only" th:text="#{assessmentImport.col.accept}">Accept</span><svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-check"/></svg></th>
+                        <th scope="col" th:text="#{assessmentImport.col.source}">Source</th>
+                        <th scope="col" th:text="#{assessmentImport.col.control}">Control</th>
+                        <th scope="col" th:text="#{assessmentImport.col.answer}">Proposed answer</th>
+                        <th scope="col" th:text="#{assessmentImport.col.comment}">Comment / evidence</th>
+                    </tr>
+                    </thead>
+                    <tbody id="import-proposals-body"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Result of a direct (Excel round-trip) import -->
+        <div id="import-step-result" class="gx-alert gx-alert--success" hidden>
+            <div class="gx-alert__body">
+                <span class="gx-alert__title" th:text="#{assessmentImport.result.title}">Import finished</span>
+                <p class="gx-hint"><span th:text="#{assessmentImport.result.file}">File</span>: <span id="import-result-file"></span></p>
+                <dl class="gx-dl gx-import__result">
+                    <dt th:text="#{assessmentImport.result.rows}">Rows read</dt><dd id="import-result-rows"></dd>
+                    <dt th:text="#{assessmentImport.result.matched}">Matched in catalog</dt><dd id="import-result-matched"></dd>
+                    <dt th:text="#{assessmentImport.result.written}">Written to database</dt><dd id="import-result-written"></dd>
+                    <dt th:text="#{assessmentImport.result.comments}">Comments saved</dt><dd id="import-result-comments"></dd>
+                    <dt th:text="#{assessmentImport.result.skipped}">Skipped</dt><dd id="import-result-skipped"></dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+
+    <div class="gx-modal__foot">
+        <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.close}">Close</button>
+        <button type="button" class="gx-btn gx-btn--primary" id="import-apply-btn" hidden th:text="#{assessmentImport.apply}">Apply selected</button>
+    </div>
+</dialog>
+</body>
+</html>

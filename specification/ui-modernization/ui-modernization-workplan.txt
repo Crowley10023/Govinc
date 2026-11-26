@@ -1,0 +1,248 @@
+=====================================================================================================
+ GOVINC UI/UX MODERNIZATION - WORK PLAN / ARTEFACT TRACKER
+=====================================================================================================
+ Purpose   : Single source of truth for migrating every UI artefact to the GX design system and i18n.
+ Audience  : Developers and AI agent sessions. Update this file in the SAME change that migrates an artefact.
+ Created   : 2026-11-21
+ Updated   : 2026-11-26 (all T/F/S items DONE or N/A)
+ Read first: ui-technology-architecture.md (how to build)  |  ui-ux-style-guide.md (how it must look/behave)
+
+-----------------------------------------------------------------------------------------------------
+ 1. ATTRIBUTE LEGEND
+-----------------------------------------------------------------------------------------------------
+ UI   (visual/interaction status)
+   DONE         Uses GX layout + components only (gx.css); no page-specific legacy styling left.
+   IN_PROGRESS  Someone/an agent is currently working on it (add initials/date in NOTES).
+   PARTIAL      Shell (navigation) is new, page body still legacy. Default state of all legacy pages.
+   PLANNED      Not started; artefact is not rendered inside the GX shell yet (e.g. standalone pages).
+   DEFERRED     Consciously not done now (needs a product decision or infrastructure); reason in NOTES.
+   BLOCKED      Cannot proceed; reason in NOTES.
+   N/A          Not applicable (fragment without UI, redirect page, dead file).
+ I18N (text externalisation status)
+   DONE         All user-visible text (incl. inline JS strings, titles, tooltips, aria-labels) uses #{...}/GX.t().
+   PARTIAL      Some strings externalised.
+   PLANNED      Hard-coded English.
+   N/A          No user-visible text.
+ PRIO  P1 = high traffic / first impression, P2 = regular use, P3 = admin / rare use.
+ SIZE  Lines of code at the time of writing (indicates effort: S < 150, M 150-500, L 500-1000, XL > 1000).
+ ROLE  A = ADMIN, I = INFORMATION_SECURITY_MANAGER, T = ORGANISATION_TEAM_LEADER, D = ASSESSMENT_DELEGATE,
+       S = ASSESSOR, P = public/anonymous.
+
+-----------------------------------------------------------------------------------------------------
+ 2. DEFINITION OF DONE (per page) - an agent must satisfy ALL points before setting UI=DONE / I18N=DONE
+-----------------------------------------------------------------------------------------------------
+  [ ] <html th:lang="${@i18n.current().toLanguageTag()}">, <meta name="viewport">, <body class="gx-body">.
+  [ ] Head includes ~{navigation :: navHead}; body starts with ~{navigation :: mainNav}.
+  [ ] Content wrapped in <main id="gx-main" class="gx gx-page">; page header uses .gx-page-header.
+  [ ] Only gx-* classes for new markup; no inline style="" except dynamic values (e.g. progress width).
+  [ ] Legacy page-specific CSS removed from style.css (or moved to static/ui/pages/<page>.css if unavoidable).
+  [ ] Icons from the sprite (#gx-i-*); no emoji used as icons.
+  [ ] All text via #{key} in messages.properties AND messages_de.properties (same keys, same order).
+  [ ] Inline JS strings via GX.t('<key without js.>', 'English fallback'); keys prefixed js.* in bundles.
+  [ ] Dates via #temporals.format(date, #messages.msg('format.date')); numbers/percent locale-neutral.
+  [ ] Keyboard: every action reachable by Tab, visible focus ring, Esc closes dialogs/popovers.
+  [ ] Empty, loading and error states designed (gx-empty, status text with role="status").
+  [ ] Responsive check at 1440, 1024, 768 and 390 px wide; no horizontal page scroll.
+  [ ] Existing element ids used by JS/tests kept or all usages updated; GovincPagesTest + UiShellI18nTest green.
+  [ ] Row in this file updated (UI, I18N, NOTES with date).
+
+-----------------------------------------------------------------------------------------------------
+ 3. FOUNDATION / CROSS-CUTTING ITEMS
+-----------------------------------------------------------------------------------------------------
+ ID     | ITEM                                                        | STATUS   | PRIO | NOTES
+ F-01   | GX design tokens + component CSS (static/ui/gx.css)          | DONE     | P1   | 2026-11-21. Brand tokens derive from Layout & Theme settings.
+ F-02   | SVG icon sprite (templates/fragments/icons.html)             | DONE     | P1   | 2026-11-21. Extend when new icons are needed.
+ F-03   | Application shell: app bar, mega menus, drawer (<1280px)     | DONE     | P1   | 2026-11-21. navigation.html + static/ui/gx-shell.js.
+ F-04   | Navigation model as Java single source (NavigationService)  | DONE     | P1   | 2026-11-21. Role-gated, active-state detection.
+ F-05   | Command palette (Ctrl/Cmd+K) over all permitted pages        | DONE     | P1   | 2026-11-21.
+ F-06   | i18n infrastructure (MessageSource, cookie locale, ?lang=)   | DONE     | P1   | 2026-11-21. com.govinc.i18n.*, app.i18n.locales=en,de.
+ F-07   | Language switch in app bar + personal settings dialog        | DONE     | P1   | 2026-11-21.
+ F-08   | Client-side i18n (window.GX_MESSAGES + GX.t())               | DONE     | P1   | 2026-11-21. Only js.* keys are exposed.
+ F-09   | New landing page (KPIs, filterable list, tasks, areas)       | DONE     | P1   | 2026-11-21.
+ F-10   | Personal settings + session expiry dialogs restyled + i18n   | DONE     | P1   | 2026-11-21.
+ F-11   | UTF-8 resource filtering (build.gradle.kts filteringCharset) | DONE     | P1   | 2026-11-21. Prevents mojibake in bundles/templates.
+ F-12   | Automated tests for shell + i18n (UiShellI18nTest)           | DONE     | P1   | 2026-11-21.
+ F-13   | Persist preferred language per user in DB (users table)      | DONE     | P2   | 2026-11-21. users.preferred_language (User entity + docs SQL V1_11), UiLocaleResolver (?lang > user > cookie > Accept-Language > default), session-cached; /personal-settings carries preferredLanguage.
+ F-14   | Localise enum display names (Role, TaskStatus, ...) server-side | DONE   | P2   | 2026-11-21. Server fallbacks use role.* keys; enum getDisplayName() methods remain English but are unused.
+ F-15   | Localise controller flash/redirect/error messages            | DONE     | P2   | 2026-11-21. com.govinc.i18n.Messages (bean "msg") + keys srv.* via msg.getOrDefault; machine codes and LLM prompts intentionally untouched.
+ F-16   | Localise e-mail notifications (per recipient language)        | DONE     | P3   | 2026-11-21. Task-assignment mails in the recipient's language (mail.newTask.*); sender-drafted assessment mails stay as written (see F-38).
+ F-17   | Localise generated reports (PDF/Word/Excel)                  | DONE     | P3   | 2026-11-21. report.* keys; Excel re-import accepts headers of all supported languages; German + French round-trip tests in GovincIntegrationTest (F-39). Reports for assessments without answers no longer return 404 (F-46).
+ F-18   | Dark theme toggle (tokens prepared: [data-gx-theme="dark"])  | DONE     | P3   | 2026-11-21. System/light/dark in localStorage gx.theme.v1, applied before first paint (inline script in navHead); ui/gx-theme.js; control in personal settings + quick toggle in account menu; charts redraw on gx:themechange; ~45 pages checked in both themes, axe contrast clean in dark.
+ F-42   | CSS clean-up follow-ups CSS-01..06                              | DONE     | P2   | 2026-11-21. theme-css reduced to 4 variables; legacy colours card + typography card removed from /config/layout (entity fields kept @Deprecated, no schema change); shell scripts moved to /ui/ and loaded only for signed-in users; gx-searchrow/gx-scroll generic; 390 px overflow fixed on 3 pages; gx-has-shell removed.
+ F-19   | Retire legacy style.css (13k LOC) page by page               | DONE     | P2   | 2026-11-21. style.css deleted (1,713 of 1,917 rule blocks unused; 3 behaviours moved to gx.css); link removed from navHead; verified on ~40 pages at 1440/390 px.
+ F-20   | GX data table component (sortable, sticky header, pagination)| DONE     | P1   | 2026-11-21. gx-table (+ data-gx-sortable, clickable rows) in gx.css/gx-ui.js; pager styles exist, client pagination not needed yet.
+ F-21   | GX form components (field, validation message, switch, file) | DONE     | P1   | 2026-11-21. gx-form/gx-field/gx-input/gx-select/gx-textarea/gx-switch/gx-file/gx-hint/gx-field-error/gx-alert.
+ F-22   | GX toast/notification + confirm dialog (replace alert/confirm)| DONE     | P1   | 2026-11-21. GX.toast, GX.confirm, data-gx-confirm. Per-page replacement of alert()/confirm() tracked in each row.
+ F-23   | GX tabs + breadcrumb components                               | DONE     | P2   | 2026-11-21. gx-tabs/gx-tab, gx-breadcrumb, plus gx-stepper.
+ F-24   | Message bundle consistency test (same keys en/de, no unused) | DONE     | P2   | 2026-11-21. MessageBundleConsistencyTest: same keys in every language, non-blank values, matching placeholders, referenced keys exist, no unused keys (dynamic prefixes and quoted literals count as used).
+ F-25   | Accessibility audit (axe-core / Lighthouse) per P1 page      | DONE     | P2   | 2026-11-21/26. axe-core WCAG 2.2 AA over 85 URLs (en) + 56 (de) + dialogs/menus + populated states + dark theme: 268 serious findings -> 0. Lighthouse accessibility + best-practices 100/100 on 36 pages + 17 interaction states in light and dark (npm run lighthouse in e2e/). Keyboard/Escape verified in real Chromium (e2e dialogs-keyboard.spec.ts, 54 tests, 5 defects fixed). Screen-reader PROXY spec (aria-snapshots.spec.ts, 9 tests; 8 uncaptioned tables fixed). App-bar contrast >= 4.83:1 for 13 brand colours (appbar-contrast.spec.ts, OKLCH clamp in gx.css). Remaining: a real NVDA/VoiceOver/JAWS run is manual (10-step script in style guide section 12).
+ F-26   | Remove /general.js legacy dropdown code once unused          | DONE     | P3   | 2026-11-21. general.js deleted; comment autosave now ui/gx-autosave.js (assessment-details only).
+ F-27   | Third language (e.g. fr) - add messages_fr.properties + app.i18n.locales | DONE | P3 | 2026-11-21/26. messages_fr.properties (formal « vous », glossary in file header), app.i18n.locales=en,de,fr, French tests + Excel round-trip. Second-pass review done (glossary, NBSP typography, apostrophes, plurals, length). The control-import translation wizard still offers only DE/EN (content translation feature).
+ F-28   | Public assessment page shell (assessment-direct) i18n + GX   | DONE     | P1   | 2026-11-21. Language picker (query kept) on assessment-direct + landing; Accept-Language via infrastructure.
+ F-29   | Browser regression pass + automated UI tests (Playwright)     | DONE     | P1   | 2026-11-21. Manual browser pass on seeded data: answering + comment autosave + reload persistence + tabs/charts on assessment details, public direct page answering + 'ready for review' confirm, ~70 pages smoke-tested. Automated coverage = MockMvc render tests (UiCorePagesI18nTest, MessageBundleConsistencyTest); a Playwright E2E suite was NOT added (F-40).
+ F-30   | Logo preview 404 although layoutConfig.imageData is non-empty | DONE     | P2   | 2026-11-21. ROOT CAUSE: processResources ReplaceTokens ran over binaries with UTF-8 filtering charset (F-11) and corrupted title.png (1.7 MB -> 3.1 MB) -> broken logo everywhere. Filter now limited to application*.properties. Also: preview endpoint serves first row with data; <img data-gx-fallback> falls back to /title.png.
+ F-31   | Dev seed data tooling (catalog + maturity answers + assessments) | DONE     | P3   | 2026-11-21. com.govinc.configuration.DevSeedData (app.dev-seed.enabled=true), see architecture doc section 11. Root cause of the empty join rows: SecurityCatalog.getSecurityControls() returns a sorted COPY; use setSecurityControls(Set).
+
+-----------------------------------------------------------------------------------------------------
+ 4. PAGE / TEMPLATE ARTEFACTS  (app/src/main/resources/templates)
+-----------------------------------------------------------------------------------------------------
+ ID     | TEMPLATE                                  | URL (main)                              | AREA          | ROLE    | SIZE | PRIO | UI       | I18N     | NOTES
+ --- Shell & core ---
+ T-001  | navigation.html                           | (fragment on every page)                | Shell         | all     |  231 | P1   | DONE     | DONE     | 2026-11-21
+ T-002  | fragments/icons.html                      | (fragment)                              | Shell         | all     |   57 | P1   | DONE     | N/A      | 2026-11-21
+ T-003  | fragments/theme-css.html                  | (fragment)                              | Shell         | all     |   61 | P1   | DONE     | N/A      | Feeds brand tokens into gx.css; keep.
+ T-004  | landing.html                              | /                                       | Home          | all     |  292 | P1   | DONE     | DONE     | 2026-11-21
+ T-005  | login.html                                | /login                                  | Auth          | P       |   54 | P1   | DONE     | DONE     | 2026-11-21. Standalone gx-auth card, language picker, SSO buttons only for healthy providers; LoginController passes errorCode.
+ T-006  | error.html                                | /error                                  | Core          | all     |   20 | P1   | DONE     | DONE     | 2026-11-21. gx-empty pattern; server exception text still English (F-15).
+ T-007  | not-authorized.html                       | /not-authorized                         | Core          | all     |   33 | P1   | DONE     | DONE     | 2026-11-21. Default reason is localised in the template (AccessDeniedController no longer sets English text).
+ --- Assessments ---
+ T-010  | assessment-list.html                      | /assessment/list                        | Assessments   | A I T D S | 482 | P1  | DONE     | DONE     | 2026-11-21. gx-table, client column filters (remembered), shared org-unit picker (S-012 legacy markup), GX.confirm delete. ui/pages/assessment-list.js.
+ T-011  | assessment-details.html                   | /assessment/{id}                        | Assessments   | A I T D S | 2428 | P1 | DONE     | DONE     | 2026-11-21. GX header + tabs, 8 fragments in fragments/assessment/, native dialogs; JS S-009..S-011/S-014 rewritten. Browser-smoke-tested (render, tabs, dialogs, no JS errors); answer/AI/import flows NOT exercised -> manual regression pass advised.
+ T-012  | assessment-step-controls.html             | /assessment/{id}/step...                | Assessments   | A I T D S |  75 | P1  | DONE     | DONE     | 2026-11-21. gx-table form + breadcrumb; ui/pages/assessment-step-controls.js.
+ T-013  | create-assessment.html                    | /assessment/create                      | Assessments   | A I T   |  293 | P1   | DONE     | DONE     | 2026-11-21. Single-step gx-form (no stepper needed), gx-modal predecessor picker.
+ T-014  | create-campaign.html                      | /assessment/create-campaign             | Assessments   | A I T   |  256 | P2   | DONE     | DONE     | 2026-11-21. gx-form + gx-checklist subtree list.
+ T-015  | assessment-urls-list.html                 | /assessment-urls-list                   | Assessments   | A I     |  530 | P2   | DONE     | DONE     | 2026-11-21. Sortable gx-table, password gx-modal, toast/confirm instead of alert/confirm.
+ T-016  | assessment-compare.html                   | /reporting/compare                      | Reporting     | A I     |  376 | P2   | DONE     | DONE     | 2026-11-21. GX form/table; ReportingController adds creationDateIso/closeDateIso for locale-aware dates.
+ T-017  | assessment-direct.html                    | /assessment-direct/{token}              | Public        | P       | 1085 | P1   | DONE     | DONE     | 2026-11-21. GX public header (no shell), logic in ui/pages/assessment-direct.js, DOM built with textContent, native dialogs. URLs/tokens/endpoints unchanged. Smoke-tested; answering flow not exercised.
+ T-018  | assessment-direct-landing.html            | /assessment-direct                      | Public        | P       |   24 | P2   | DONE     | DONE     | 2026-11-21. GX landing with language picker.
+ T-019  | assessment-stereotypes.html               | /assessment-stereotype/list             | Framework     | A I     |  130 | P3   | DONE     | DONE     | 2026-11-21. gx-table, GX.confirm delete + toast (ui/pages/assessment-stereotypes.js).
+ T-020  | assessment-stereotype-edit.html           | /assessment-stereotype/*                | Framework     | A I     |   49 | P3   | DONE     | DONE     | 2026-11-21. gx-form + breadcrumb.
+ --- Security framework ---
+ T-030  | security-controls.html                    | /security-control/list                  | Framework     | A I     | 2110 | P2   | DONE     | DONE     | 2026-11-21. ~170 lines + fragments/security-controls/*; ui/pages/security-controls.js + security-controls-import.js (CSV wizard as dialog+stepper). Edit modal replaced by link to editor page; filters persisted. Smoke-tested (create, list, delete dialog, wizard opens); CSV import flow not exercised.
+ T-031  | security-control-editor.html              | /security-control/*                     | Framework     | A I     |   26 | P2   | DONE     | DONE     | 2026-11-21. Page shell + breadcrumb around form fragment; returnUrl now restricted to local paths.
+ T-032  | edit-security-control.html                | /security-control/edit/{id}             | Framework     | A I     |  244 | P2   | DONE     | DONE     | 2026-11-21. Now the form fragment securityControlForm; tag pills in ui/pages/security-control-edit.js.
+ T-033  | edit-security-control-new.html            | -                                       | Framework     | -       |    1 | P3   | N/A      | N/A      | 2026-11-21. Unused placeholder file deleted.
+ T-034  | security-catalogs.html                    | /security-catalog/list                  | Framework     | A I     |  356 | P2   | DONE     | DONE     | 2026-11-21. Filters, sorting, show-more controls, delete dialog with constraint handling.
+ T-035  | edit-security-catalog.html                | /security-catalog/*                     | Framework     | A I     |  185 | P2   | DONE     | DONE     | 2026-11-21. Searchable control checklist by domain; field names unchanged.
+ T-036  | security-control-domains.html             | /security-control-domain/list           | Framework     | A I     |  245 | P3   | DONE     | DONE     | 2026-11-21. gx-table, GX.confirm delete.
+ T-037  | edit-security-control-domain.html         | /security-control-domain/*              | Framework     | A I     |   29 | P3   | DONE     | DONE     | 2026-11-21.
+ T-038  | security-capabilities.html                | /security-capability/list               | Framework     | A I     |  135 | P3   | DONE     | DONE     | 2026-11-21.
+ T-039  | edit-security-capability.html             | /security-capability/*                  | Framework     | A I     |   66 | P3   | DONE     | DONE     | 2026-11-21. Domain multi-select replaced by checklist (still posts domainIds).
+ T-040  | security-capability-mapping.html          | /security-capability/...mapping         | Framework     | A I     |  231 | P3   | DONE     | DONE     | 2026-11-21. Chips + add/remove with toasts; ids kept.
+ T-041  | maturitymodel-list.html                   | /maturitymodel/list                     | Framework     | A I     |   70 | P3   | DONE     | DONE     | 2026-11-21. data-gx-confirm delete; MaturityModelController delete mapping now GET+POST.
+ T-042  | maturitymodel-edit.html                   | /maturitymodel/*                        | Framework     | A I     |   55 | P3   | DONE     | DONE     | 2026-11-21. Answer checklist posts maturityAnswers (fixes old maturityAnswers[] name).
+ T-043  | maturityanswer-list.html                  | /maturityanswer/list                    | Framework     | A I     |   65 | P3   | DONE     | DONE     | 2026-11-21.
+ T-044  | edit-maturityanswer.html                  | /maturityanswer/*                       | Framework     | A I     |   36 | P3   | DONE     | DONE     | 2026-11-21.
+ --- Organisation ---
+ T-050  | orgunit-list.html                         | /orgunits/list                          | Organisation  | A I     |   44 | P2   | DONE     | DONE     | 2026-11-21.
+ T-051  | orgunit-edit.html                         | /orgunits/*  (also ?embed=true)         | Organisation  | A I     |  336 | P2   | DONE     | DONE     | 2026-11-21. Embed mode (standalone fragment, no shell, .form-container contract for tree view) kept; leader picker = shared fragments/user-picker.html + ui/user-picker.js. Create/save smoke-tested; embed save flow not exercised.
+ T-052  | orgunit-edit-embedded-saved.html          | (embed callback)                        | Organisation  | A I     |   22 | P3   | DONE     | DONE     | 2026-11-21. Texts only; postMessage unchanged.
+ T-053  | org-tree-view.html                        | /orgunits/tree-view                     | Organisation  | A I     |  961 | P2   | DONE     | DONE     | 2026-11-21. GX tokens (ui/pages/org-tree-view.css), keyboard tree (roving tabindex, zoom keys), edit dialog; smoke-tested. Parent/leader pickers inside the tree edit dialog are inactive (see S-017).
+ T-054  | orgservice-list.html                      | /orgservices/list                       | Organisation  | A I     |   98 | P2   | DONE     | DONE     | 2026-11-21.
+ T-055  | orgservice-edit.html                      | /orgservices/*                          | Organisation  | A I     |  360 | P2   | DONE     | DONE     | 2026-11-21. Responsible persons as pills + user-picker dialog.
+ T-056  | orgservice-assessment-list.html           | /orgservice-assessment/list             | Organisation  | A I     |   72 | P2   | DONE     | DONE     | 2026-11-21.
+ T-057  | orgservice-assessment.html                | /orgservice-assessment/{id}             | Organisation  | A I     |  948 | P2   | DONE     | DONE     | 2026-11-21. Inline JS moved to ui/pages/osa-common.js + orgservice-assessment.js; guide fragment fragments/osa-guide.html. Not browser-tested (needs org service + catalog data).
+ T-058  | orgservice-assessment-simple.html         | /orgservice-assessment/...simple        | Organisation  | A I     | 1028 | P2   | DONE     | DONE     | 2026-11-21. Same as T-057 + osa-email.js (3 native dialogs). Not browser-tested.
+ T-059  | orgservice-assessment-version-bar.html    | (fragment)                              | Organisation  | A I     |   21 | P2   | DONE     | DONE     | 2026-11-21. data-* wiring, no onclick.
+ T-060  | security-controls-orgservice-mapping.html | /security-control/orgservice-mapping    | Organisation  | A I     |  351 | P2   | DONE     | DONE     | 2026-11-21. Filters, status text, toasts.
+ --- Reporting ---
+ T-070  | compliance-view.html                      | /compliance/view                        | Reporting     | A I     |  330 | P2   | DONE     | DONE     | 2026-11-21. ui/pages/compliance-view.js; badges text+colour; details popup as <dialog> built with textContent; picker contract kept.
+ T-071  | compliance-checks-list.html               | /compliance/checks                      | Reporting     | A I     |   75 | P2   | DONE     | DONE     | 2026-11-21. Sortable table, data-gx-confirm delete.
+ T-072  | compliance-check-edit.html                | /compliance/check/*                     | Reporting     | A I     |   73 | P2   | DONE     | DONE     | 2026-11-21. Threshold rows from <template>, renumbered on add/remove/submit (fixes dropped rows after a gap).
+ T-073  | org-unit-reporting.html                   | /reporting/org-unit                     | Reporting     | A I     |  214 | P2   | DONE     | DONE     | 2026-11-21. Picker contract kept; empty/loading/error states; stale-response guard; chart strings via GX.t.
+ T-074  | capability-reports.html                   | /capability-report/list                 | Reporting     | A I     |  137 | P2   | DONE     | DONE     | 2026-11-21.
+ T-075  | capability-report-view.html               | /capability-report/{id}                 | Reporting     | A I     |  264 | P2   | DONE     | DONE     | 2026-11-21. Cards + tables, dialogs; domain controls via server-rendered <li> data in <template> (a nested <tr> broke Thymeleaf scoping - covered by tests).
+ T-076  | capability-report-progress.html           | /capability-report/...progress          | Reporting     | A I     |  101 | P3   | DONE     | DONE     | 2026-11-21. CapabilityReportController passes orgUnitName=null (template localises).
+ T-077  | edit-capability-report.html               | /capability-report/{id}/edit            | Reporting     | A I     |   90 | P3   | DONE     | DONE     | 2026-11-21. Capabilities as checklist (capabilityIds).
+ T-078  | statistics.html                           | /statistics                             | Reporting     | A I     |  149 | P2   | DONE     | DONE     | 2026-11-21. Chart.js colours from --gx-* tokens, text alternatives, localised month labels (DashboardService uses request locale).
+ --- Governance ---
+ T-080  | governance-deviation-analysis.html        | /governance/deviation-analysis          | Governance    | A I     |  397 | P2   | DONE     | DONE     | 2026-11-21. Dialogs for create task/project, gap texts from DeviationAnalysisService stay English (see F-34).
+ T-081  | governance-projects.html                  | /governance/projects                    | Governance    | A I     |  301 | P2   | DONE     | DONE     | 2026-11-21. One create/edit dialog; project type names from bundle.
+ T-082  | governance-project-detail.html            | /governance/projects/{id}               | Governance    | A I     |  782 | P2   | DONE     | DONE     | 2026-11-21. gx-task list, changes/linked dialogs, shared fragments/governance-tasks.html.
+ T-083  | governance-tasks.html                     | /governance/tasks                       | Governance    | A I     |  565 | P2   | DONE     | DONE     | 2026-11-21. gx-task items, filters, keyboard status menu.
+ --- Administration ---
+ T-090  | users.html                                | /users                                  | Admin         | A       |  388 | P2   | DONE     | DONE     | 2026-11-21. Tabs internal/external, native dialogs; user-picker not adopted (different multi-select Azure import).
+ T-091  | user_form.html                            | /users/{id}                             | Admin         | A       |  221 | P3   | DONE     | DONE     | 2026-11-21.
+ T-092  | auth-config.html                          | /admin/auth-config                      | Admin         | A       |  514 | P3   | DONE     | DONE     | 2026-11-21. Client secrets now type=password; GX.confirm remove. Endpoints unchanged.
+ T-093  | external-access.html                      | /config/external-access                 | Admin         | A       |   91 | P3   | DONE     | DONE     | 2026-11-21.
+ T-094  | api-key-management.html                   | /config/api-keys                        | Admin         | A       |  192 | P3   | DONE     | DONE     | 2026-11-21. New key stays visible until dismissed (no auto-reload).
+ T-095  | layout-config.html                        | /config/layout                          | Admin         | A       |  435 | P2   | DONE     | DONE     | 2026-11-21. Brand/accent/font + live preview up front, legacy colours in collapsed <details> (obsolete with F-19); field names unchanged.
+ T-096  | image-upload.html                         | /config/image-upload                    | Admin         | A       |  159 | P3   | DONE     | DONE     | 2026-11-21. ImageUploadController adds successKey/errorKey.
+ T-097  | organisation-details.html                 | /config/organisation-details            | Admin         | A       |  670 | P3   | DONE     | DONE     | 2026-11-21.
+ T-098  | openai-config.html                        | /config/openai                          | Admin         | A       |  894 | P3   | DONE     | DONE     | 2026-11-21. Provider table + dialogs; editing an active provider now keeps it active (was: deactivated) - revert if strict parity is needed.
+ T-099  | ai-cache-management.html                  | /config/ai-cache                        | Admin         | A       |  309 | P3   | DONE     | DONE     | 2026-11-21.
+ T-100  | general-config.html                       | /config/general                         | Admin         | A       |  105 | P3   | DONE     | DONE     | 2026-11-21. Default UI language setting not implemented yet -> F-35.
+ T-101  | database-config.html                      | /config/database                        | Admin         | A       | 1034 | P3   | DONE     | DONE     | 2026-11-21. Fragments in fragments/database-config/, JS in ui/pages/database-config.js, destructive actions via GX.confirm, status region. Backup/restore/import flows NOT exercised.
+ T-102  | email-config.html                         | /config/email                           | Admin         | A       |  127 | P3   | DONE     | DONE     | 2026-11-21.
+ T-103  | error-log-config.html                     | /config/error-log                       | Admin         | A       |  146 | P3   | DONE     | DONE     | 2026-11-21.
+ T-104  | layout/ (directory)                       | -                                       | -             | -       |    0 | P3   | N/A      | N/A      | 2026-11-21. Empty directory removed.
+
+-----------------------------------------------------------------------------------------------------
+ 5. STATIC ASSET ARTEFACTS  (app/src/main/resources/static)
+-----------------------------------------------------------------------------------------------------
+ ID     | FILE                          | SIZE  | USED BY                               | UI       | I18N     | NOTES
+ S-001  | ui/gx.css                     |   871 | all pages (navHead)                   | DONE     | N/A      | Design system. Extend, never fork.
+ S-002  | ui/gx-shell.js                |   242 | all pages (mainNav)                   | DONE     | DONE     |
+ S-003  | ui/gx-landing.js              |   173 | landing.html                          | DONE     | DONE     |
+ S-004  | style.css                     | 13050 | all legacy pages                      | DONE     | N/A      | 2026-11-21. Deleted (see F-19).
+ S-005  | general.js                    |    93 | all pages                             | DONE     | DONE     | 2026-11-21. Deleted; autosave in ui/gx-autosave.js.
+ S-006  | session-timer.js              |   155 | all pages                             | DONE     | N/A      | No visible strings (markup is in navigation.html).
+ S-007  | personal-settings.js          |    66 | all pages                             | DONE     | DONE     | 2026-11-21 uses GX.t().
+ S-008  | authorization.js              |   196 | all pages                             | DONE     | DONE     | 2026-11-21. 403 -> GX.toast (js.authorization.forbidden); Bootstrap/jQuery branches removed.
+ S-009  | assessment-details.js         |  1636 | assessment-details.html               | DONE     | DONE     | 2026-11-21. Rewritten; GX.t/GX.toast, event delegation, data-gx-* hooks. Not fully exercised in browser.
+ S-010  | assessment-wizard.js          |   887 | assessment-details.html               | DONE     | DONE     | 2026-11-21. gx-* markup, native dialog.
+ S-011  | assessment-import.js          |   323 | assessment-details.html               | DONE     | DONE     | 2026-11-21.
+ S-012  | org-unit-wizard.js            |   250 | 10 pages (org unit picker modal)      | DONE     | DONE     | 2026-11-21. Rewritten for the shared fragments/org-unit-picker.html (native dialog, keyboard nav, GX.t); same createOrgUnitWizard API; cache-busted includes.
+ S-013  | osa-versions.js               |   151 | orgservice-assessment(-simple).html   | DONE     | DONE     | 2026-11-21. GX.t, GX.confirm/GX.toast, reads GX.osa.model, event osa:modelchange.
+ S-014  | qualified-feedback.js         |    25 | assessment-details, assessment-step-controls | DONE | DONE | 2026-11-21.
+ S-015  | templates/security-controls-script.js | 808 | security-controls.html          | DONE     | DONE     | 2026-11-21. Stale draft (not loaded, invalid JS) deleted; logic rebuilt as ui/pages/security-controls.js + security-controls-import.js.
+ S-016  | org-unit picker markup (modal-bg / ou-wizard-*) in 10 templates | - | see S-012          | DONE     | N/A      | 2026-11-21. All 10 templates include fragments/org-unit-picker.html; gx-orgpicker* CSS in gx.css.
+ S-017  | org-unit-wizard.js inside the org-tree edit dialog            | - | org-tree-view.html  | DONE     | N/A      | 2026-11-21. GX.initOrgUnitEditForm() wires parent/leader pickers for the cloned embedded form (not browser-tested).
+ S-018  | ui/user-picker.js + fragments/user-picker.html adoption       | - | users.html, orgservice-assessment-simple.html, assessment-email.js | DONE | N/A | 2026-11-21. E-mail pickers (assessment + org service) now use the shared multi-select picker (see S-022); users.html keeps its Azure import dialog (different flow).
+ S-019  | Promote duplicated generic CSS to gx.css                      | - | org-assessment.css, assessment-details.css, security-*.css | DONE | N/A | 2026-11-21. gx.css section 'Promoted components'.
+ F-32   | Localise server-side messages of migrated controllers          | DONE     | P2   | 2026-11-21. See F-15 (srv.* keys).
+ F-33   | Security-controls CSV import: success flash lost on fetch redirect | DONE | P3 | 2026-11-21. Import endpoint returns JSON when Accept: application/json; wizard stores result and shows a toast after reload.
+ F-34   | Localise DeviationAnalysisService fallback gap/recommendation/task texts | DONE | P3 | 2026-11-21. Fallback texts localised; LLM output untouched.
+ F-35   | Default UI language setting on /config/general                   | DONE     | P2   | 2026-11-21. general_config.default_language; used as default when no user/cookie/Accept-Language match.
+ F-36   | Mask secrets returned to the browser                              | DONE     | P2   | 2026-11-21. OpenAI provider endpoints return apiKeySet/secretSettingsSet, never the key; blank = keep; auth-config no longer pre-fills client id/secret. Remaining: GET /assessment-direct/urls/{id}/get-password still returns the plaintext URL password (F-41).
+ F-37   | Navigation: gx-ui.js is now loaded synchronously in navHead       | DONE     | P1   | 2026-11-21. It was deferred and page scripts calling GX.fetch at load failed (statistics, auth-config, ai-cache).
+ S-020  | Promote generic page-local components to gx.css                   | DONE     | P3   | 2026-11-21. gx-dropzone, gx-choice, gx-details, gx-logo-preview, gx-statusmenu, gx-chart...; global [data-gx-close] in gx-ui.js.
+ S-021  | Statistics controller: unused model attributes                    | DONE     | P4   | 2026-11-21. Removed.
+ F-38   | AI e-mail draft generator: recipients' language                   | DONE     | P3   | 2026-11-21. DECISION: sender's UI language. Prompt carries an explicit language instruction (MailDraftLanguage), fallback subjects/link labels/default names via mail.draft.* (en/de/fr); JSON contract unchanged; 8 new unit tests.
+ F-39   | Excel export/import round-trip test with Accept-Language: de      | DONE     | P3   | 2026-11-21. GovincIntegrationTest excel round-trip repeats export/import with Accept-Language de and fr and asserts answers/overrides/comments unchanged.
+ F-40   | Playwright E2E suite (answering, wizard, import, public page)     | DONE     | P3   | 2026-11-26. Opt-in suite in e2e/ (outside ./gradlew test, README): 115 tests in 15 specs (auth/i18n/theme, assessment details, public page, org tree, controls, governance, config smoke 1440/390 px, axe WCAG 2.2 AA light+dark, no ??key?? en/de/fr, dialogs-keyboard, aria-snapshots, appbar-contrast, ai-flows with mock AI server, data-flows). Last full run on a fresh dev-seed instance: 113 passed, 2 skipped (DB backup test needs E2E_MARIADB=1; one AI-timeout test needs E2E_AI_TIMEOUT_SECONDS), 0 failed (one test-order issue fixed: data-flows tolerates 502/503 when an earlier spec left an unreachable AI provider configured).
+ F-41   | Assessment URL password: stop returning plaintext                 | DONE     | P3   | 2026-11-21. DECISION (product owner): keep as is - GET /assessment-direct/urls/{id}/get-password stays a documented admin feature so passwords can be shared with external reviewers; no code change.
+ S-022  | Multi-select mode for the shared user picker                      | DONE     | P3   | 2026-11-21. multiPicker fragment + user-picker.js multi mode (select-all, count, raw corporate-directory entries); adopted by assessment-email.js and osa-email.js; payloads unchanged; axe clean.
+ F-43   | Legacy route /assessmentdetails/details/{id}                       | DONE     | P4   | 2026-11-26. /assessmentdetails/list|details/{id}|edit/{id} now 302 to /assessment/...; dead /save and state-changing GET /delete removed; /orgunits kept (org picker); /create-assessment redirects to /assessment/create; NavigationService prefixes cleaned; tests updated.
+ F-44   | AI flows end to end with a mock AI server                         | DONE     | P1   | 2026-11-26. e2e/support/mock-ai-server.js (OpenAI/Ollama/Anthropic-style); all AI endpoints answer 503 (not configured) / 502 (provider failure) with localised JSON instead of raw 500 or error text stored as content; app.ai.timeout-seconds (default 120); API key no longer echoed in error text; AI theme values filtered; public guide proposals now send ratings; wizard/guide/deviation fallbacks fixed. ai-flows.spec.ts (12 tests). Anthropic is only a stub in the app.
+ F-46   | Data flows end to end on MariaDB + H2                             | DONE     | P1   | 2026-11-26. CSV import wizard (skip/merge/quotes/encoding), DB backup/restore/import/extract/migrate (restore now validates, takes a safety dump and rolls back on failure), Word/PDF/Excel + progress dialog (no more 404 for assessments without answers), URL password gate (re-lock after password change), assessment import without AI, toasts inside open dialogs. 12 defects fixed; data-flows.spec.ts. Not exercised: real SMTP, kill-mid-dump, download events in an embedded browser.
+ F-47   | Hardening of public AI endpoints and AI content                   | DONE     | P1   | 2026-11-26. /assessment-direct/{token}/guide/* require the direct-link token (+ expiry, password gate, guide visible, assessment OPEN) and are rate limited (30 calls / 10 min per token+client, 429); AI management summary sanitised (util/HtmlSanitizer); AI theme proposal is preview-only with reset button; logo probe skipped without logo. DirectGuideAccessTest, HtmlSanitizerTest.
+ F-48   | Product question: Word vs PDF domain averages                      | DONE     | P3   | 2026-11-26. DECISION (product owner): option B - unanswered applicable controls count as 0 in all domain averages. PDF domain overview and the UI Results chart aligned to Word (e.g. 37.5 instead of 75.0; domains without answers now drawn at 0). Overall "Average Score" (compliance block, PDF chapter 3) still answered-only. See ui-technology-architecture.md 12.1.
+
+-----------------------------------------------------------------------------------------------------
+ 6. SUGGESTED ORDER OF WORK (one row = one agent session is a good size)
+-----------------------------------------------------------------------------------------------------
+  1. F-20, F-21, F-22  (missing GX components: table, form, toast/confirm)  -> unblocks everything else
+  2. T-005 login, T-006 error, T-007 not-authorized                        -> first impression
+  3. T-010 assessment-list, T-013 create-assessment, T-014 create-campaign
+  4. T-011 assessment-details (+ S-009)  - split into several sessions
+  5. T-017/T-018 public assessment pages (+ F-28)
+  6. Governance (T-080..T-083), Reporting (T-070..T-078)
+  7. Organisation (T-050..T-060), Framework (T-030..T-044)
+  8. Administration (T-090..T-104)
+  9. F-13..F-17 backend i18n, F-19 retire style.css, F-18 dark theme, F-24/F-25 quality gates
+ 10. F-38..F-47 end-to-end verification rounds (AI, data flows, hardening, keyboard/Lighthouse, e2e suite)
+ 11. Nothing open; F-48 decided 2026-11-26; F-49..F-56 done 2026-11-26
+=====================================================================================================
+
+-----------------------------------------------------------------------------------------------------
+ 7. USER FEEDBACK / OPEN TODOS  (added by the product owner 2026-11-26; all done 2026-11-26)
+-----------------------------------------------------------------------------------------------------
+ ID     | ITEM                                                          | STATUS   | PRIO | NOTES
+ F-49   | Check the width of ALL dialogs (gx-modal / --lg / pickers / confirm) | DONE | P2 | 2026-11-26. Global rule dialog.gx-modal { max-width: calc(100vw - 32px) } + single-column modal body (minmax(0,1fr)), wrapping footer and 16px padding below 480px; org-tree edit dialog narrowed 1100 -> 800px (form only). forms-dialogs-layout.spec.ts force-opens every <dialog> of ~35 pages at 1440/1024/768/390px: inside viewport, no horizontal scroll in dialog/body/page. Original task: Review every <dialog> at 1440/1024/768/390 px; unify widths via gx-modal, gx-modal--lg and a max-width rule; no horizontal scroll inside dialogs. Candidates: wizard, e-mail, import, org/user pickers, provider dialog, DB-config wizards, security-controls import wizard.
+ F-50   | Security catalog edit/create: switches 'Version managed' and 'Qualified feedback' do not work | DONE | P1 | 2026-11-26. ROOT CAUSE: th:field on a checkbox emits a hidden _field input right after it, so the CSS 'input:checked + .gx-switch__track' never matched (value was posted correctly, the switch just never changed visually). gx.css now uses the general sibling '~' (fixes every th:field switch). SecurityCatalogEditFormTest (save on/off + rendered checked) and forms-dialogs-layout.spec.ts (track colour changes, persists after reload). Original task: Likely regression of the GX migration (T-035): verify th:field + gx-switch markup (checkbox input hidden/offscreen, _versionManaged/_qualifiedFeedbackEnabled hidden fields, label for/id) and that the POST binds the values; add a MockMvc test that saves both flags and reads them back. Do this first.
+ F-51   | Security catalog edit/create: search field / icon looks odd       | DONE     | P3   | 2026-11-26. ROOT CAUSE: .gx-search has flex: 1 1 260px, which became a 260px HEIGHT inside the column .gx-field. Fixed generically (.gx-field > .gx-search { flex: none }). Original task: Control search in the checklist card (gx-search + icon position/size, spacing, clear button); align with gx-search in landing/list pages.
+ F-52   | Security catalog edit/create: assignment of security controls is clumsy; add sensible filters | DONE | P2 | 2026-11-26. Search over name/detail/reference/tag, domain select, All/Assigned/Not assigned segmented, select all visible / clear visible, reset, selected counter; filters remembered in localStorage gx.catalog.edit.v1; hidden rows are still posted (securityControls unchanged). Group-by-domain collapse not needed (domain filter). Original task: Add filters: domain (select), assigned/unassigned/all (segmented), text search over name/reference/tag/detail, 'select all visible' / 'clear visible', selected counter, optional group-by-domain collapse; keep the posted field name securityControls; remember filters (localStorage gx.catalog.edit.v1).
+ F-53   | Security controls list: give the detail column more space and make the actions column narrower | DONE | P2 | 2026-11-26. Icon-only actions (.gx-btn--icon, title + aria-label kept), detail column 45% / min 280px clamped to 4 lines with a Show more / Show less toggle (js.securityControls.detail.*; sorting uses data-sort-value). Original task: Icon-only action buttons with tooltips/aria-labels (edit, history, delete) or an overflow menu; detail column flexible (min width, wrap/clamp with 'more'); verify at 1440/1024/768.
+ F-54   | Security control domain edit: layout not correct, not centred, looks odd | DONE | P2 | 2026-11-26. New generic layout class: <main class="gx gx-page gx-form-page"> (max-width 800px, centred; header and card share the column, gx-card--narrow becomes full width inside). Applied to all single-card edit pages (domain, capability, maturity model/answer, org unit/service, stereotype, capability report, control editor, user form). Original task:  (edit-security-control-domain.html): centre the gx-card--narrow (margin-inline:auto), proper page header/breadcrumb, form grid; apply the same fix to all narrow form cards (see F-55/F-56).
+ F-55   | Maturity model edit: layout not correct, not centred, looks odd   | DONE     | P2   | 2026-11-26. Covered by .gx-form-page (see F-54); checklist rows 6px padding, 340px height. Original task: T-042 (maturitymodel-edit.html): same card/centering fix + answer checklist spacing.
+ F-56   | Organisation unit edit: layout not correct, not centred, looks odd | DONE | P2   | 2026-11-26. .gx-form-page + padded form body (the form sat directly in the card without padding); embedded mode (org tree edit dialog extracts .form-container) re-verified by dialogs-keyboard/org-units specs. Original task: T-051 (orgunit-edit.html): same fix; verify embedded mode (?embed=true) still renders without shell; picker buttons alignment. Consider a generic .gx-form-page layout class for all edit pages and review T-032, T-035, T-039, T-044, T-055, T-072, T-077, T-091.
+=====================================================================================================
+
+ -----------------------------------------------------------------------------------------------------
+  8. FURTHER USER FEEDBACK  (product owner, 2026-11-26)
+ -----------------------------------------------------------------------------------------------------
+  ID     | ITEM                                                          | STATUS   | PRIO | NOTES
+  F-57   | Security control edit / create: use the full page width like the list | DONE | P3 | 2026-11-26. security-control-editor.html no longer uses .gx-form-page / gx-card--narrow (800px): header and card use the full container width of the list page; description textarea 10 rows.
+  F-58   | Security controls list: pagination, page size, sticky header      | DONE     | P2   | 2026-11-26. Client-side pagination of the filtered + sorted rows (security-controls.js renderPage): page size 50 / 100 / 500 / All (default 50, remembered in localStorage gx.securityControls.pageSize.v1), previous / next + page select, filter change returns to page 1, sorting re-paginates (MutationObserver). Result count, page size and pager sit in the card header "All security controls", which is sticky below the app bar (.gx-card__head--sticky, static below 640px). New keys securityControls.pager.* and js.securityControls.pager.of (en/de/fr). security-controls.spec.ts: pagination test (130 cloned rows) + sticky check.
+ =====================================================================================================

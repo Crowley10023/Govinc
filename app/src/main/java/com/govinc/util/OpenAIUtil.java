@@ -27,6 +27,9 @@ public class OpenAIUtil {
     private final AIProviderRepository providerRepository;
     private final AIPromptCacheRepository cacheRepository;
 
+    @org.springframework.beans.factory.annotation.Value("${app.ai.timeout-seconds:120}")
+    private int timeoutSeconds = 120;
+
     @Autowired
     public OpenAIUtil(OpenAIConfigurationRepository configRepository, AIProviderRepository providerRepository,
             AIPromptCacheRepository cacheRepository) {
@@ -37,6 +40,92 @@ public class OpenAIUtil {
 
     public String askAI(String prompt) {
         return askAI(prompt, true);
+    }
+
+    /** Why an AI call could not deliver a usable answer. */
+    public enum AiFailure { NOT_CONFIGURED, FAILED }
+
+    /**
+     * Thrown by {@link #askAIOrThrow} when no (usable) AI answer is available. The message is technical (log only);
+     * the HTTP layer (GlobalExceptionHandler) turns it into a localised 503 / 502 response.
+     */
+    public static class AiUnavailableException extends RuntimeException {
+        private final AiFailure failure;
+
+        public AiUnavailableException(AiFailure failure, String technicalMessage) {
+            super(technicalMessage);
+            this.failure = failure;
+        }
+
+        public AiFailure getFailure() {
+            return failure;
+        }
+    }
+
+    /** askAI never throws: it reports problems as plain text. These are the prefixes of those texts. */
+    private static final String[] NOT_CONFIGURED_PREFIXES = {
+            "No AI provider configured", "The configured AI provider", "No OpenAI API key", "No Ollama model",
+            "No API key configured", "No Anthropic API key", "Unsupported AI provider" };
+    private static final String[] FAILURE_PREFIXES = {
+            "Error calling ", "OpenAI API response: 401", "OpenAI returned code", "OpenAI Custom API error", "Ollama returned code",
+            "Anthropic provider not yet" };
+
+    /** True when the text returned by {@link #askAI} is one of its own error / "not configured" messages. */
+    public static boolean isErrorResult(String result) {
+        return failureOf(result) != null;
+    }
+
+    /** The kind of failure a text returned by {@link #askAI} reports; null when it is a regular answer. */
+    public static AiFailure failureOf(String result) {
+        if (result == null || result.isBlank()) {
+            return AiFailure.FAILED;
+        }
+        for (String prefix : NOT_CONFIGURED_PREFIXES) {
+            if (result.startsWith(prefix)) {
+                return AiFailure.NOT_CONFIGURED;
+            }
+        }
+        for (String prefix : FAILURE_PREFIXES) {
+            if (result.startsWith(prefix)) {
+                return AiFailure.FAILED;
+            }
+        }
+        return null;
+    }
+
+    /** True when an active provider is configured (it may still be unreachable). */
+    public boolean isConfigured() {
+        OpenAIConfiguration config = configRepository.findAll().stream().findFirst().orElse(null);
+        return config != null && config.getActiveProvider() != null && config.getActiveProvider().isActive();
+    }
+
+    /** Like {@link #askAI(String, boolean)} but throws {@link AiUnavailableException} instead of returning an error text. */
+    public String askAIOrThrow(String prompt, boolean cache) {
+        return requireUsable(askAI(prompt, cache));
+    }
+
+    /**
+     * Returns the text of an {@link #askAI} call when it is a real answer and throws {@link AiUnavailableException}
+     * when it is one of askAI's error / "not configured" messages (or empty).
+     */
+    public static String requireUsable(String result) {
+        AiFailure failure = failureOf(result);
+        if (failure != null) {
+            throw new AiUnavailableException(failure, result == null || result.isBlank() ? "empty AI response" : result);
+        }
+        return result;
+    }
+
+    public String askAIOrThrow(String prompt) {
+        return askAIOrThrow(prompt, true);
+    }
+
+    private RestTemplate newRestTemplate() {
+        org.springframework.http.client.SimpleClientHttpRequestFactory factory =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(10_000);
+        factory.setReadTimeout(Math.max(1, timeoutSeconds) * 1000);
+        return new RestTemplate(factory);
     }
 
     /**
@@ -70,8 +159,7 @@ public class OpenAIUtil {
         System.out.println("... --> " + result);
 
         // Cache the result if it's not an error
-        if (!result.startsWith("Error") && !result.startsWith("No AI provider")
-                && !result.startsWith("The configured")) {
+        if (!isErrorResult(result)) {
             cacheResponse(prompt, result, provider.getName());
         }
 
@@ -205,7 +293,7 @@ public class OpenAIUtil {
                 baseUrl = "https://api.openai.com/v1";
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = newRestTemplate();
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
             headers.setBearerAuth(apiKey.trim());
@@ -291,7 +379,7 @@ public class OpenAIUtil {
                 baseUrl = "http://localhost:11434";
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = newRestTemplate();
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
 
@@ -353,7 +441,7 @@ public class OpenAIUtil {
                 headerName = "api-key";
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = newRestTemplate();
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
             headers.set(headerName, apiKey.trim());
@@ -374,11 +462,8 @@ public class OpenAIUtil {
             String url = baseUrl + "/chat/completions";
             HttpEntity<String> entity = new HttpEntity<>(requestObj.toString(), headers);
 
-            errorMsg += "\n\n" + entity + headers + requestObj.toString() + "\n\n";
-
+            // The request (API key header, prompt) and the raw response are deliberately not echoed into error texts
             ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
-
-            errorMsg += response;
 
             if (response.getStatusCode().is2xxSuccessful()) {
                 JSONObject body = new JSONObject(response.getBody());
@@ -433,7 +518,7 @@ public class OpenAIUtil {
             }
             return errorMsg;
         } catch (Exception e) {
-            return "Error calling OpenAI Custom API: " + e.getMessage() + errorMsg;
+            return "Error calling OpenAI Custom API: " + e.getMessage();
         }
     }
 

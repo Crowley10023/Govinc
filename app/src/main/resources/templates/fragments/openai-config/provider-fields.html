@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  Provider specific setting groups of the create/edit dialogs of /config/openai.
+  The prefix ('create' or 'edit') yields the element ids, e.g. createOpenAIKey, editOllamaUrl.
+  Groups are shown/hidden by static/ui/pages/openai-config.js through the hidden attribute.
+-->
+<th:block th:fragment="providerFields(prefix)">
+    <section th:id="${prefix + 'OpenAISettings'}" class="gx-stack" th:aria-labelledby="${prefix + 'OpenAITitle'}" hidden>
+        <h3 class="gx-card__title" th:id="${prefix + 'OpenAITitle'}" th:text="#{openaiConfig.provider.openai.settings}">OpenAI settings</h3>
+        <div class="gx-field">
+            <label class="gx-label" th:for="${prefix + 'OpenAIKey'}"><span th:text="#{openaiConfig.field.apiKey}">API key</span><span class="gx-required" aria-hidden="true">*</span></label>
+            <input class="gx-input" type="password" th:id="${prefix + 'OpenAIKey'}" autocomplete="new-password" spellcheck="false"
+                   aria-required="true" th:aria-describedby="${prefix + 'OpenAIKeyHint'}" th:placeholder="#{openaiConfig.field.apiKey.placeholder}">
+            <span class="gx-hint" th:id="${prefix + 'OpenAIKeyHint'}" th:text="#{openaiConfig.hint.apiKeyFrom('https://platform.openai.com/account/api-keys')}">Get your API key from https://platform.openai.com/account/api-keys</span>
+        </div>
+        <div class="gx-field">
+            <label class="gx-label" th:for="${prefix + 'OpenAIModel'}"><span th:text="#{openaiConfig.field.model}">Model</span><span class="gx-required" aria-hidden="true">*</span></label>
+            <input class="gx-input" type="text" th:id="${prefix + 'OpenAIModel'}" autocomplete="off" spellcheck="false"
+                   aria-required="true" th:aria-describedby="${prefix + 'OpenAIModelHint'}" th:placeholder="#{openaiConfig.hint.modelExamples('gpt-3.5-turbo, gpt-4')}">
+            <span class="gx-hint" th:id="${prefix + 'OpenAIModelHint'}" th:text="#{openaiConfig.hint.modelExamples('gpt-3.5-turbo, gpt-4, gpt-4-turbo-preview')}">e.g., gpt-3.5-turbo, gpt-4, gpt-4-turbo-preview</span>
+        </div>
+        <div class="gx-field">
+            <label class="gx-label" th:for="${prefix + 'OpenAIUrl'}" th:text="#{openaiConfig.field.baseUrl.optional}">Base URL (optional)</label>
+            <input class="gx-input" type="text" th:id="${prefix + 'OpenAIUrl'}" autocomplete="off" spellcheck="false"
+                   th:aria-describedby="${prefix + 'OpenAIUrlHint'}" placeholder="https://api.openai.com/v1">
+            <span class="gx-hint" th:id="${prefix + 'OpenAIUrlHint'}" th:text="#{openaiConfig.hint.defaultValue('https://api.openai.com/v1')}">Default: https://api.openai.com/v1</span>
+        </div>
+    </section>
+
+    <section th:id="${prefix + 'OllamaSettings'}" class="gx-stack" th:aria-labelledby="${prefix + 'OllamaTitle'}" hidden>
+        <h3 class="gx-card__title" th:id="${prefix + 'OllamaTitle'}" th:text="#{openaiConfig.provider.ollama.settings}">Ollama settings</h3>
+        <div class="gx-field">
+            <label class="gx-label" th:for="${prefix + 'OllamaModel'}"><span th:text="#{openaiConfig.field.model}">Model</span><span class="gx-required" aria-hidden="true">*</span></label>
+            <input class="gx-input" type="text" th:id="${prefix + 'OllamaModel'}" autocomplete="off" spellcheck="false"
+                   aria-required="true" th:aria-describedby="${prefix + 'OllamaModelHint'}" th:placeholder="#{openaiConfig.hint.modelExamples('llama2, mistral')}">
+            <span class="gx-hint" th:id="${prefix + 'OllamaModelHint'}" th:text="#{openaiConfig.hint.modelExamples('llama2, mistral, neural-chat')}">e.g., llama2, mistral, neural-chat</span>
+        </div>
+        <div class="gx-field">
+            <label class="gx-label" th:for="${prefix + 'OllamaUrl'}" th:text="#{openaiConfig.field.baseUrl}">Base URL</label>
+            <input class="gx-input" type="text" th:id="${prefix + 'OllamaUrl'}" autocomplete="off" spellcheck="false"
+                   th:aria-describedby="${prefix + 'OllamaUrlHint'}" placeholder="http://localhost:11434">
+            <span class="gx-hint" th:id="${prefix + 'OllamaUrlHint'}" th:text="#{openaiConfig.hint.defaultValue('http://localhost:11434')}">Default: http://localhost:11434</span>
+        </div>
+    </section>
+
+    <section th:id="${prefix + 'AnthropicSettings'}" class="gx-stack" th:aria-labelledby="${prefix + 'AnthropicTitle'}" hidden>
+        <h3 class="gx-card__title" th:id="${prefix + 'AnthropicTitle'}" th:text="#{openaiConfig.provider.anthropic.settings}">Anthropic settings</h3>
+        <div class="gx-field">
+            <label class="gx-label" th:for="${prefix + 'AnthropicKey'}"><span th:text="#{openaiConfig.field.apiKey}">API key</span><span class="gx-required" aria-hidden="true">*</span></label>
+            <input class="gx-input" type="password" th:id="${prefix + 'AnthropicKey'}" autocomplete="new-password" spellcheck="false"
+                   aria-required="true" th:aria-describedby="${prefix + 'AnthropicKeyHint'}" placeholder="sk-ant-...">
+            <span class="gx-hint" th:id="${prefix + 'AnthropicKeyHint'}" th:text="#{openaiConfig.hint.apiKeyFrom('https://console.anthropic.com')}">Get your API key from https://console.anthropic.com</span>
+        </div>
+        <div class="gx-field">
+            <label class="gx-label" th:for="${prefix + 'AnthropicModel'}"><span th:text="#{openaiConfig.field.model}">Model</span><span class="gx-required" aria-hidden="true">*</span></label>
+            <input class="gx-input" type="text" th:id="${prefix + 'AnthropicModel'}" autocomplete="off" spellcheck="false"
+                   aria-required="true" th:placeholder="#{openaiConfig.hint.modelExamples('claude-3-sonnet-20240229')}">
+        </div>
+    </section>
+</th:block>
+</body>
+</html>

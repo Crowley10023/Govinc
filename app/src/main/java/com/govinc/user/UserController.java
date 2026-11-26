@@ -42,11 +42,19 @@ public class UserController {
     @Autowired
     private ExternalIntervieweeService externalIntervieweeService;
 
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
+
+    private String t(String key, String fallback, Object... args) {
+        return messages != null ? messages.getOrDefault(key, fallback, args)
+                : (args.length == 0 ? fallback : java.text.MessageFormat.format(fallback, args));
+    }
+
     @GetMapping
     public String listUsers(Model model) {
         // Authorization check: only ADMIN can view users
         if (!authorizationService.isAdmin()) {
-            throw new UnauthorizedException("You do not have permission to view users.");
+            throw new UnauthorizedException(t("srv.user.error.noPermissionView", "You do not have permission to view users."));
         }
         List<User> users = userRepository.findAll();
         model.addAttribute("users", users);
@@ -59,7 +67,7 @@ public class UserController {
         for (Assessment assessment : assessments) {
             String assessmentName = assessment.getName();
             if (assessmentName == null || assessmentName.trim().isEmpty()) {
-                assessmentName = "Assessment " + assessment.getId();
+                assessmentName = t("srv.user.assessmentFallbackName", "Assessment {0}", String.valueOf(assessment.getId()));
             }
 
             Map<String, Object> assessmentSummary = new HashMap<>();
@@ -95,7 +103,7 @@ public class UserController {
     @PostMapping("/external/{id}/delete")
     public String deleteExternalInterviewee(@PathVariable Long id) {
         if (!authorizationService.isAdmin()) {
-            throw new UnauthorizedException("You do not have permission to delete external users.");
+            throw new UnauthorizedException(t("srv.user.error.noPermissionDeleteExternal", "You do not have permission to delete external users."));
         }
         externalIntervieweeService.delete(id);
         return "redirect:/users?tab=external";
@@ -105,7 +113,7 @@ public class UserController {
     public String showCreateForm(Model model) {
         // Authorization check: only ADMIN can create users
         if (!authorizationService.isAdmin()) {
-            throw new UnauthorizedException("You do not have permission to create users.");
+            throw new UnauthorizedException(t("srv.user.error.noPermissionCreate", "You do not have permission to create users."));
         }
         model.addAttribute("user", new User());
         // Add org units list - will show only those not already assigned a leader
@@ -118,7 +126,7 @@ public class UserController {
     public String createUser(@ModelAttribute User user, @RequestParam(value = "leadOrgUnitIds", required = false) List<Long> leadOrgUnitIds) {
         // Authorization check: only ADMIN can create users
         if (!authorizationService.isAdmin()) {
-            throw new UnauthorizedException("You do not have permission to create users.");
+            throw new UnauthorizedException(t("srv.user.error.noPermissionCreate", "You do not have permission to create users."));
         }
         // Ensure the local admin account always retains the ADMIN role
         if (user.getEmail() != null && "admin@example.com".equalsIgnoreCase(user.getEmail())) {
@@ -151,7 +159,7 @@ public class UserController {
     public String showEditForm(@PathVariable Long id, Model model) {
         // Authorization check: only ADMIN can edit users
         if (!authorizationService.isAdmin()) {
-            throw new UnauthorizedException("You do not have permission to edit users.");
+            throw new UnauthorizedException(t("srv.user.error.noPermissionEdit", "You do not have permission to edit users."));
         }
         Optional<User> user = userRepository.findById(id);
         if (user.isPresent()) {
@@ -169,7 +177,7 @@ public class UserController {
     public String updateUser(@PathVariable Long id, @ModelAttribute User user, @RequestParam(value = "leadOrgUnitIds", required = false) List<Long> leadOrgUnitIds) {
         // Authorization check: only ADMIN can update users
         if (!authorizationService.isAdmin()) {
-            throw new UnauthorizedException("You do not have permission to update users.");
+            throw new UnauthorizedException(t("srv.user.error.noPermissionUpdate", "You do not have permission to update users."));
         }
         user.setId(id);
 
@@ -227,7 +235,7 @@ public class UserController {
     public String deleteUser(@PathVariable Long id) {
         // Authorization check: only ADMIN can delete users
         if (!authorizationService.isAdmin()) {
-            throw new UnauthorizedException("You do not have permission to delete users.");
+            throw new UnauthorizedException(t("srv.user.error.noPermissionDelete", "You do not have permission to delete users."));
         }
 
         // Get the current authenticated user
@@ -235,13 +243,13 @@ public class UserController {
 
         // Prevent ADMIN users from deleting themselves
         if (currentUser != null && currentUser.getId().equals(id)) {
-            throw new UnauthorizedException("You cannot delete your own user account.");
+            throw new UnauthorizedException(t("srv.user.error.cannotDeleteSelf", "You cannot delete your own user account."));
         }
 
         // A user cannot be deleted when referenced as createdBy in assessments.
         List<Assessment> createdByAssessments = assessmentRepository.findByCreatedById(id);
         if (!createdByAssessments.isEmpty()) {
-            throw new UnauthorizedException("You cannot delete this user because they are the creator of one or more assessments.");
+            throw new UnauthorizedException(t("srv.user.error.cannotDeleteCreator", "You cannot delete this user because they are the creator of one or more assessments."));
         }
 
         // Remove user from the assessment users relation before deletion.
@@ -288,7 +296,7 @@ public class UserController {
     public List<User> apiGetAllUsers() {
         // Authorization check: ADMIN and ISM can view users
         if (!authorizationService.isInformationSecurityManager()) {
-            throw new UnauthorizedException("You do not have permission to view users.");
+            throw new UnauthorizedException(t("srv.user.error.noPermissionView", "You do not have permission to view users."));
         }
         return userRepository.findAll();
     }
@@ -299,7 +307,7 @@ public class UserController {
     public List<OrgUnit> apiGetOrgUnits() {
         // Authorization check: ADMIN and ISM can access
         if (!authorizationService.isInformationSecurityManager()) {
-            throw new UnauthorizedException("You do not have permission to access org units.");
+            throw new UnauthorizedException(t("srv.user.error.noPermissionOrgUnits", "You do not have permission to access org units."));
         }
         return orgUnitService.getAllOrgUnits();
     }
@@ -311,7 +319,7 @@ public class UserController {
         if (!(authorizationService.isAdmin()
                 || authorizationService.isInformationSecurityManager()
                 || authorizationService.isAssessor())) {
-            throw new UnauthorizedException("You do not have permission to look up users.");
+            throw new UnauthorizedException(t("srv.user.error.noPermissionLookup", "You do not have permission to look up users."));
         }
         Optional<User> found = userRepository.findByEmail(email.trim().toLowerCase());
         if (found.isPresent()) {

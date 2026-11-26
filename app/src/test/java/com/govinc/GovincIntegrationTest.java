@@ -1841,6 +1841,70 @@ class GovincIntegrationTest {
                     .as("comment for control %s preserved", e.getKey())
                     .isEqualTo(bc);
         }
+
+        // Same round-trip with a German export: headers and source texts are localised, the import must
+        // recognise them and leave answers / overrides / comments untouched.
+        MvcResult exportDe = mockMvc.perform(get("/assessment/" + assessmentId + "/excel")
+                        .header("Accept-Language", "de"))
+                .andExpect(status().isOk())
+                .andReturn();
+        byte[] xlsxDe = exportDe.getResponse().getContentAsByteArray();
+        assertThat(xlsxDe).isNotEmpty();
+        mockMvc.perform(multipart("/assessment/" + assessmentId + "/import/upload")
+                        .file(new org.springframework.mock.web.MockMultipartFile(
+                                "file",
+                                "assessment_" + assessmentId + "_de.xlsx",
+                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                xlsxDe))
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ok").value(true));
+        Map<Long, AnswerSnapshot> afterDe = readInTx(() -> {
+            Map<Long, AnswerSnapshot> m = new LinkedHashMap<>();
+            AssessmentDetails d = assessmentDetailsService.findByAssessmentId(assessmentId).orElseThrow();
+            for (AssessmentControlAnswer aca : d.getControlAnswers()) {
+                if (aca.getMaturityAnswer() == null || aca.getSecurityControl() == null) continue;
+                m.put(aca.getSecurityControl().getId(),
+                        new AnswerSnapshot(
+                                aca.getMaturityAnswer().getId(),
+                                aca.getComment(),
+                                Boolean.TRUE.equals(aca.getIsOverride())));
+            }
+            return m;
+        });
+        assertThat(afterDe).as("answers unchanged by German Excel round-trip").isEqualTo(after);
+
+        // And once more with a French export (Hérité de / Remplacement / localised headers).
+        MvcResult exportFr = mockMvc.perform(get("/assessment/" + assessmentId + "/excel")
+                        .header("Accept-Language", "fr"))
+                .andExpect(status().isOk())
+                .andReturn();
+        byte[] xlsxFr = exportFr.getResponse().getContentAsByteArray();
+        assertThat(xlsxFr).isNotEmpty();
+        mockMvc.perform(multipart("/assessment/" + assessmentId + "/import/upload")
+                        .file(new org.springframework.mock.web.MockMultipartFile(
+                                "file",
+                                "assessment_" + assessmentId + "_fr.xlsx",
+                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                xlsxFr))
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ok").value(true))
+                .andExpect(jsonPath("$.directApply").value(true));
+        Map<Long, AnswerSnapshot> afterFr = readInTx(() -> {
+            Map<Long, AnswerSnapshot> m = new LinkedHashMap<>();
+            AssessmentDetails d = assessmentDetailsService.findByAssessmentId(assessmentId).orElseThrow();
+            for (AssessmentControlAnswer aca : d.getControlAnswers()) {
+                if (aca.getMaturityAnswer() == null || aca.getSecurityControl() == null) continue;
+                m.put(aca.getSecurityControl().getId(),
+                        new AnswerSnapshot(
+                                aca.getMaturityAnswer().getId(),
+                                aca.getComment(),
+                                Boolean.TRUE.equals(aca.getIsOverride())));
+            }
+            return m;
+        });
+        assertThat(afterFr).as("answers unchanged by French Excel round-trip").isEqualTo(after);
     }
 
     // ──────────────────────────────────────────────

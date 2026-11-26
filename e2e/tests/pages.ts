@@ -1,0 +1,51 @@
+/** Pages that need an authenticated admin session. */
+export const CONFIG_PAGES = [
+  '/config/general',
+  '/config/external-access',
+  '/config/ai-cache',
+  '/config/api-keys',
+  '/config/database',
+  '/config/email',
+  '/config/error-log',
+  '/config/image-upload',
+  '/config/layout',
+  '/config/openai',
+  '/config/organisation-details',
+  '/admin/auth-config',
+  '/users',
+];
+
+/** ~25 key pages across all areas (dev seed: assessment 1 = OPEN, 2 = REVIEW, org unit 1 = seeded). */
+export const KEY_PAGES = [
+  '/',
+  '/assessment/list',
+  '/assessment/1',
+  '/assessment/2',
+  '/create-assessment',
+  '/assessment-urls-list',
+  '/assessment-stereotype/list',
+  '/orgunits/list',
+  '/orgunits/create',
+  '/orgunits/tree-view/1',
+  '/orgservices/list',
+  '/security-catalog/list',
+  '/security-control/list',
+  '/security-control/create',
+  '/security-control-domain/list',
+  '/security-capability/list',
+  '/maturitymodel/list',
+  '/maturityanswer/list',
+  '/compliance/checks',
+  '/capability-report/list',
+  '/governance/projects',
+  '/governance/tasks',
+  '/governance/deviation-analysis',
+  '/reporting/org-unit',
+  '/reporting/compare',
+  '/statistics',
+  '/users',
+  '/config/general',
+  '/not-authorized',
+];
+
+export const ALL_PAGES = Array.from(new Set([...KEY_PAGES, ...CONFIG_PAGES]));

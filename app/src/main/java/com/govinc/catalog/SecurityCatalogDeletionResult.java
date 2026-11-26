@@ -1,11 +1,16 @@
 package com.govinc.catalog;
 
+import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.govinc.i18n.Messages;
+
 public class SecurityCatalogDeletionResult {
     private boolean success;
+    private boolean conflict;
     private String message;
+    private Messages messages;
     private List<String> controlsDeleted;
     private List<String> controlsSkipped;
     private List<String> warnings;
@@ -66,23 +71,43 @@ public class SecurityCatalogDeletionResult {
         StringBuilder sb = new StringBuilder(message);
         
         if (!controlsDeleted.isEmpty()) {
-            sb.append("\n\nDeleted controls: ").append(String.join(", ", controlsDeleted));
+            sb.append("\n\n").append(t("srv.catalog.catalog.deletedControls", "Deleted controls: {0}", String.join(", ", controlsDeleted)));
         }
         
         if (!controlsSkipped.isEmpty()) {
-            sb.append("\n\nControls not deleted (used by other catalogs): ");
+            sb.append("\n\n");
             if (controlsSkipped.size() <= 3) {
-                sb.append(String.join(", ", controlsSkipped));
+                sb.append(t("srv.catalog.catalog.skippedControls", "Controls not deleted (used by other catalogs): {0}",
+                        String.join(", ", controlsSkipped)));
             } else {
-                sb.append(String.join(", ", controlsSkipped.subList(0, 3)))
-                  .append(" and ").append(controlsSkipped.size() - 3).append(" more");
+                sb.append(t("srv.catalog.catalog.skippedControlsMore", "Controls not deleted (used by other catalogs): {0} and {1} more",
+                        String.join(", ", controlsSkipped.subList(0, 3)), String.valueOf(controlsSkipped.size() - 3)));
             }
         }
         
         if (!warnings.isEmpty()) {
-            sb.append("\n\nWarnings: ").append(String.join("; ", warnings));
+            sb.append("\n\n").append(t("srv.catalog.catalog.warnings", "Warnings: {0}", String.join("; ", warnings)));
         }
         
         return sb.toString();
+    }
+
+    public void useMessages(Messages messages) {
+        this.messages = messages;
+    }
+
+    public boolean isConflict() {
+        return conflict;
+    }
+
+    public void setConflict(boolean conflict) {
+        this.conflict = conflict;
+    }
+
+    private String t(String key, String fallback, Object... args) {
+        if (messages != null) {
+            return messages.getOrDefault(key, fallback, args);
+        }
+        return MessageFormat.format(fallback, args);
     }
 }

@@ -5,12 +5,12 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 
 import com.govinc.assessment.Assessment;
@@ -63,7 +63,7 @@ public class DashboardService {
         IntStream.iterate(11, i -> i - 1).limit(12).forEach(i -> {
             YearMonth ym = now.minusMonths(i);
             long cnt = grouped.getOrDefault(ym, 0L);
-            String label = ym.getMonth().getDisplayName(TextStyle.SHORT, Locale.getDefault()) + " " + ym.getYear();
+            String label = ym.getMonth().getDisplayName(TextStyle.SHORT, LocaleContextHolder.getLocale()) + " " + ym.getYear();
             monthly.add(new DashboardResponse.MonthStat(label, cnt));
         });
 

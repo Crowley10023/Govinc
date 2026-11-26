@@ -29,6 +29,9 @@ public class AnsweringGuideService {
     @Autowired
     private SecurityCatalogRepository securityCatalogRepository;
 
+    @Autowired
+    private com.govinc.i18n.Messages msg;
+
     // ---- Wizard order cache (keyed by securityCatalogId) ----
     private static class WizardOrderCacheEntry {
         final List<Integer> order;
@@ -72,7 +75,7 @@ public class AnsweringGuideService {
                 "Format: [\"Is [something] implemented?\", \"Does [something] exist?\", ...]\n\n" +
                 "Return ONLY the JSON array, no other text.";
         
-        String aiResponse = openAIUtil.askAI(prompt);
+        String aiResponse = OpenAIUtil.requireUsable(openAIUtil.askAI(prompt));
         
         try {
             aiResponse = aiResponse.trim();
@@ -92,7 +95,7 @@ public class AnsweringGuideService {
             
         } catch (Exception e) {
             response.put("success", false);
-            response.put("message", "Error parsing AI response: " + e.getMessage());
+            response.put("message", msg.getOrDefault("srv.assessment.guide.parseFailed", "Error parsing AI response: {0}", String.valueOf(e.getMessage())));
             response.put("aiResponse", aiResponse);
         }
         
@@ -112,7 +115,7 @@ public class AnsweringGuideService {
         // Validate maturity model answers are provided
         if (maturityModelAnswers == null || maturityModelAnswers.isEmpty()) {
             response.put("success", false);
-            response.put("message", "Maturity model answers are required for proposing an answer");
+            response.put("message", msg.getOrDefault("srv.assessment.guide.answersRequired", "Maturity model answers are required for proposing an answer"));
             return response;
         }
         
@@ -124,10 +127,10 @@ public class AnsweringGuideService {
                 response.put("proposedAnswer", defaultAnswer.get("answer"));
                 response.put("proposedAnswerId", defaultAnswer.get("id"));
                 response.put("matchedRating", defaultAnswer.get("rating"));
-                response.put("message", "Using default answer due to invalid input");
+                response.put("message", msg.getOrDefault("srv.assessment.guide.defaultInvalidInput", "Using default answer due to invalid input"));
             } else {
                 response.put("success", false);
-                response.put("message", "Questions and answers are required");
+                response.put("message", msg.getOrDefault("srv.assessment.guide.qaRequired", "Questions and answers are required"));
             }
             return response;
         }
@@ -140,10 +143,10 @@ public class AnsweringGuideService {
                 response.put("proposedAnswer", defaultAnswer.get("answer"));
                 response.put("proposedAnswerId", defaultAnswer.get("id"));
                 response.put("matchedRating", defaultAnswer.get("rating"));
-                response.put("message", "Using default answer due to question/answer mismatch");
+                response.put("message", msg.getOrDefault("srv.assessment.guide.defaultMismatch", "Using default answer due to question/answer mismatch"));
             } else {
                 response.put("success", false);
-                response.put("message", "Number of questions must match number of answers");
+                response.put("message", msg.getOrDefault("srv.assessment.guide.countMismatch", "Number of questions must match number of answers"));
             }
             return response;
         }
@@ -191,7 +194,7 @@ public class AnsweringGuideService {
                 "- When in doubt between two answers, prefer the higher-rated one.\n\n" +
                 "Based on the rules above, select the most appropriate maturity answer and return it EXACTLY as written in the list above. Return ONLY the answer text, nothing else.";
         
-        String aiResponse = openAIUtil.askAI(prompt).trim();
+        String aiResponse = OpenAIUtil.requireUsable(openAIUtil.askAI(prompt)).trim();
         
         // Find the proposed answer in the effective answers
         Map<String, Object> proposedMaturityAnswer = null;
@@ -240,7 +243,7 @@ public class AnsweringGuideService {
 
         if (questions == null || answers == null || questions.isEmpty()) {
             response.put("success", false);
-            response.put("message", "Questions and answers are required");
+            response.put("message", msg.getOrDefault("srv.assessment.guide.qaRequired", "Questions and answers are required"));
             return response;
         }
 
@@ -257,7 +260,7 @@ public class AnsweringGuideService {
                 "Write the summary in a neutral, professional tone suitable for an assessment comment. " +
                 "Return ONLY the summary text, no headings or extra formatting.";
 
-        String summary = openAIUtil.askAI(prompt);
+        String summary = OpenAIUtil.requireUsable(openAIUtil.askAI(prompt));
         response.put("success", true);
         response.put("summary", summary != null ? summary.trim() : "");
         return response;
@@ -334,7 +337,7 @@ public class AnsweringGuideService {
                 "Return ONLY the JSON array, no explanation.";
 
         try {
-            String aiResponse = openAIUtil.askAI(prompt).trim();
+            String aiResponse = OpenAIUtil.requireUsable(openAIUtil.askAI(prompt)).trim();
             int startIdx = aiResponse.indexOf('[');
             int endIdx = aiResponse.lastIndexOf(']');
             if (startIdx != -1 && endIdx != -1) {
@@ -418,7 +421,7 @@ public class AnsweringGuideService {
                 "Return ONLY the JSON object, no other text.";
         
         try {
-            String aiResponse = openAIUtil.askAI(prompt).trim();
+            String aiResponse = OpenAIUtil.requireUsable(openAIUtil.askAI(prompt)).trim();
             int startIdx = aiResponse.indexOf('{');
             int endIdx = aiResponse.lastIndexOf('}');
             if (startIdx != -1 && endIdx != -1) {
@@ -461,7 +464,7 @@ public class AnsweringGuideService {
                 response.put("suggestedAnswer", fallback.get("answer"));
                 response.put("suggestedAnswerId", fallback.get("id"));
                 response.put("confidence", 30);
-                response.put("reasoning", "Could not determine specific level - defaulting to moderate estimate.");
+                response.put("reasoning", msg.getOrDefault("srv.assessment.guide.estimateModerate", "Could not determine specific level - defaulting to moderate estimate."));
             }
         } catch (Exception e) {
             // Fallback to middle answer with low confidence
@@ -471,7 +474,7 @@ public class AnsweringGuideService {
             response.put("suggestedAnswer", fallback.get("answer"));
             response.put("suggestedAnswerId", fallback.get("id"));
             response.put("confidence", 20);
-            response.put("reasoning", "AI estimation unavailable - showing moderate estimate.");
+            response.put("reasoning", msg.getOrDefault("srv.assessment.guide.estimateUnavailable", "AI estimation unavailable - showing moderate estimate."));
         }
         
         return response;

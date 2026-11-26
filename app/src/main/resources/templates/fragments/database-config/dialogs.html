@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  Dialogs of /config/database: backup import (upload + overwrite!) and the "extract single assessment" wizard.
+  Behaviour: static/ui/pages/database-config.js. Migration and restore confirmations use GX.confirm (no markup here).
+-->
+<th:block th:fragment="dialogs">
+    <!-- Import backup from file -->
+    <dialog id="importBackupModal" class="gx gx-modal gx-modal--lg gx-modal--danger dbc-dialog" aria-labelledby="importTitle">
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="importTitle" th:text="#{databaseConfig.import.title}">Import backup from file</h2>
+            <button type="button" class="gx-iconbtn" id="importCloseBtn" th:aria-label="#{common.close}">
+                <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+            </button>
+        </div>
+        <div class="gx-modal__body">
+            <div class="gx-alert gx-alert--danger">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+                <div class="gx-alert__body">
+                    <span class="gx-alert__title" th:text="#{databaseConfig.import.warning.title}">Warning</span>
+                    <span th:text="#{databaseConfig.import.warning.text}">The imported file will be saved and the database will be immediately overwritten with its contents.</span>
+                </div>
+            </div>
+            <label for="importFileInput" id="importDropZone" class="gx-dropzone">
+                <svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-upload"/></svg>
+                <span class="gx-dropzone__text" th:text="#{databaseConfig.import.drop.text}">Drag and drop a .sql backup file here, or</span>
+                <span class="gx-btn gx-btn--secondary gx-btn--sm" aria-hidden="true" th:text="#{databaseConfig.import.drop.browse}">Browse…</span>
+                <input type="file" id="importFileInput" class="gx-sr-only" accept=".sql">
+            </label>
+            <div id="importPreviewSection" class="gx-stack" hidden>
+                <p class="dbc-file">
+                    <span id="importFileName" class="dbc-file__name"></span>
+                    <span id="importFileSize" class="dbc-file__size"></span>
+                </p>
+                <div id="importOverview" class="gx-stack" aria-live="polite"></div>
+            </div>
+        </div>
+        <div class="gx-modal__foot">
+            <button type="button" id="importCancelBtn" class="gx-btn gx-btn--secondary" th:text="#{common.cancel}">Cancel</button>
+            <button type="button" id="importConfirmBtn" class="gx-btn gx-btn--danger" disabled th:text="#{databaseConfig.import.confirm}">Import and restore</button>
+        </div>
+    </dialog>
+
+    <!-- Extract a single assessment from a backup (read-only, the live database is not modified) -->
+    <dialog id="extractAssessmentModal" class="gx gx-modal gx-modal--lg dbc-dialog" aria-labelledby="extractTitle">
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="extractTitle" th:text="#{databaseConfig.extract.title}">Extract single assessment from backup</h2>
+            <button type="button" class="gx-iconbtn" id="extractCloseBtn" th:aria-label="#{common.close}">
+                <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+            </button>
+        </div>
+        <div class="gx-modal__body">
+            <ol class="gx-stepper" th:aria-label="#{databaseConfig.extract.steps.label}">
+                <li id="extractStepper1" class="gx-step is-current" aria-current="step" th:text="#{databaseConfig.extract.step.backup}">Select backup</li>
+                <li id="extractStepper2" class="gx-step" th:text="#{databaseConfig.extract.step.assessment}">Choose assessment</li>
+                <li id="extractStepper3" class="gx-step" th:text="#{databaseConfig.extract.step.download}">Download Excel</li>
+            </ol>
+
+            <section id="extractStep1" class="gx-stack" aria-labelledby="extractStep1Text">
+                <p id="extractStep1Text" th:text="#{databaseConfig.extract.step1.text}">Select a backup file to extract an assessment from. The live database is not modified.</p>
+                <div id="extractBackupList" class="gx-choices" role="radiogroup" aria-labelledby="extractStep1Text"></div>
+            </section>
+
+            <section id="extractStep2" class="gx-stack" aria-labelledby="extractStep2Backup" hidden>
+                <dl class="gx-dl">
+                    <dt id="extractStep2Backup" th:text="#{databaseConfig.extract.summary.backup}">Backup</dt>
+                    <dd id="extractSelectedBackup"></dd>
+                </dl>
+                <p id="extractAssessmentLoading" class="gx-hint" hidden th:text="#{databaseConfig.extract.loading}">Loading assessments…</p>
+                <div id="extractAssessmentList" class="gx-choices" role="radiogroup" th:aria-label="#{databaseConfig.extract.step.assessment}" hidden></div>
+                <div id="extractAssessmentEmpty" class="gx-alert gx-alert--info" hidden>
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-info"/></svg>
+                    <div class="gx-alert__body" th:text="#{databaseConfig.extract.empty}">No assessments were found in this backup.</div>
+                </div>
+            </section>
+
+            <section id="extractStep3" class="gx-stack" aria-labelledby="extractStep3Text" hidden>
+                <dl class="gx-dl">
+                    <dt th:text="#{databaseConfig.extract.summary.backup}">Backup</dt>
+                    <dd id="extractSummaryBackup"></dd>
+                    <dt th:text="#{databaseConfig.extract.summary.assessment}">Assessment</dt>
+                    <dd id="extractSummaryName"></dd>
+                    <dt th:text="#{databaseConfig.extract.summary.catalog}">Catalog</dt>
+                    <dd id="extractSummaryCatalog"></dd>
+                    <dt th:text="#{databaseConfig.extract.summary.orgUnit}">Org unit</dt>
+                    <dd id="extractSummaryOrgUnit"></dd>
+                    <dt th:text="#{databaseConfig.extract.summary.status}">Status</dt>
+                    <dd id="extractSummaryStatus"></dd>
+                </dl>
+                <p id="extractStep3Text" th:text="#{databaseConfig.extract.step3.text}">Select Download Excel to generate and save the report.</p>
+            </section>
+        </div>
+        <div class="gx-modal__foot">
+            <button type="button" id="extractCancelBtn" class="gx-btn gx-btn--secondary" th:text="#{common.cancel}">Cancel</button>
+            <button type="button" id="extractBackBtn" class="gx-btn gx-btn--secondary" hidden th:text="#{common.back}">Back</button>
+            <button type="button" id="extractNextBtn" class="gx-btn gx-btn--primary" disabled th:text="#{common.next}">Next</button>
+            <button type="button" id="extractDownloadBtn" class="gx-btn gx-btn--primary" hidden>
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-download"/></svg>
+                <span th:text="#{databaseConfig.extract.download}">Download Excel</span>
+            </button>
+        </div>
+    </dialog>
+</th:block>
+</body>
+</html>

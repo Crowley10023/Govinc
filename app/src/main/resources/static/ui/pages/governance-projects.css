@@ -1,0 +1,10 @@
+/* governance-projects.css - project type radio tiles of the create/edit dialog on /governance/projects. */
+.gx-gp-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: var(--gx-space-2); }
+.gx-gp-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--gx-space-3); }
+.gx-gp-type { display: flex; gap: var(--gx-space-3); align-items: flex-start; padding: var(--gx-space-3); border: 1px solid var(--gx-border-strong); border-radius: var(--gx-radius-md); background: var(--gx-surface); cursor: pointer; }
+.gx-gp-type:hover { border-color: var(--gx-brand); }
+.gx-gp-type input { margin-top: 3px; accent-color: var(--gx-brand); flex: none; }
+.gx-gp-type:has(input:checked) { border-color: var(--gx-brand); background: var(--gx-brand-soft); }
+.gx-gp-type:has(input:focus-visible) { outline: 2px solid var(--gx-brand); outline-offset: 2px; }
+.gx-gp-type__name { display: block; font-weight: var(--gx-fw-semibold); }
+.gx-gp-type__desc { display: block; font-size: var(--gx-fs-sm); color: var(--gx-text-3); }

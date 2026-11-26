@@ -71,6 +71,13 @@ public class AssessmentImportService {
     @Autowired
     private AssessmentRepository assessmentRepository;
 
+    @Autowired
+    private com.govinc.i18n.Messages reportMsg;
+@Autowired
+private com.govinc.i18n.Messages msg;
+
+    @Autowired
+    private com.govinc.i18n.I18nService reportI18n;
     public enum MatchType { EXACT, AI, NONE }
 
     /** One row of a re-imported Govinc export workbook, already resolved
@@ -145,7 +152,7 @@ public class AssessmentImportService {
     public List<Proposal> proposeFromFile(MultipartFile file, SecurityCatalog catalog) throws IOException {
         String text = extractText(file);
         if (text == null || text.isBlank()) {
-            throw new IOException("Could not extract any text from " + file.getOriginalFilename());
+            throw new IOException(msg.getOrDefault("srv.assessment.import.noText", "Could not extract any text from {0}", String.valueOf(file.getOriginalFilename())));
         }
         return proposeFromText(text, catalog);
     }
@@ -238,6 +245,13 @@ public class AssessmentImportService {
             // we can read Answer / Comment columns from rows below.
             int headerRowIdx = -1;
             Map<String, Integer> colByLabel = new HashMap<>();
+            // The export writes its headers in the exporting user's language; accept every supported one.
+            List<Locale> exportLocales = new ArrayList<>(reportI18n.getSupportedLocales());
+            exportLocales.add(org.springframework.context.i18n.LocaleContextHolder.getLocale());
+            Map<String, Set<String>> headerVariants = new HashMap<>();
+            for (String[] col : AssessmentExcelLabels.COLUMNS) {
+                headerVariants.put(col[1], AssessmentExcelLabels.variants(reportMsg, exportLocales, col[0], col[1]));
+            }
             for (Row r : sheet) {
                 Map<String, Integer> found = new HashMap<>();
                 for (Cell c : r) {
@@ -245,7 +259,11 @@ public class AssessmentImportService {
                     if (v == null) continue;
                     String s = v.trim();
                     for (String h : EXPORT_HEADERS) {
-                        if (s.equalsIgnoreCase(h)) {
+                        boolean match = false;
+                        for (String variant : headerVariants.getOrDefault(h, Set.of(h))) {
+                            if (s.equalsIgnoreCase(variant.trim())) { match = true; break; }
+                        }
+                        if (match) {
                             found.putIfAbsent(h, c.getColumnIndex());
                             break;
                         }
@@ -335,7 +353,11 @@ public class AssessmentImportService {
             // 161-matched / 60-written discrepancy, so we skip it instead
             // and surface it as totalRows - rows.size().
             Set<Long> seenControlIds = new HashSet<>();
-
+            List<String> inheritedPrefixes = normalisedPrefixes(AssessmentExcelLabels.prefixesBeforeArgument(
+                    reportMsg, exportLocales, AssessmentExcelLabels.SOURCE_INHERITED_KEY, AssessmentExcelLabels.SOURCE_INHERITED));
+            if (!inheritedPrefixes.contains("inherited from")) inheritedPrefixes.add("inherited from");
+            List<String> overridePrefixes = normalisedPrefixes(AssessmentExcelLabels.variants(
+                    reportMsg, exportLocales, AssessmentExcelLabels.SOURCE_OVERRIDE_KEY, AssessmentExcelLabels.SOURCE_OVERRIDE));
             for (Row r : sheet) {
                 if (r.getRowNum() <= headerRowIdx) continue;
                 String ref  = cellText(r, refCol, fmt);
@@ -358,7 +380,7 @@ public class AssessmentImportService {
                 // supplies the value at runtime; writing a local row would
                 // silently flip "taken over" to "direct".
                 String srcNorm = normaliseKey(src);
-                if (srcNorm.startsWith("inherited from")) continue;
+                if (startsWithAny(srcNorm, inheritedPrefixes)) continue;
 
                 SecurityControl ctl = null;
                 String kRef  = normaliseKey(ref);
@@ -399,7 +421,7 @@ public class AssessmentImportService {
                 // Source column "Override (overriding: â€¦)" â†’ isOverride=true.
                 // "Direct" / blank / anything else â†’ isOverride=false.
                 // ("Inherited from: â€¦" rows were already filtered out above.)
-                er.isOverride = srcNorm.startsWith("override");
+                er.isOverride = startsWithAny(srcNorm, overridePrefixes);
                 out.rows.add(er);
             }
         } catch (Exception e) {
@@ -410,6 +432,22 @@ public class AssessmentImportService {
             return empty;
         }
         return out;
+    }
+
+    private static List<String> normalisedPrefixes(Set<String> raw) {
+        List<String> out = new ArrayList<>();
+        for (String p : raw) {
+            String n = normaliseKey(p);
+            if (!n.isEmpty() && !out.contains(n)) out.add(n);
+        }
+        return out;
+    }
+
+    private static boolean startsWithAny(String value, List<String> prefixes) {
+        for (String p : prefixes) {
+            if (value.startsWith(p)) return true;
+        }
+        return false;
     }
 
     private static String cellText(Row row, int col, DataFormatter fmt) {
@@ -493,7 +531,11 @@ public class AssessmentImportService {
 
         String aiResponse;
         try {
-            aiResponse = openAIUtil.askAI(prompt);
+            // Throws AiUnavailableException when no provider is configured or it fails: the user is told instead of
+            // being handed a review table in which every row silently says "None".
+            aiResponse = OpenAIUtil.requireUsable(openAIUtil.askAI(prompt));
+        } catch (com.govinc.util.OpenAIUtil.AiUnavailableException unavailable) {
+            throw unavailable;
         } catch (Exception e) {
             log.warn("[import] AI call failed for batch of {} controls: {}", batch.size(), e.getMessage());
             return fallbackProposals(batch, answers, "AI call failed: " + e.getMessage());
@@ -583,20 +625,30 @@ public class AssessmentImportService {
 
     public String extractText(MultipartFile file) throws IOException {
         if (file == null || file.isEmpty()) {
-            throw new IOException("No file uploaded.");
+            throw new IOException(msg.getOrDefault("srv.assessment.import.noFile", "No file uploaded."));
         }
         String name = file.getOriginalFilename();
         String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
         try (InputStream in = file.getInputStream()) {
-            if (lower.endsWith(".pdf")) return extractPdf(in);
-            if (lower.endsWith(".docx")) return extractDocx(in);
-            if (lower.endsWith(".doc")) return extractDoc(in);
-            if (lower.endsWith(".xlsx") || lower.endsWith(".xls")) return extractExcel(in);
+            if (lower.endsWith(".pdf")) return guarded("PDF", () -> extractPdf(in));
+            if (lower.endsWith(".docx")) return guarded("Word", () -> extractDocx(in));
+            if (lower.endsWith(".doc")) return guarded("Word", () -> extractDoc(in));
+            if (lower.endsWith(".xlsx") || lower.endsWith(".xls")) return guarded("Excel", () -> extractExcel(in));
             if (lower.endsWith(".txt") || lower.endsWith(".md") || lower.endsWith(".csv")) {
                 return new String(in.readAllBytes());
             }
             // Last resort: assume plain text.
             return new String(in.readAllBytes());
+        }
+    }
+
+    /** Parser failures (corrupt or renamed files) carry library jargon: the user gets a plain sentence instead. */
+    private String guarded(String kind, java.util.concurrent.Callable<String> parser) throws IOException {
+        try {
+            return parser.call();
+        } catch (Exception e) {
+            log.debug("[import] {} file unreadable: {}", kind, e.getMessage());
+            throw new IOException(msg.getOrDefault("srv.assessment.import.unreadable", "The file is not a readable {0} document.", kind));
         }
     }
 
@@ -620,7 +672,7 @@ public class AssessmentImportService {
             return ex.getText();
         } catch (NoClassDefFoundError e) {
             // hwpf is bundled transitively with poi-ooxml; if missing, fall back gracefully.
-            throw new IOException("Legacy .doc parsing not available: " + e.getMessage());
+            throw new IOException(msg.getOrDefault("srv.assessment.import.docUnsupported", "Legacy .doc parsing not available: {0}", String.valueOf(e.getMessage())));
         }
     }
 

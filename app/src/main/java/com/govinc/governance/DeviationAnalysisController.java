@@ -48,6 +48,13 @@ public class DeviationAnalysisController {
     @Autowired
     private AuthorizationService authorizationService;
 
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
+
+    private String t(String key, String fallback) {
+        return messages != null ? messages.getOrDefault(key, fallback) : fallback;
+    }
+
     @GetMapping("")
     public String showAnalysis(@RequestParam(required = false) Long orgUnitId,
                                @RequestParam(required = false) Long catalogId,
@@ -73,6 +80,10 @@ public class DeviationAnalysisController {
                 List<DeviationAnalysisService.GapItem> gaps =
                         deviationAnalysisService.analyzeDeviations(selectedOrg, selectedCatalog, selectedCheck);
                 model.addAttribute("gaps", gaps);
+                if (!gaps.isEmpty() && gaps.stream().noneMatch(DeviationAnalysisService.GapItem::isAiGenerated)) {
+                    model.addAttribute("aiFallbackNotice", t("srv.governance.deviation.aiFallbackNotice",
+                            "The AI grouping was not available, so the gaps are listed per domain with standard texts."));
+                }
                 model.addAttribute("selectedOrgName", selectedOrg.getName());
                 model.addAttribute("selectedCatalogName", selectedCatalog.getName());
                 model.addAttribute("selectedCheckName", selectedCheck.getName());
@@ -103,7 +114,7 @@ public class DeviationAnalysisController {
         }
 
         if (projectId == null) {
-            return ResponseEntity.badRequest().body(Map.of("error", "A project is required"));
+            return ResponseEntity.badRequest().body(Map.of("error", t("srv.governance.deviation.projectRequired", "A project is required")));
         }
 
         GovernanceTask task = taskService.createTask(title, description, assignedUserId,
@@ -130,13 +141,13 @@ public class DeviationAnalysisController {
         }
 
         if (projectId == null) {
-            return ResponseEntity.badRequest().body(Map.of("error", "A project is required"));
+            return ResponseEntity.badRequest().body(Map.of("error", t("srv.governance.deviation.projectRequired", "A project is required")));
         }
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> tasks = (List<Map<String, Object>>) payload.get("tasks");
         if (tasks == null || tasks.isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("error", "No tasks provided"));
+            return ResponseEntity.badRequest().body(Map.of("error", t("srv.governance.deviation.noTasks", "No tasks provided")));
         }
 
         int created = 0;

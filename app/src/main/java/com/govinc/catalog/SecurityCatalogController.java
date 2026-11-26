@@ -29,6 +29,9 @@ public class SecurityCatalogController {
     @Autowired
     private MaturityModelRepository maturityModelRepository;
 
+    @Autowired
+    private com.govinc.i18n.Messages msg;
+
     // Helper: All security controls by domain, also handles unassigned controls
     private List<SecurityControlDomain> getAllDomainsWithAllControlsGrouped() {
         List<SecurityControlDomain> domains = securityControlDomainService.findAll();
@@ -53,8 +56,8 @@ public class SecurityCatalogController {
 
         if (!unassignedControls.isEmpty()) {
             SecurityControlDomain unassigned = new SecurityControlDomain();
-            unassigned.setName("Unassigned");
-            unassigned.setDescription("Security controls that are not assigned to any domain.");
+            unassigned.setName(msg.getOrDefault("srv.catalog.catalog.unassignedDomain", "Unassigned"));
+            unassigned.setDescription(msg.getOrDefault("srv.catalog.catalog.unassignedDomainDesc", "Security controls that are not assigned to any domain."));
             unassigned.setSecurityControls(new HashSet<>(unassignedControls));
             domains = new ArrayList<>(domains); // ensure it's mutable
             domains.add(unassigned);
@@ -123,7 +126,8 @@ public class SecurityCatalogController {
                 response.put("warnings", result.getWarnings());
                 
                 // Return 409 Conflict for constraint violations (assessments dependency)
-                if (result.getMessage().toLowerCase().contains("assessment") ||
+                if (result.isConflict() ||
+                    result.getMessage().toLowerCase().contains("assessment") ||
                     result.getMessage().toLowerCase().contains("referenced by")) {
                     return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
                 } else {
@@ -133,17 +137,19 @@ public class SecurityCatalogController {
         } catch (DataIntegrityViolationException e) {
             Map<String, Object> response = new HashMap<>();
             response.put("status", "error");
-            String errorMessage = "Cannot delete security catalog due to database constraints. " +
-                                 "This catalog is still referenced by other entities (assessments, controls, etc.). " +
-                                 "Please remove or reassign these references first.";
+            String errorMessage = msg.getOrDefault("srv.catalog.catalog.constraintReferenced",
+                    "Cannot delete security catalog due to database constraints. " +
+                    "This catalog is still referenced by other entities (assessments, controls, etc.). " +
+                    "Please remove or reassign these references first.");
             response.put("message", errorMessage);
-            response.put("detailedMessage", errorMessage + " Technical details: " + e.getMessage());
+            response.put("detailedMessage", msg.getOrDefault("srv.catalog.catalog.technicalDetails",
+                    "{0} Technical details: {1}", errorMessage, e.getMessage()));
             response.put("technicalError", e.getClass().getSimpleName());
             return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
         } catch (Exception e) {
             Map<String, Object> response = new HashMap<>();
             response.put("status", "error");
-            response.put("message", "Failed to delete security catalog: " + e.getMessage());
+            response.put("message", msg.getOrDefault("srv.catalog.catalog.deleteFailed", "Failed to delete security catalog: {0}", e.getMessage()));
             response.put("technicalError", e.getClass().getSimpleName());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }

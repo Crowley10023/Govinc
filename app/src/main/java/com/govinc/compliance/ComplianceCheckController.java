@@ -25,6 +25,12 @@ public class ComplianceCheckController {
     private OrgUnitService orgUnitService;
     @Autowired
     private SecurityCatalogService catalogService;
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
+
+    private String t(String key, String fallback) {
+        return messages != null ? messages.getOrDefault(key, fallback) : fallback;
+    }
 
     // === View compliance results ===
     @GetMapping("/view")
@@ -129,7 +135,7 @@ public class ComplianceCheckController {
         entity.getThresholds().clear();
         entity.getThresholds().addAll(thresholds);
         complianceCheckRepository.save(entity);
-        attrs.addFlashAttribute("message", "Saved.");
+        attrs.addFlashAttribute("message", t("srv.compliance.flash.saved", "Saved."));
         return "redirect:/compliance/checks";
     }
 
@@ -137,7 +143,7 @@ public class ComplianceCheckController {
     @PostMapping("/delete/{id}")
     public String delete(@PathVariable Long id, RedirectAttributes attrs) {
         complianceCheckRepository.deleteById(id);
-        attrs.addFlashAttribute("message", "Deleted");
+        attrs.addFlashAttribute("message", t("srv.compliance.flash.deleted", "Deleted"));
         return "redirect:/compliance/checks";
     }
 }

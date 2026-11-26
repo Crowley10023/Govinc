@@ -64,6 +64,17 @@ public class DatabaseMigrationService {
     @org.springframework.beans.factory.annotation.Value("${app.database.backup-dir:backups/database}")
     private String databaseBackupDirectory;
 
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
+
+    private static final String BACKUP_HEADER_PREFIX = "-- Govinc database backup generated at";
+    private static final String BACKUP_FOOTER = "SET FOREIGN_KEY_CHECKS=1;";
+
+    private String t(String key, String fallback, Object... args) {
+        if (messages != null) return messages.getOrDefault(key, fallback, args);
+        return args.length == 0 ? fallback : java.text.MessageFormat.format(fallback, args);
+    }
+
     @Autowired
     public DatabaseMigrationService(DatabaseConfigRepository databaseConfigRepository, JdbcTemplate jdbcTemplate, DataSource dataSource, EntityManagerFactory entityManagerFactory) {
         this.databaseConfigRepository = databaseConfigRepository;
@@ -542,12 +553,46 @@ public class DatabaseMigrationService {
             throw new IllegalArgumentException("Backup file not found: " + fileName);
         }
 
-        restoreFromDumpUsingJdbc(backupFile);
+        validateBackupFile(backupFile);
+        runRestoreWithSafetyNet(() -> restoreFromDumpUsingJdbc(backupFile));
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("restoredFile", fileName);
         result.put("currentVersion", getCurrentVersion());
         return result;
+    }
+
+    @FunctionalInterface
+    private interface RestoreStep {
+        void run() throws Exception;
+    }
+
+    /**
+     * Restores are not transactional (DROP/CREATE commit implicitly): a script that fails half-way would leave tables
+     * missing or empty. A safety dump of the current content is taken first and put back when the step fails.
+     */
+    private void runRestoreWithSafetyNet(RestoreStep step) throws Exception {
+        Path backupDir = getBackupDirectoryPath();
+        Files.createDirectories(backupDir);
+        Path safety = Files.createTempFile(backupDir, ".govinc-safety-", ".tmp");
+        try {
+            writeFullDumpUsingJdbc(safety);
+            try {
+                step.run();
+            } catch (Exception failure) {
+                try {
+                    restoreFromDumpUsingJdbc(safety);
+                } catch (Exception rollbackFailure) {
+                    failure.addSuppressed(rollbackFailure);
+                    throw new IllegalStateException(t("srv.config.db.rollbackFailed",
+                            "The operation failed and the previous database content could not be put back: {0}", failure.getMessage()), failure);
+                }
+                throw new IllegalStateException(t("srv.config.db.rolledBack",
+                        "The operation failed. The previous database content was put back: {0}", failure.getMessage()), failure);
+            }
+        } finally {
+            Files.deleteIfExists(safety);
+        }
     }
 
     /**
@@ -556,7 +601,7 @@ public class DatabaseMigrationService {
      */
     public Map<String, Object> importBackup(MultipartFile file, Set<String> selectedEntities) throws Exception {
         if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("Backup file is required.");
+            throw new IllegalArgumentException(t("srv.config.db.fileRequired", "Backup file is required."));
         }
         String originalFilename = file.getOriginalFilename();
         if (originalFilename == null || originalFilename.isBlank()) {
@@ -565,7 +610,7 @@ public class DatabaseMigrationService {
         // Strip any path components supplied by the browser
         String fileName = Paths.get(originalFilename).getFileName().toString();
         if (!fileName.toLowerCase(Locale.ROOT).endsWith(".sql")) {
-            throw new IllegalArgumentException("Only .sql backup files are accepted.");
+            throw new IllegalArgumentException(t("srv.config.db.onlySql", "Only .sql backup files are accepted."));
         }
         if (fileName.contains("..")) {
             throw new IllegalArgumentException("Invalid backup file name.");
@@ -576,16 +621,26 @@ public class DatabaseMigrationService {
         if (!targetPath.startsWith(backupDir)) {
             throw new IllegalArgumentException("Invalid backup file path.");
         }
-        try (InputStream in = file.getInputStream()) {
-            Files.copy(in, targetPath, StandardCopyOption.REPLACE_EXISTING);
-        }
+        // The upload only becomes a stored backup (and may only replace one of the same name) after it was restored
+        Path uploadFile = Files.createTempFile(backupDir, ".govinc-import-", ".tmp");
+        try {
+            try (InputStream in = file.getInputStream()) {
+                Files.copy(in, uploadFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+            validateBackupFile(uploadFile);
 
-        if (selectedEntities != null && !selectedEntities.isEmpty()) {
-            String fullSql = Files.readString(targetPath, StandardCharsets.UTF_8);
-            String filteredSql = filterSqlToEntities(fullSql, selectedEntities);
-            executeFilteredSql(filteredSql);
-        } else {
-            restoreFromDumpUsingJdbc(targetPath);
+            runRestoreWithSafetyNet(() -> {
+                if (selectedEntities != null && !selectedEntities.isEmpty()) {
+                    String fullSql = Files.readString(uploadFile, StandardCharsets.UTF_8);
+                    String filteredSql = filterSqlToEntities(fullSql, selectedEntities);
+                    executeFilteredSql(filteredSql);
+                } else {
+                    restoreFromDumpUsingJdbc(uploadFile);
+                }
+            });
+            Files.move(uploadFile, targetPath, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(uploadFile);
         }
 
         // Recreate any tables that were missing from the backup (e.g. join tables added in newer schema versions)
@@ -666,8 +721,50 @@ public class DatabaseMigrationService {
 
     private void executeFilteredSql(String sql) throws Exception {
         try (Connection connection = dataSource.getConnection()) {
-            ScriptUtils.executeSqlScript(connection,
-                    new ByteArrayResource(sql.getBytes(StandardCharsets.UTF_8)));
+            try {
+                ScriptUtils.executeSqlScript(connection, new org.springframework.core.io.support.EncodedResource(
+                        new ByteArrayResource(sql.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8));
+            } finally {
+                resetForeignKeyChecks(connection);
+            }
+        }
+    }
+
+    /** A script that fails half-way never reaches its closing SET FOREIGN_KEY_CHECKS=1; do not leak that into the pool. */
+    private void resetForeignKeyChecks(Connection connection) {
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("SET FOREIGN_KEY_CHECKS=1");
+        } catch (Exception ignored) {
+            // connection already unusable
+        }
+    }
+
+    /**
+     * A restore drops tables before it recreates them, so a wrong, truncated or corrupt file must be rejected up front:
+     * it has to start with the Govinc backup header and end with the footer written when a dump completes.
+     */
+    private void validateBackupFile(Path file) throws IOException {
+        String firstLine;
+        try (java.io.BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            firstLine = reader.readLine();
+        } catch (java.nio.charset.CharacterCodingException e) {
+            firstLine = null;
+        }
+        if (firstLine == null || !firstLine.stripLeading().replace("\uFEFF", "").startsWith(BACKUP_HEADER_PREFIX)) {
+            throw new IllegalArgumentException(t("srv.config.db.invalidBackup",
+                    "The file is not a Govinc database backup. The database was not changed."));
+        }
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(file.toFile(), "r")) {
+            long length = raf.length();
+            int tail = (int) Math.min(length, 256);
+            byte[] bytes = new byte[tail];
+            raf.seek(length - tail);
+            raf.readFully(bytes);
+            String end = new String(bytes, StandardCharsets.UTF_8).stripTrailing();
+            if (!end.endsWith(BACKUP_FOOTER)) {
+                throw new IllegalArgumentException(t("srv.config.db.incompleteBackup",
+                        "The backup file is incomplete or corrupt. The database was not changed."));
+            }
         }
     }
 
@@ -818,7 +915,12 @@ public class DatabaseMigrationService {
 
     private void restoreFromDumpUsingJdbc(Path backupFile) throws Exception {
         try (Connection connection = dataSource.getConnection()) {
-            ScriptUtils.executeSqlScript(connection, new org.springframework.core.io.FileSystemResource(backupFile));
+            try {
+                ScriptUtils.executeSqlScript(connection, new org.springframework.core.io.support.EncodedResource(
+                        new org.springframework.core.io.FileSystemResource(backupFile), StandardCharsets.UTF_8));
+            } finally {
+                resetForeignKeyChecks(connection);
+            }
         }
     }
 

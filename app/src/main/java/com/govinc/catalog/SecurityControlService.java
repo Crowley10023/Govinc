@@ -30,6 +30,8 @@ public class SecurityControlService {
     private GovernanceProjectRepository governanceProjectRepository;
     @Autowired
     private SecurityControlChangeTrackingRepository changeTrackingRepository;
+    @Autowired
+    private com.govinc.i18n.Messages msg;
 
     public List<SecurityControl> findAll() {
         return repository.findAll();
@@ -165,8 +167,9 @@ public class SecurityControlService {
             
             if (!answers.isEmpty()) {
                 throw new SecurityControlInUseException(
-                    "Cannot delete security control '" + control.getName() + "'. It is currently used in " + 
-                    answers.size() + " assessment(s). Please remove it from all assessments first."
+                    msg.getOrDefault("srv.catalog.control.inUseByAssessments",
+                        "Cannot delete security control ''{0}''. It is currently used in {1} assessment(s). Please remove it from all assessments first.",
+                        control.getName(), String.valueOf(answers.size()))
                 );
             }
             
@@ -183,9 +186,9 @@ public class SecurityControlService {
                 String errorMessage = e.getMessage() != null ? e.getMessage().toLowerCase() : "";
                 if (errorMessage.contains("foreign key constraint") || errorMessage.contains("constraint")) {
                     throw new SecurityControlInUseException(
-                        "Cannot delete security control '" + control.getName() + "'. " +
-                        "It is currently referenced in the system and cannot be removed. " +
-                        "Please ensure it is not used in any catalogs or assessments."
+                        msg.getOrDefault("srv.catalog.control.inUseReferenced",
+                            "Cannot delete security control ''{0}''. It is currently referenced in the system and cannot be removed. "
+                            + "Please ensure it is not used in any catalogs or assessments.", control.getName())
                     );
                 }
                 // Re-throw other exceptions

@@ -1,0 +1,23 @@
+/* edit-security-catalog.css - two column layout and grouped control checklist for the catalog editor. */
+.gx-sec-edit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--gx-space-5); align-items: start; }
+@media (max-width: 1000px) { .gx-sec-edit { grid-template-columns: minmax(0, 1fr); } }
+.gx-sec-checklist { max-height: 65vh; }
+.gx-sec-group { margin: 0 0 var(--gx-space-3); padding: 0; border: 0; min-width: 0; }
+.gx-sec-group__title {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    width: 100%;
+    padding: var(--gx-space-1) 0;
+    background: var(--gx-surface);
+    font-size: var(--gx-fs-sm);
+    font-weight: var(--gx-fw-semibold);
+    color: var(--gx-text-2);
+    text-transform: uppercase;
+    letter-spacing: .05em;
+}
+.gx-sec-control { align-items: flex-start; }
+.gx-sec-control input { margin-top: 2px; flex: none; }
+.gx-sec-control__text { display: grid; gap: 2px; min-width: 0; }
+.gx-sec-control__name { font-weight: var(--gx-fw-medium); overflow-wrap: anywhere; }
+.gx-sec-control__detail { font-size: var(--gx-fs-sm); color: var(--gx-text-3); overflow-wrap: anywhere; }

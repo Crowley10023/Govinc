@@ -97,6 +97,9 @@ public class AssessmentController {
     private AssessmentReporterWord assessmentReporterWord;
 
     @Autowired
+    private com.govinc.i18n.Messages reportMsg;
+
+    @Autowired
     private OrganisationDetailsRepository organisationDetailsRepository;
 
     @Autowired
@@ -104,6 +107,13 @@ public class AssessmentController {
     
     @Autowired
     private AuthorizationService authorizationService;
+
+    @Autowired
+    private com.govinc.i18n.Messages msg;
+
+    private UnauthorizedException denied(String key, String fallback) {
+        return new UnauthorizedException(msg.getOrDefault(key, fallback));
+    }
 
     @Autowired
     private ComplianceCheckRepository complianceCheckRepository;
@@ -127,7 +137,7 @@ public class AssessmentController {
     public String showCreateAssessmentForm(Model model) {
         // Authorization check: only ADMIN and ISM can create assessments
         if (!authorizationService.canCreateAssessment()) {
-            throw new UnauthorizedException("You do not have permission to create assessments.");
+            throw denied("srv.assessment.permCreate", "You do not have permission to create assessments.");
         }
         List<SecurityCatalog> catalogs = securityCatalogService.findAll();
         model.addAttribute("catalogs", catalogs);
@@ -146,7 +156,7 @@ public class AssessmentController {
     @GetMapping("/create-campaign")
     public String showCreateCampaignForm(Model model) {
         if (!authorizationService.canCreateAssessment()) {
-            throw new UnauthorizedException("You do not have permission to create assessments.");
+            throw denied("srv.assessment.permCreate", "You do not have permission to create assessments.");
         }
         model.addAttribute("catalogs", securityCatalogService.findAll());
         model.addAttribute("users", userRepository.findAll());
@@ -174,7 +184,7 @@ public class AssessmentController {
             @RequestParam(value = "userIds", required = false) List<Long> userIds,
             @RequestParam(value = "guideVisibleInDirect", defaultValue = "false") boolean guideVisibleInDirect) {
         if (!authorizationService.canCreateAssessment()) {
-            throw new UnauthorizedException("You do not have permission to create assessments.");
+            throw denied("srv.assessment.permCreate", "You do not have permission to create assessments.");
         }
         SecurityCatalog catalog = securityCatalogService.findById(catalogId).orElse(null);
         if (catalog == null || orgUnitIds == null || orgUnitIds.isEmpty()) {
@@ -224,7 +234,7 @@ public class AssessmentController {
             @RequestParam Long catalogId,
             @RequestParam Long orgUnitId) {
         if (!authorizationService.canCreateAssessment()) {
-            throw new UnauthorizedException("You do not have permission.");
+            throw denied("srv.common.noPermission", "You do not have permission.");
         }
         List<Assessment> candidates = assessmentRepository.findBySecurityCatalogIdAndOrgUnitId(catalogId, orgUnitId);
         List<Map<String, Object>> result = new ArrayList<>();
@@ -244,7 +254,7 @@ public class AssessmentController {
     @ResponseBody
     public List<Map<String, Object>> getComplianceChecksForCatalog(@RequestParam Long catalogId) {
         if (!authorizationService.canCreateAssessment()) {
-            throw new UnauthorizedException("You do not have permission.");
+            throw denied("srv.common.noPermission", "You do not have permission.");
         }
         List<ComplianceCheck> checks = complianceCheckRepository.findBySecurityCatalogId(catalogId);
         List<Map<String, Object>> result = new ArrayList<>();
@@ -270,7 +280,7 @@ public class AssessmentController {
             @RequestParam(value = "complianceCheckId", required = false) Long complianceCheckId,
             @RequestParam(value = "guideVisibleInDirect", defaultValue = "false") boolean guideVisibleInDirect) {
         if (!authorizationService.canCreateAssessment()) {
-            throw new UnauthorizedException("You do not have permission to create assessments.");
+            throw denied("srv.assessment.permCreate", "You do not have permission to create assessments.");
         }
         SecurityCatalog catalog = securityCatalogService.findById(catalogId).orElse(null);
         if (catalog == null) {
@@ -369,7 +379,7 @@ public class AssessmentController {
     public String showAssessments(Model model) {
         // Authorization check: user must have permission to view assessments
         if (!authorizationService.canViewAssessmentList()) {
-            throw new UnauthorizedException("You do not have permission to view assessments.");
+            throw denied("srv.assessment.permView", "You do not have permission to view assessments.");
         }
         
         // Get filtered list based on user role
@@ -396,7 +406,7 @@ public class AssessmentController {
     @GetMapping("/{id}/controls")
     public String assessmentStepControls(@PathVariable Long id, Model model) {
         if (!authorizationService.canAccessAssessment(id)) {
-            throw new UnauthorizedException("You do not have permission to access this assessment.");
+            throw denied("srv.assessment.permAccess", "You do not have permission to access this assessment.");
         }
         Optional<Assessment> assessmentOpt = assessmentRepository.findById(id);
         if (assessmentOpt.isEmpty()) {
@@ -436,7 +446,7 @@ public class AssessmentController {
     @PostMapping("/{id}/controls")
     public String handleAssessmentControls(@PathVariable Long id, @RequestParam MultiValueMap<String, String> params) {
         if (!authorizationService.canAnswerAssessment(id)) {
-            throw new UnauthorizedException("You do not have permission to modify this assessment.");
+            throw denied("srv.assessment.permModify", "You do not have permission to modify this assessment.");
         }
         // Find details or create new
         Optional<AssessmentDetails> detailsOpt = assessmentDetailsService.findByAssessmentId(id);
@@ -481,11 +491,11 @@ public class AssessmentController {
         return "redirect:/assessment/" + id;
     }
 
-    private static MaturityAnswer findClosestMaturityAnswer(com.govinc.maturity.MaturityModel maturityModel,
+    private MaturityAnswer findClosestMaturityAnswer(com.govinc.maturity.MaturityModel maturityModel,
             int percent) {
         if (maturityModel == null || maturityModel.getMaturityAnswers() == null
                 || maturityModel.getMaturityAnswers().isEmpty()) {
-            throw new IllegalArgumentException("No maturity answers provided");
+            throw new IllegalArgumentException(msg.getOrDefault("srv.assessment.noMaturityAnswers", "No maturity answers provided"));
         }
         List<MaturityAnswer> answers = new ArrayList<>(maturityModel.getMaturityAnswers());
         MaturityAnswer closest = answers.get(0);
@@ -563,7 +573,7 @@ public class AssessmentController {
     public String getAssessmentById(@PathVariable Long id, Model model) {
         // Authorization check
         if (!authorizationService.canAccessAssessment(id)) {
-            throw new UnauthorizedException("You do not have permission to access this assessment.");
+            throw denied("srv.assessment.permAccess", "You do not have permission to access this assessment.");
         }
         Optional<Assessment> assessmentOpt = assessmentRepository.findById(id);
         if (assessmentOpt.isPresent()) {
@@ -1120,7 +1130,7 @@ public class AssessmentController {
         boolean isAdmin = authorizationService.isAdmin();
         boolean isISM = authorizationService.isInformationSecurityManager();
         if (!isAdmin && !isISM) {
-            throw new UnauthorizedException("You do not have permission to finalize assessments.");
+            throw denied("srv.assessment.permFinalize", "You do not have permission to finalize assessments.");
         }
 
         Optional<Assessment> assessmentOpt = assessmentRepository.findById(id);
@@ -1220,7 +1230,7 @@ public class AssessmentController {
                 && assessment.getUsers() != null
                 && assessment.getUsers().stream().anyMatch(u -> cu.getId().equals(u.getId()));
         if (!isCreator && !isAssignedISM) {
-            throw new UnauthorizedException("You do not have permission to change assessment status.");
+            throw denied("srv.assessment.permChangeStatus", "You do not have permission to change assessment status.");
         }
 
         // If no newStatus param (legacy call), fall back to forward progression
@@ -1281,13 +1291,13 @@ public class AssessmentController {
 
         User cu = null;
         try { cu = authorizationService.getCurrentUser(); } catch (Exception ignored) {}
-        if (cu == null) throw new UnauthorizedException("Not authenticated.");
+        if (cu == null) throw denied("srv.assessment.notAuthenticated", "Not authenticated.");
         boolean isAdminOrISM = authorizationService.isAdmin() || authorizationService.isInformationSecurityManager();
         final User finalCu = cu;
         boolean isInterviewee = assessment.getInterviewees() != null
                 && assessment.getInterviewees().stream().anyMatch(u -> finalCu.getId().equals(u.getId()));
         if (!isAdminOrISM && !isInterviewee) {
-            throw new UnauthorizedException("You do not have permission to change assessment status.");
+            throw denied("srv.assessment.permChangeStatus", "You do not have permission to change assessment status.");
         }
         moveToReview(assessment);
         return "redirect:/assessment/" + id;
@@ -1300,7 +1310,7 @@ public class AssessmentController {
         boolean isAdmin = authorizationService.isAdmin();
         boolean isISM = authorizationService.isInformationSecurityManager();
         if (!isAdmin && !isISM) {
-            throw new UnauthorizedException("You do not have permission to re-open assessments.");
+            throw denied("srv.assessment.permReopen", "You do not have permission to re-open assessments.");
         }
 
         Optional<Assessment> assessmentOpt = assessmentRepository.findById(id);
@@ -1321,7 +1331,7 @@ public class AssessmentController {
     public String deleteAssessment(@PathVariable Long id) {
         // Authorization check: only ADMIN and ISM can delete
         if (!authorizationService.canDeleteAssessment(id)) {
-            throw new UnauthorizedException("You do not have permission to delete assessments.");
+            throw denied("srv.assessment.permDelete", "You do not have permission to delete assessments.");
         }
         // Remove assessment reference from all AssessmentDetails entities before
         // deleting
@@ -1345,11 +1355,11 @@ public class AssessmentController {
     @ResponseBody
     public ResponseEntity<Map<String, String>> renameAssessment(@PathVariable Long id, @RequestBody Map<String, String> body) {
         if (!authorizationService.isAdmin() && !authorizationService.isInformationSecurityManager()) {
-            return ResponseEntity.status(403).body(Map.of("error", "Forbidden"));
+            return ResponseEntity.status(403).body(Map.of("error", msg.getOrDefault("srv.common.forbidden", "Forbidden")));
         }
         String newName = body.get("name");
         if (newName == null || newName.trim().isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Name must not be empty"));
+            return ResponseEntity.badRequest().body(Map.of("error", msg.getOrDefault("srv.assessment.nameEmpty", "Name must not be empty")));
         }
         Optional<Assessment> opt = assessmentRepository.findById(id);
         if (opt.isEmpty()) return ResponseEntity.notFound().build();
@@ -1378,11 +1388,21 @@ public class AssessmentController {
         return ResponseEntity.ok().build();
     }
 
+    /** An assessment without a single answer has no details row yet: reports are then built from an empty, unsaved one. */
+    private AssessmentDetails emptyDetailsFor(Assessment assessment) {
+        AssessmentDetails empty = new AssessmentDetails();
+        Set<Assessment> assessments = new HashSet<>();
+        assessments.add(assessment);
+        empty.setAssessments(assessments);
+        empty.setDate(LocalDate.now());
+        return empty;
+    }
+
     @GetMapping("/{id}/word-report-progress")
     @ResponseBody
     public Map<String, Object> getWordReportProgress(@PathVariable Long id) {
         if (authorizationService.isAssessor()) {
-            throw new UnauthorizedException("Assessors are not allowed to generate reports.");
+            throw denied("srv.assessment.assessorNoReports", "Assessors are not allowed to generate reports.");
         }
         ReportProgress progress = assessmentReporterWord.getProgress(id);
         Map<String, Object> response = new HashMap<>();
@@ -1395,17 +1415,17 @@ public class AssessmentController {
     public ResponseEntity<byte[]> downloadWordReport(@PathVariable Long id) {
         // Authorization check
         if (!authorizationService.canAccessAssessment(id) || authorizationService.isAssessor()) {
-            throw new UnauthorizedException("You do not have permission to download this assessment report.");
+            throw denied("srv.assessment.permDownloadReport", "You do not have permission to download this assessment report.");
         }
         
         Optional<Assessment> assessmentOpt = assessmentRepository.findById(id);
         Optional<AssessmentDetails> detailsOpt = assessmentDetailsService.findByAssessmentId(id);
-        if (assessmentOpt.isEmpty() || detailsOpt.isEmpty()) {
+        if (assessmentOpt.isEmpty()) {
             
             return ResponseEntity.notFound().build();
         }
         Assessment assessment = assessmentOpt.get();
-        AssessmentDetails details = detailsOpt.get();
+        AssessmentDetails details = detailsOpt.orElseGet(() -> emptyDetailsFor(assessment));
         List<User> users = assessment.getUsers() != null ? new ArrayList<>(assessment.getUsers()) : new ArrayList<>();
         OrgUnit orgUnit = assessment.getOrgUnit();
         List<AssessmentControlAnswer> answers = (details.getControlAnswers() != null)
@@ -1450,15 +1470,15 @@ public class AssessmentController {
     public ResponseEntity<byte[]> downloadReport(@PathVariable Long id) {
         // Authorization check
         if (!authorizationService.canAccessAssessment(id) || authorizationService.isAssessor()) {
-            throw new UnauthorizedException("You do not have permission to download this assessment report.");
+            throw denied("srv.assessment.permDownloadReport", "You do not have permission to download this assessment report.");
         }
         Optional<Assessment> assessmentOpt = assessmentRepository.findById(id);
         Optional<AssessmentDetails> detailsOpt = assessmentDetailsService.findByAssessmentId(id);
-        if (assessmentOpt.isEmpty() || detailsOpt.isEmpty()) {
+        if (assessmentOpt.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
         Assessment assessment = assessmentOpt.get();
-        AssessmentDetails details = detailsOpt.get();
+        AssessmentDetails details = detailsOpt.orElseGet(() -> emptyDetailsFor(assessment));
         List<User> users = assessment.getUsers() != null ? new ArrayList<>(assessment.getUsers()) : new ArrayList<>();
         OrgUnit orgUnit = assessment.getOrgUnit();
         List<AssessmentControlAnswer> answers = (details.getControlAnswers() != null)
@@ -1482,7 +1502,7 @@ public class AssessmentController {
     @GetMapping("/{id}/excel")
     public ResponseEntity<byte[]> downloadExcel(@PathVariable Long id) throws IOException {
         if (!authorizationService.canAccessAssessment(id) || authorizationService.isAssessor()) {
-            throw new UnauthorizedException("You do not have permission to download this assessment data.");
+            throw denied("srv.assessment.permDownloadData", "You do not have permission to download this assessment data.");
         }
         Optional<Assessment> assessmentOpt = assessmentRepository.findById(id);
         if (!assessmentOpt.isPresent()) {
@@ -1533,17 +1553,20 @@ public class AssessmentController {
             wrapStyle.setWrapText(true);
             wrapStyle.setVerticalAlignment(VerticalAlignment.TOP);
 
-            Sheet sheet = wb.createSheet("Assessment");
+            Sheet sheet = wb.createSheet(reportMsg.getOrDefault("report.excel.sheetName", "Assessment"));
 
             // ---- Meta info rows ----
             int rowIdx = 0;
+            DateTimeFormatter excelDateFmt = DateTimeFormatter.ofPattern(
+                    reportMsg.getOrDefault("report.excel.datePattern", "yyyy-MM-dd"));
             String[][] metaRows = {
-                { "Assessment",   assessment.getName() != null ? assessment.getName() : "" },
-                { "Org Unit",     assessment.getOrgUnit() != null ? assessment.getOrgUnit().getName() : "-" },
-                { "Catalog",      assessment.getSecurityCatalog() != null ? assessment.getSecurityCatalog().getName() : "-" },
-                { "Status",       assessment.getStatus() != null ? assessment.getStatus().toString() : "-" },
-                { "Creation Date", assessment.getCreationDate() != null ? assessment.getCreationDate().toString() : "-" },
-                { "Export Date",   LocalDate.now().toString() }
+                { reportMsg.getOrDefault("report.excel.meta.assessment", "Assessment"),   assessment.getName() != null ? assessment.getName() : "" },
+                { reportMsg.getOrDefault("report.excel.meta.orgUnit", "Org Unit"),     assessment.getOrgUnit() != null ? assessment.getOrgUnit().getName() : "-" },
+                { reportMsg.getOrDefault("report.excel.meta.catalog", "Catalog"),      assessment.getSecurityCatalog() != null ? assessment.getSecurityCatalog().getName() : "-" },
+                { reportMsg.getOrDefault("report.excel.meta.status", "Status"),       assessment.getStatus() != null
+                        ? reportMsg.getOrDefault("report.status." + assessment.getStatus().name(), assessment.getStatus().toString()) : "-" },
+                { reportMsg.getOrDefault("report.excel.meta.creationDate", "Creation Date"), assessment.getCreationDate() != null ? assessment.getCreationDate().format(excelDateFmt) : "-" },
+                { reportMsg.getOrDefault("report.excel.meta.exportDate", "Export Date"),   LocalDate.now().format(excelDateFmt) }
             };
             for (String[] meta : metaRows) {
                 Row r = sheet.createRow(rowIdx++);
@@ -1555,7 +1578,10 @@ public class AssessmentController {
             rowIdx++; // blank separator
 
             // ---- Header row ----
-            String[] headers = { "Domain", "Reference", "Control Name", "Description", "Answer", "Score (%)", "Source", "Comment" };
+            String[] headers = new String[AssessmentExcelLabels.COLUMNS.length];
+            for (int i = 0; i < headers.length; i++) {
+                headers[i] = reportMsg.getOrDefault(AssessmentExcelLabels.COLUMNS[i][0], AssessmentExcelLabels.COLUMNS[i][1]);
+            }
             Row headerRow = sheet.createRow(rowIdx++);
             for (int i = 0; i < headers.length; i++) {
                 Cell cell = headerRow.createCell(i);
@@ -1568,7 +1594,7 @@ public class AssessmentController {
                 Long ctrlId = sc.getId();
                 String answerText = "";
                 int score = 0;
-                String source = "Not answered";
+                String source = reportMsg.getOrDefault("report.excel.source.notAnswered", "Not answered");
                 String comment = "";
 
                 boolean hasOverride = localAnswers.containsKey(ctrlId)
@@ -1577,7 +1603,7 @@ public class AssessmentController {
                     && Boolean.TRUE.equals(localAnswers.get(ctrlId).getIsNotApplicable());
 
                 if (isNotApplicable) {
-                    source = "Not Applicable";
+                    source = reportMsg.getOrDefault("report.excel.source.notApplicable", "Not Applicable");
                     AssessmentControlAnswer aca = localAnswers.get(ctrlId);
                     if (aca != null && aca.getComment() != null) {
                         comment = aca.getComment();
@@ -1591,7 +1617,9 @@ public class AssessmentController {
                         score = aca.getMaturityAnswer().getRating();
                     }
                     String orgSvcName = inherited.containsKey(ctrlId) ? inherited.get(ctrlId).orgServiceName : null;
-                    source = "Override" + (orgSvcName != null ? " (overriding: " + orgSvcName + ")" : "");
+                    source = orgSvcName != null
+                            ? reportMsg.getOrDefault("report.excel.source.overrideOf", "Override (overriding: {0})", orgSvcName)
+                            : reportMsg.getOrDefault(AssessmentExcelLabels.SOURCE_OVERRIDE_KEY, AssessmentExcelLabels.SOURCE_OVERRIDE);
                     if (aca.getComment() != null) comment = aca.getComment();
 
                 } else if (inherited.containsKey(ctrlId)) {
@@ -1600,7 +1628,9 @@ public class AssessmentController {
                         answerText = inh.answer.getAnswer() != null ? inh.answer.getAnswer() : "";
                         score = inh.percent;
                     }
-                    source = "Inherited from: " + (inh.orgServiceName != null ? inh.orgServiceName : "Org Service");
+                    source = reportMsg.getOrDefault(AssessmentExcelLabels.SOURCE_INHERITED_KEY, AssessmentExcelLabels.SOURCE_INHERITED,
+                            inh.orgServiceName != null ? inh.orgServiceName
+                                    : reportMsg.getOrDefault("report.excel.orgServiceFallback", "Org Service"));
                     // Prefer local comment, fall back to org service comment
                     AssessmentControlAnswer local = localAnswers.get(ctrlId);
                     if (local != null && local.getComment() != null && !local.getComment().isEmpty()) {
@@ -1615,7 +1645,7 @@ public class AssessmentController {
                         answerText = aca.getMaturityAnswer().getAnswer() != null ? aca.getMaturityAnswer().getAnswer() : "";
                         score = aca.getMaturityAnswer().getRating();
                     }
-                    source = "Direct";
+                    source = reportMsg.getOrDefault("report.excel.source.direct", "Direct");
                     if (aca.getComment() != null) comment = aca.getComment();
                 }
 
@@ -1667,7 +1697,7 @@ public class AssessmentController {
     @ResponseBody
     public Map<String, String> createUrl(@PathVariable Long id) {
         if (!authorizationService.canAccessAssessmentUrls()) {
-            throw new UnauthorizedException("You do not have permission to create assessment URLs.");
+            throw denied("srv.assessment.permCreateUrls", "You do not have permission to create assessment URLs.");
         }
         AssessmentUrls url = assessmentUrlsService.createOrReplaceUrl(id);
         String fullUrl = "/assessment-direct/" + url.getUrl();
@@ -1687,7 +1717,7 @@ public class AssessmentController {
     public String setOrgUnitForAssessment(@PathVariable Long id,
             @RequestParam(value = "orgUnitId", required = false) Long orgUnitId) {
         if (!authorizationService.isInformationSecurityManager()) {
-            throw new UnauthorizedException("You do not have permission to set an organization unit for this assessment.");
+            throw denied("srv.assessment.permSetOrgUnit", "You do not have permission to set an organization unit for this assessment.");
         }
         Optional<Assessment> assessmentOpt = assessmentRepository.findById(id);
         if (assessmentOpt.isPresent() && orgUnitId != null) {
@@ -1706,7 +1736,7 @@ public class AssessmentController {
     @ResponseBody
     public List<User> updateAssessmentUsers(@PathVariable Long id, @RequestBody List<Long> userIds) {
         if (!authorizationService.canModifyAssessment(id)) {
-            throw new UnauthorizedException("You do not have permission to update assessment users.");
+            throw denied("srv.assessment.permUpdateUsers", "You do not have permission to update assessment users.");
         }
         Optional<Assessment> opt = assessmentRepository.findById(id);
         if (opt.isEmpty())
@@ -1727,7 +1757,7 @@ public class AssessmentController {
     @ResponseBody
     public List<Map<String, Object>> updateAssessmentInterviewees(@PathVariable Long id, @RequestBody List<Long> userIds) {
         if (!authorizationService.canModifyAssessment(id)) {
-            throw new UnauthorizedException("You do not have permission to update assessment interviewees.");
+            throw denied("srv.assessment.permUpdateInterviewees", "You do not have permission to update assessment interviewees.");
         }
         Optional<Assessment> opt = assessmentRepository.findById(id);
         if (opt.isEmpty())
@@ -1750,7 +1780,7 @@ public class AssessmentController {
     @ResponseBody
     public List<User> getAssessorsForAssessment(@PathVariable Long id) {
         if (!authorizationService.canAccessAssessment(id)) {
-            throw new UnauthorizedException("You do not have permission to access this assessment.");
+            throw denied("srv.assessment.permAccess", "You do not have permission to access this assessment.");
         }
 
         Role role = authorizationService.getCurrentUserRole();
@@ -1758,7 +1788,7 @@ public class AssessmentController {
                 || role == Role.ADMIN
                 || role == Role.INFORMATION_SECURITY_MANAGER;
         if (!allowed) {
-            throw new UnauthorizedException("You do not have permission to view assessors.");
+            throw denied("srv.assessment.permViewAssessors", "You do not have permission to view assessors.");
         }
 
         return userRepository.findAll().stream()
@@ -1771,7 +1801,7 @@ public class AssessmentController {
     @ResponseBody
     public List<User> addAssessmentAssessors(@PathVariable Long id, @RequestBody List<Long> assessorUserIds) {
         if (!authorizationService.canAccessAssessment(id)) {
-            throw new UnauthorizedException("You do not have permission to access this assessment.");
+            throw denied("srv.assessment.permAccess", "You do not have permission to access this assessment.");
         }
 
         Role role = authorizationService.getCurrentUserRole();
@@ -1779,7 +1809,7 @@ public class AssessmentController {
                 || role == Role.ADMIN
                 || role == Role.INFORMATION_SECURITY_MANAGER;
         if (!delegateOrAdmin) {
-            throw new UnauthorizedException("You do not have permission to add assessors to this assessment.");
+            throw denied("srv.assessment.permAddAssessors", "You do not have permission to add assessors to this assessment.");
         }
 
         Optional<Assessment> opt = assessmentRepository.findById(id);
@@ -1798,7 +1828,7 @@ public class AssessmentController {
             if (assessor == null || assessor.getRole() != Role.ASSESSOR) {
                 throw new org.springframework.web.server.ResponseStatusException(
                         org.springframework.http.HttpStatus.BAD_REQUEST,
-                        "Only users with the Assessor role can be added.");
+                        msg.getOrDefault("srv.assessment.assessorRoleOnly", "Only users with the Assessor role can be added."));
             }
             updatedUsers.add(assessor);
         }
@@ -2097,12 +2127,14 @@ public class AssessmentController {
         prompt.append(" Return the response as HTML using only <p>, <strong>, <ul>, <li> tags. No markdown, no headers, no other HTML tags.");
 
         try {
-            String summary = openAIUtil.askAI(prompt.toString(), false);
+            String summary = com.govinc.util.HtmlSanitizer.sanitizeSummary(OpenAIUtil.requireUsable(openAIUtil.askAI(prompt.toString(), false)));
             assessment.setManagementSummary(summary);
             assessmentRepository.save(assessment);
             return Map.of("summary", summary);
+        } catch (OpenAIUtil.AiUnavailableException e) {
+            throw e;
         } catch (Exception e) {
-            return Map.of("error", "AI generation failed: " + e.getMessage());
+            return Map.of("error", msg.getOrDefault("srv.assessment.aiGenerationFailed", "AI generation failed: {0}", String.valueOf(e.getMessage())));
         }
     }
 
@@ -2130,7 +2162,7 @@ public class AssessmentController {
         }
         // Lazy associations are read in a transaction so no connection stays pinned to the long-lived SSE request.
         if (!Boolean.TRUE.equals(readOnlyTx().execute(s -> authorizationService.canAccessAssessment(id)))) {
-            throw new com.govinc.authorization.UnauthorizedException("You do not have permission to access this assessment.");
+            throw new UnauthorizedException(msg.getOrDefault("srv.assessment.permAccess", "You do not have permission to access this assessment."));
         }
         String displayName = "Unknown";
         try {

@@ -33,6 +33,16 @@ public class DeviationAnalysisService {
     @Autowired
     private OpenAIUtil openAIUtil;
 
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
+
+    private static final String UNCATEGORIZED = "Uncategorized";
+
+    private String t(String key, String fallback, Object... args) {
+        return messages != null ? messages.getOrDefault(key, fallback, args)
+                : (args.length == 0 ? fallback : java.text.MessageFormat.format(fallback, args));
+    }
+
     /**
      * A single gap item in the deviation analysis result.
      */
@@ -44,7 +54,11 @@ public class DeviationAnalysisService {
         private String domainName;
         private int currentScore;
         private int requiredScore;
+        private boolean aiGenerated;
 
+        /** True when the AI grouped the controls and wrote the texts; false for the plain per-domain fallback. */
+        public boolean isAiGenerated() { return aiGenerated; }
+        public void setAiGenerated(boolean aiGenerated) { this.aiGenerated = aiGenerated; }
         public List<SecurityControl> getRelatedControls() { return relatedControls; }
         public void setRelatedControls(List<SecurityControl> relatedControls) { this.relatedControls = relatedControls; }
         public String getGapIndication() { return gapIndication; }
@@ -136,7 +150,7 @@ public class DeviationAnalysisService {
         Map<String, List<SecurityControl>> byDomain = new LinkedHashMap<>();
         for (SecurityControl ctrl : gapControls) {
             String domain = ctrl.getSecurityControlDomain() != null
-                    ? ctrl.getSecurityControlDomain().getName() : "Uncategorized";
+                    ? ctrl.getSecurityControlDomain().getName() : UNCATEGORIZED;
             byDomain.computeIfAbsent(domain, k -> new ArrayList<>()).add(ctrl);
         }
 
@@ -192,7 +206,9 @@ public class DeviationAnalysisService {
             for (Map.Entry<String, List<SecurityControl>> entry : byDomain.entrySet()) {
                 GapItem item = new GapItem();
                 item.setRelatedControls(entry.getValue());
-                item.setDomainName(entry.getKey());
+                String displayDomain = UNCATEGORIZED.equals(entry.getKey())
+                        ? t("srv.governance.deviation.uncategorized", UNCATEGORIZED) : entry.getKey();
+                item.setDomainName(displayDomain);
 
                 int worstScore = entry.getValue().stream()
                         .mapToInt(c -> gapScores.getOrDefault(c.getId(), 0))
@@ -203,9 +219,9 @@ public class DeviationAnalysisService {
                 String controlNames = entry.getValue().stream()
                         .map(SecurityControl::getName)
                         .collect(Collectors.joining(", "));
-                item.setGapIndication("Controls below threshold in domain '" + entry.getKey() + "': " + controlNames);
-                item.setRecommendation("Review and improve controls in " + entry.getKey() + " domain to meet compliance threshold.");
-                item.setTaskProposal("Remediate " + entry.getKey() + " gaps (" + entry.getValue().size() + " controls)");
+                item.setGapIndication(t("srv.governance.deviation.fallback.gap", "Controls below threshold in domain ''{0}'': {1}", displayDomain, controlNames));
+                item.setRecommendation(t("srv.governance.deviation.fallback.recommendation", "Review and improve controls in {0} domain to meet compliance threshold.", displayDomain));
+                item.setTaskProposal(t("srv.governance.deviation.fallback.task", "Remediate {0} gaps ({1} controls)", displayDomain, String.valueOf(entry.getValue().size())));
                 results.add(item);
             }
         }
@@ -294,6 +310,7 @@ public class DeviationAnalysisService {
                 item.setRequiredScore(requiredThreshold);
             }
 
+            item.setAiGenerated(true);
             items.add(item);
         }
         return items;

@@ -81,6 +81,7 @@ public class LoginController {
         String error = request.getParameter("error");
         String errorMessage = null;
         String errorDetails = null;
+        String errorCode = null;
         Object sessionDetails = null;
 
         if (error != null && !error.isEmpty()) {
@@ -91,35 +92,41 @@ public class LoginController {
             
             switch (error) {
                 case "invalid_secret":
+                    errorCode = "invalid_secret";
                     errorMessage = "Azure Configuration Error";
                     errorDetails = sessionDetails != null ? (String) sessionDetails : 
                         "The OAuth2 client secret is invalid or expired. Please verify your Azure app registration credentials and update them in the configuration.";
                     break;
                     
                 case "invalid_grant":
+                    errorCode = "invalid_grant";
                     errorMessage = "Authorization Error";
                     errorDetails = sessionDetails != null ? (String) sessionDetails : 
                         "The authorization code expired or is invalid. Please try logging in again.";
                     break;
                     
                 case "unauthorized_client":
+                    errorCode = "unauthorized_client";
                     errorMessage = "Application Not Authorized";
                     errorDetails = sessionDetails != null ? (String) sessionDetails : 
                         "The application is not authorized in Azure. Please check the app registration settings.";
                     break;
                     
                 case "oauth2_error":
+                    errorCode = "oauth2_error";
                     errorMessage = "OAuth2 Authentication Failed";
                     errorDetails = sessionDetails != null ? (String) sessionDetails : 
                         "An authentication error occurred. Please check the Azure configuration and try again.";
                     break;
                     
                 case "form_login_failed":
+                    errorCode = "form_login_failed";
                     errorMessage = "Login Failed";
                     errorDetails = "Invalid username or password.";
                     break;
                     
                 default:
+                    errorCode = "generic";
                     errorMessage = "Login Failed";
                     errorDetails = "An error occurred during authentication.";
                     break;
@@ -135,6 +142,9 @@ public class LoginController {
         if (errorMessage != null) {
             model.addAttribute("errorMessage", errorMessage);
             model.addAttribute("errorDetails", errorDetails);
+            // The template localises title/text by code; server-provided details from the session are shown as-is
+            model.addAttribute("errorCode", errorCode);
+            model.addAttribute("errorCustomDetails", sessionDetails != null && !"form_login_failed".equals(error));
             logger.warn("[OAUTH2-FLOW] Displaying error on login page: {} - {}", errorMessage, errorDetails);
         }
 

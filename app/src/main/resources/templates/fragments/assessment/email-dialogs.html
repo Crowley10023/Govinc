@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- E-mail dialogs of the assessment page. Behaviour: static/ui/pages/assessment-email.js (Quill editor from webjars)
+     and the shared multi-select user picker (fragments/user-picker, static/ui/user-picker.js). -->
+<th:block th:fragment="emailDialogs">
+
+    <!-- Candidates for the "assigned users" picker (assigned users + interviewees) -->
+    <div id="email-candidate-data" class="gx-hidden" aria-hidden="true">
+        <span th:each="u : ${assessment.users}"
+              class="email-cand"
+              th:attr="data-id=${u.id},data-name=${u.name},data-email=${u.email ?: ''},data-type='assigned'"></span>
+        <span th:each="u : ${assessment.interviewees}"
+              th:unless="${assessment.users != null and assessment.users.contains(u)}"
+              class="email-cand"
+              th:attr="data-id=${u.id},data-name=${u.name},data-email=${u.email ?: ''},data-type='interviewee'"></span>
+    </div>
+
+    <dialog id="email-dialog" class="gx gx-modal gx-modal--email" aria-labelledby="email-dialog-title" data-gx-modal-static>
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="email-dialog-title">
+                <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-mail"/></svg>
+                <span th:text="#{assessmentDetails.email.title}">Send e-mail</span>
+            </h2>
+            <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+        </div>
+
+        <div class="gx-email__body">
+            <div class="gx-email__side">
+                <fieldset class="gx-ad-fieldset">
+                    <legend class="gx-label" th:text="#{assessmentDetails.email.addRecipients}">Add recipients</legend>
+                    <div class="gx-ad-btnstack">
+                        <button type="button" id="email-pick-btn" class="gx-btn gx-btn--secondary gx-btn--sm">
+                            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-users"/></svg>
+                            <span th:text="#{assessmentDetails.email.assignedUsers}">Assigned users</span>
+                        </button>
+                        <button type="button" id="email-corpdir-btn" class="gx-btn gx-btn--secondary gx-btn--sm">
+                            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-building"/></svg>
+                            <span th:text="#{assessmentDetails.email.corpDirectory}">Corporate directory</span>
+                        </button>
+                    </div>
+                    <p class="gx-hint" th:text="#{assessmentDetails.email.addHint}">Selecting a user adds the e-mail address to the recipients.</p>
+                </fieldset>
+
+                <fieldset class="gx-ad-fieldset">
+                    <legend class="gx-label" th:text="#{assessmentDetails.email.linkType}">Link to include</legend>
+                    <label class="gx-check-row">
+                        <input type="radio" name="emailLinkType" value="internal" id="email-link-internal" th:checked="${!isAdminOrISM}">
+                        <span th:text="#{assessmentDetails.email.linkInternal}">Internal (assessment details)</span>
+                    </label>
+                    <label class="gx-check-row">
+                        <input type="radio" name="emailLinkType" value="external" id="email-link-external"
+                               th:disabled="${!isAdminOrISM}" th:checked="${isAdminOrISM}">
+                        <span>
+                            <span th:text="#{assessmentDetails.email.linkExternal}">External URL</span>
+                            <span th:if="${assessment.assessmentUrls != null}" class="gx-hint" th:text="#{assessmentDetails.email.urlExists}">(exists)</span>
+                            <span th:unless="${assessment.assessmentUrls != null}" class="gx-hint" th:text="#{assessmentDetails.email.urlWillBeCreated}">(will be created)</span>
+                        </span>
+                    </label>
+                </fieldset>
+
+                <div id="email-external-interviewees" class="gx-field" hidden>
+                    <span class="gx-label" th:text="#{assessmentDetails.email.externalInterviewees}">External interviewees</span>
+                    <div id="email-external-list" class="gx-ad-btnstack" aria-live="polite"></div>
+                </div>
+
+                <fieldset class="gx-ad-fieldset">
+                    <legend class="gx-label" th:text="#{assessmentDetails.email.generate}">Generate with AI</legend>
+                    <div class="gx-ad-btnstack">
+                        <button type="button" id="email-gen-assessment-btn" class="gx-btn gx-btn--secondary gx-btn--sm" data-gx-email-generate="assessment">
+                            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-sparkles"/></svg>
+                            <span th:text="#{assessmentDetails.email.forAssessment}">For assessment</span>
+                        </button>
+                        <button type="button" id="email-gen-checking-btn" class="gx-btn gx-btn--secondary gx-btn--sm" data-gx-email-generate="checking">
+                            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-sparkles"/></svg>
+                            <span th:text="#{assessmentDetails.email.forChecking}">For checking</span>
+                        </button>
+                    </div>
+                    <span id="email-gen-status" class="gx-hint" role="status" aria-live="polite"></span>
+                </fieldset>
+            </div>
+
+            <div class="gx-email__main">
+                <div class="gx-field">
+                    <label class="gx-label" for="email-recipient-input" th:text="#{assessmentDetails.email.recipients}">Recipients</label>
+                    <div id="email-recipient-chips" class="gx-chips" aria-live="polite"></div>
+                    <input type="text" id="email-recipient-input" class="gx-input" autocomplete="off" th:placeholder="#{assessmentDetails.email.recipientPlaceholder}">
+                    <p id="email-recipient-warning" class="gx-field-error" role="alert"></p>
+                </div>
+                <div class="gx-field">
+                    <label class="gx-label" for="email-subject" th:text="#{assessmentDetails.email.subject}">Subject</label>
+                    <input type="text" id="email-subject" class="gx-input" th:placeholder="#{assessmentDetails.email.subjectPlaceholder}">
+                </div>
+                <div class="gx-field gx-email__editorfield">
+                    <span class="gx-label" id="email-body-label" th:text="#{assessmentDetails.email.message}">Message</span>
+                    <div id="email-body-editor" aria-labelledby="email-body-label"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="gx-modal__foot gx-email__foot">
+            <p id="email-modal-error" class="gx-field-error" role="alert"></p>
+            <p id="email-modal-success" class="gx-ad-success" role="status" hidden></p>
+            <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+            <button type="button" id="email-send-btn" class="gx-btn gx-btn--primary">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-mail"/></svg>
+                <span th:text="#{assessmentDetails.email.send}">Send</span>
+            </button>
+        </div>
+    </dialog>
+
+    <!-- Recipient picker (assigned users / interviewees + corporate directory), opened over the e-mail dialog -->
+    <th:block th:replace="~{fragments/user-picker :: multiPicker(id='email-picker', title=#{assessmentDetails.email.pickTitle}, confirmLabel=#{assessmentDetails.email.addToRecipients}, localTab=#{assessmentDetails.email.assignedUsers}, emptyLabel=#{assessmentDetails.email.noCandidates})}"></th:block>
+</th:block>
+</body>
+</html>

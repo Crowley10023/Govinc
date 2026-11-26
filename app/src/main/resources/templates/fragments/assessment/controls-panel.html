@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  "Controls" tab: filter toolbar + one collapsible card per security control domain.
+  Hooks used by static/assessment-details.js, assessment-wizard.js, qualified-feedback.js and ui/gx-autosave.js (comment autosave):
+  tr[data-control-id], .answer-select, .comment-textarea, .qualified-feedback-select, .not-applicable-checkbox,
+  .gx-override-toggle, .gx-guide-btn, .gx-ctrl__detail, .gx-ctrl__origin, [data-gx-ctrl-task], [data-domain-id].
+-->
+<div th:fragment="controlsPanel" class="gx-stack"
+     th:with="feedbackEnabled=${assessment.securityCatalog != null and assessment.securityCatalog.qualifiedFeedbackEnabled}">
+
+    <section class="gx-card">
+        <div class="gx-toolbar" role="search" th:aria-label="#{assessmentDetails.filter.label}">
+            <div class="gx-toolbar__row">
+                <label class="gx-switch gx-ad-filter-switch">
+                    <input type="checkbox" id="filter-unanswered-toggle">
+                    <span class="gx-switch__track"></span>
+                    <span th:text="#{assessmentDetails.filter.unanswered}">Show only unanswered</span>
+                </label>
+                <div class="gx-field" id="maturity-filter-container">
+                    <label class="gx-label" for="filter-maturity-select" th:text="#{assessmentDetails.filter.maturity}">Maturity level</label>
+                    <select id="filter-maturity-select" class="gx-select">
+                        <option value="" th:text="#{assessmentDetails.filter.allLevels}">All levels</option>
+                    </select>
+                </div>
+                <div class="gx-field" th:if="${feedbackEnabled}">
+                    <label class="gx-label" for="filter-qualified-feedback" th:text="#{assessmentDetails.filter.feedback}">Qualified feedback</label>
+                    <select id="filter-qualified-feedback" class="gx-select">
+                        <th:block th:replace="~{fragments/assessment/qualified-feedback :: filterOptions}"></th:block>
+                    </select>
+                </div>
+                <div class="gx-field" id="sort-filter-container">
+                    <label class="gx-label" for="filter-sort-select" th:text="#{assessmentDetails.filter.sort}">Sort controls by</label>
+                    <select id="filter-sort-select" class="gx-select" th:title="#{assessmentDetails.filter.sortHint}">
+                        <option value="name" th:text="#{common.name}">Name</option>
+                        <option value="reference" th:text="#{assessmentDetails.filter.sort.reference}">Reference</option>
+                        <option value="tag" th:text="#{assessmentDetails.filter.sort.tag}">Tag</option>
+                    </select>
+                </div>
+                <div class="gx-toolbar__actions">
+                    <button type="button" id="expand-collapse-all-btn" class="gx-btn gx-btn--secondary gx-btn--sm" aria-pressed="false"
+                            th:title="#{assessmentDetails.filter.expandHint}">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-chevron-down"/></svg>
+                        <span id="expand-collapse-label" th:text="#{assessmentDetails.filter.expandAll}">Expand all</span>
+                    </button>
+                </div>
+            </div>
+            <div class="gx-toolbar__row">
+                <span id="controls-result-count" class="gx-toolbar__meta" role="status" aria-live="polite"></span>
+            </div>
+        </div>
+    </section>
+
+    <div th:if="${securityControlDomains == null or securityControlDomains.isEmpty()}" class="gx-card">
+        <div class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-clipboard"/></svg></span>
+            <p class="gx-empty__title" th:text="#{assessmentDetails.controls.empty}">This catalog has no controls yet</p>
+        </div>
+    </div>
+
+    <div id="controls-empty" class="gx-card" hidden>
+        <div class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-search"/></svg></span>
+            <p class="gx-empty__title" th:text="#{assessmentDetails.controls.noMatch}">No controls match the current filters.</p>
+        </div>
+    </div>
+
+    <details th:each="domain : ${securityControlDomains}" class="gx-card gx-domain" th:attr="data-domain-id=${domain.id}">
+        <summary class="gx-domain__head">
+            <span class="gx-domain__info">
+                <span class="gx-domain__title" th:text="${domain.name}"></span>
+                <span class="gx-domain__desc" th:if="${domain.description != null and !#strings.isEmpty(domain.description)}" th:text="${domain.description}"></span>
+            </span>
+            <span class="gx-domain__count gx-hint" data-gx-domain-count th:attr="data-domain-id=${domain.id}"></span>
+            <span class="gx-domain__done" data-gx-domain-done hidden th:attr="data-domain-id=${domain.id}">
+                <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-check-circle"/></svg>
+                <span class="gx-sr-only" th:text="#{assessmentDetails.domain.complete}">All controls answered</span>
+            </span>
+            <svg class="gx-icon gx-domain__chevron" aria-hidden="true"><use href="#gx-i-chevron-down"/></svg>
+        </summary>
+        <div class="gx-table-wrap">
+            <table class="gx-table gx-ctrl-table">
+                <caption class="gx-sr-only" th:text="#{a11y3.assessmentDetails.controls.caption(${domain.name})}">Controls of domain</caption>
+                <thead>
+                <tr>
+                    <th scope="col" th:text="#{assessmentDetails.control.header}">Control</th>
+                    <th scope="col" th:text="#{assessmentDetails.control.answerHeader}">Answer and comment</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="ctrl : ${controlsByReference}"
+                    th:if="${ctrl.securityControlDomain != null && ctrl.securityControlDomain.id == domain.id}"
+                    th:with="isNa=${controlNotApplicable != null and controlNotApplicable.containsKey(ctrl.id)},
+                             takenOver=${T(java.lang.Boolean).TRUE.equals(controlAnswerIsTakenOver[ctrl.id])},
+                             overridden=${T(java.lang.Boolean).TRUE.equals(controlAnswerIsOverridden[ctrl.id])},
+                             takenOverLocked=${T(java.lang.Boolean).TRUE.equals(controlAnswerIsTakenOver[ctrl.id]) and !T(java.lang.Boolean).TRUE.equals(controlAnswerIsOverridden[ctrl.id])},
+                             locked=${!canEditControls or (T(java.lang.Boolean).TRUE.equals(controlAnswerIsTakenOver[ctrl.id]) and !T(java.lang.Boolean).TRUE.equals(controlAnswerIsOverridden[ctrl.id])) or (controlNotApplicable != null and controlNotApplicable.containsKey(ctrl.id))}"
+                    th:classappend="${isNa} ? 'is-na'"
+                    th:attr="data-control-id=${ctrl.id},data-control-name=${ctrl.name},data-control-reference=${ctrl.reference},data-control-tag=${ctrl.tag},data-selected-answer=${controlAnswers != null and controlAnswers[ctrl.id] != null ? controlAnswers[ctrl.id] : ''},data-display-answer-id=${controlDisplayAnswers != null and controlDisplayAnswers.containsKey(ctrl.id) ? controlDisplayAnswers[ctrl.id] : ''},data-not-applicable=${isNa}">
+                    <td class="gx-ctrl__info">
+                        <div class="gx-ctrl__title">
+                            <span class="gx-ctrl__name" th:text="${ctrl.name}"></span>
+                            <button th:if="${isAdminOrISM}" type="button" class="gx-btn gx-btn--ghost gx-btn--sm"
+                                    data-gx-ctrl-task
+                                    th:title="#{assessmentDetails.task.create}" th:aria-label="#{assessmentDetails.task.create}"
+                                    th:data-control-id="${ctrl.id}" th:data-control-name="${ctrl.name}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-list-check"/></svg>
+                            </button>
+                        </div>
+                        <div class="gx-ctrl__detail" th:if="${ctrl.detail != null and !#strings.isEmpty(ctrl.detail)}" th:text="${ctrl.detail}"></div>
+                        <p class="gx-hint" th:unless="${ctrl.detail != null and !#strings.isEmpty(ctrl.detail)}" th:text="#{assessmentDetails.control.noDetail}">No detail</p>
+                        <p class="gx-ctrl__ref gx-hint" th:if="${ctrl.reference != null and !#strings.isEmpty(ctrl.reference)}"
+                           th:text="#{assessmentDetails.control.reference(${ctrl.reference})}">Reference: A.1</p>
+                    </td>
+                    <td class="gx-ctrl__answer">
+                        <div class="gx-ctrl__grid">
+                            <div class="gx-field" th:if="${feedbackEnabled}">
+                                <label class="gx-label" th:for="${'qf-' + ctrl.id}" th:text="#{assessmentDetails.control.feedback}">Qualified feedback</label>
+                                <select class="gx-select qualified-feedback-select" th:id="${'qf-' + ctrl.id}" th:data-control-id="${ctrl.id}"
+                                        th:disabled="${!isAdminOrISM or assessment.closed}">
+                                    <th:block th:replace="~{fragments/assessment/qualified-feedback :: ratingOptions(${qualifiedFeedback[ctrl.id]})}"></th:block>
+                                </select>
+                            </div>
+
+                            <div class="gx-ctrl__row">
+                                <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm gx-guide-btn"
+                                        th:data-control-id="${ctrl.id}"
+                                        th:data-control-name="${ctrl.name}"
+                                        th:data-control-detail="${ctrl.detail}"
+                                        th:disabled="${locked}"
+                                        th:title="${!canEditControls} ? #{assessmentDetails.control.guideLocked} : (${takenOverLocked} ? #{assessmentDetails.control.guideTakenOver} : #{assessmentDetails.control.guideTitle})">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-sparkles"/></svg>
+                                    <span th:text="#{assessmentDetails.control.guide}">Guide</span>
+                                </button>
+                                <select th:name="${'control_' + ctrl.id}"
+                                        th:data-control-id="${ctrl.id}"
+                                        th:data-domain-id="${domain.id}"
+                                        th:aria-label="#{assessmentDetails.control.answerFor(${ctrl.name})}"
+                                        class="gx-select answer-select"
+                                        th:disabled="${locked}"
+                                        th:classappend="${takenOverLocked} ? 'is-taken-over'">
+                                    <option value="" th:text="#{assessmentDetails.control.selectAnswer}">Select an answer</option>
+                                    <option th:each="ans : ${maturityAnswers}"
+                                            th:value="${ans.id}"
+                                            th:selected="${(controlDisplayAnswers != null and controlDisplayAnswers.containsKey(ctrl.id)) ? (ans.id == controlDisplayAnswers[ctrl.id]) : ((controlAnswers != null and controlAnswers[ctrl.id] != null) ? (ans.answer == controlAnswers[ctrl.id]) : false)}"
+                                            th:attr="data-rating=${ans.rating},data-description=${ans.description}"
+                                            th:text="${ans.answer}"></option>
+                                </select>
+                                <span class="answer-feedback" role="status" aria-live="polite"></span>
+                            </div>
+
+                            <div class="gx-ctrl__row" th:if="${takenOver or overridden}">
+                                <label class="gx-switch" th:title="#{assessmentDetails.control.overrideHint}">
+                                    <input type="checkbox" class="gx-override-toggle"
+                                           th:data-control-id="${ctrl.id}"
+                                           th:data-assessment-id="${assessment.id}"
+                                           th:checked="${overridden}"
+                                           th:disabled="${!canEditControls or isNa}">
+                                    <span class="gx-switch__track"></span>
+                                    <span th:text="#{assessmentDetails.control.override}">Override</span>
+                                </label>
+                                <span class="gx-badge gx-badge--info gx-ctrl__origin" th:title="#{assessmentDetails.control.takenOverHint}">
+                                    <span class="gx-ctrl__origin-name" th:text="${controlTakenOverOrgServiceName[ctrl.id]}"></span>
+                                </span>
+                            </div>
+
+                            <textarea class="gx-textarea comment-textarea"
+                                      th:name="${'comment_' + ctrl.id}"
+                                      th:data-control-id="${ctrl.id}"
+                                      th:aria-label="#{assessmentDetails.control.commentFor(${ctrl.name})}"
+                                      th:disabled="${locked}"
+                                      th:placeholder="${takenOverLocked} ? #{assessmentDetails.control.noOrgServiceComment} : #{assessmentDetails.control.commentPlaceholder}"
+                                      th:text="${controlComments != null && controlComments[ctrl.id] != null ? controlComments[ctrl.id] : (orgServiceControlComments != null && orgServiceControlComments[ctrl.id] != null ? orgServiceControlComments[ctrl.id] : '')}"></textarea>
+
+                            <label class="gx-check-row gx-ctrl__na" th:if="${canSetNotApplicable}">
+                                <input type="checkbox" class="not-applicable-checkbox"
+                                       th:data-control-id="${ctrl.id}"
+                                       th:data-assessment-id="${assessment.id}"
+                                       th:checked="${isNa}">
+                                <span th:text="#{assessmentDetails.control.notApplicable}">Not applicable</span>
+                            </label>
+                        </div>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </details>
+</div>
+</body>
+</html>

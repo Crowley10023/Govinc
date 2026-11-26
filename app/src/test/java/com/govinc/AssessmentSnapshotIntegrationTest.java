@@ -173,7 +173,7 @@ class AssessmentSnapshotIntegrationTest {
                                 && task.getAssessment() != null && newAssessmentId.equals(task.getAssessment().getId()));
                 assertThat(assessmentRepository.findById(newAssessmentId).orElseThrow().getStatus()).isEqualTo(AssessmentStatus.REVIEW);
                 String landing = mockMvc.perform(get("/")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-                assertThat(landing.substring(landing.indexOf("My Tasks")))
+                assertThat(landing.substring(landing.indexOf("id=\"gxTasksTitle\"")))
                         .contains("href=\"/assessment/" + newAssessmentId + "\"");
         }
 

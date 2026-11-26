@@ -31,24 +31,32 @@ public class AzureUserImportController {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
+
     private final HttpClient http = HttpClient.newHttpClient();
+
+    private String t(String key, String fallback, Object... args) {
+        return messages != null ? messages.getOrDefault(key, fallback, args)
+                : (args.length == 0 ? fallback : java.text.MessageFormat.format(fallback, args));
+    }
 
     // ── Search ────────────────────────────────────────────────────────────────
 
     @PostMapping("/search")
     public ResponseEntity<Map<String, Object>> search(@RequestBody Map<String, String> body) {
         if (!authorizationService.isInformationSecurityManager()) {
-            throw new UnauthorizedException("Admin or Information Security Manager required");
+            throw new UnauthorizedException(t("srv.user.azure.adminRequired", "Admin or Information Security Manager required"));
         }
 
         AuthConfigService.AuthProvider azure = authConfigService.getProvider("azure");
         if (azure == null || !azure.isConfigured()) {
-            return ResponseEntity.ok(Map.of("error", "Azure AD is not configured. Please set client ID, secret and tenant ID under Admin → Auth Config."));
+            return ResponseEntity.ok(Map.of("error", t("srv.user.azure.notConfigured", "Azure AD is not configured. Please set client ID, secret and tenant ID under Admin → Auth Config.")));
         }
 
         String query = body.getOrDefault("query", "").trim();
         if (query.isBlank()) {
-            return ResponseEntity.ok(Map.of("error", "Search query must not be empty."));
+            return ResponseEntity.ok(Map.of("error", t("srv.user.azure.queryEmpty", "Search query must not be empty.")));
         }
 
         try {
@@ -56,7 +64,7 @@ public class AzureUserImportController {
             List<Map<String, String>> results = searchGraphUsers(token, query);
             return ResponseEntity.ok(Map.of("results", results));
         } catch (Exception e) {
-            return ResponseEntity.ok(Map.of("error", "Graph API error: " + e.getMessage()));
+            return ResponseEntity.ok(Map.of("error", t("srv.user.azure.graphError", "Graph API error: {0}", e.getMessage())));
         }
     }
 
@@ -65,7 +73,7 @@ public class AzureUserImportController {
     @PostMapping("/import")
     public ResponseEntity<Map<String, Object>> importUsers(@RequestBody List<Map<String, String>> users) {
         if (!authorizationService.isInformationSecurityManager()) {
-            throw new UnauthorizedException("Admin or Information Security Manager required");
+            throw new UnauthorizedException(t("srv.user.azure.adminRequired", "Admin or Information Security Manager required"));
         }
 
         int imported = 0;
@@ -124,7 +132,7 @@ public class AzureUserImportController {
     @PostMapping("/resolve")
     public ResponseEntity<Map<String, Object>> resolveUsers(@RequestBody List<Map<String, String>> users) {
         if (!authorizationService.isInformationSecurityManager()) {
-            throw new UnauthorizedException("Admin or Information Security Manager required");
+            throw new UnauthorizedException(t("srv.user.azure.adminRequired", "Admin or Information Security Manager required"));
         }
 
         List<Map<String, Object>> resolved = new ArrayList<>();

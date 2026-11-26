@@ -1,49 +1,63 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title th:text="${editMode} ? 'Edit Stereotype' : 'Create Stereotype'">Stereotype</title>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="${editMode} ? #{stereotypes.edit.title} : #{stereotypes.create.title}">Stereotype</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title" th:text="${editMode} ? 'Edit Stereotype' : 'Create Stereotype'">Stereotype</h1>
 
-    <form th:action="@{/assessment-stereotype/save}" method="post" style="max-width:600px;">
-        <input type="hidden" name="id" th:if="${editMode}" th:value="${stereotype.id}">
-
-        <div class="form-group">
-            <label for="name">Name <span class="required-hint">*</span></label>
-            <input type="text" id="name" name="name" required
-                   th:value="${stereotype.name}" placeholder="e.g. Internal Audit">
+<main id="gx-main" class="gx gx-page gx-form-page">
+    <header class="gx-page-header">
+        <div>
+            <nav th:aria-label="#{common.breadcrumb}">
+                <ol class="gx-breadcrumb">
+                    <li><a href="/assessment-stereotype/list" th:text="#{stereotypes.pageTitle}">Assessment stereotypes</a></li>
+                    <li aria-current="page" th:text="${editMode} ? #{stereotypes.edit.title} : #{stereotypes.create.title}">Stereotype</li>
+                </ol>
+            </nav>
+            <h1 class="gx-page-header__title" th:text="${editMode} ? #{stereotypes.edit.title} : #{stereotypes.create.title}">Stereotype</h1>
+            <p class="gx-page-header__subtitle" th:text="#{stereotypes.edit.subtitle}">Define a name and optionally restrict it to a catalog.</p>
         </div>
+    </header>
 
-        <div class="form-group">
-            <label for="description">Description</label>
-            <textarea id="description" name="description" rows="3"
-                      placeholder="Optional description"
-                      th:text="${stereotype.description}"></textarea>
-        </div>
+    <section class="gx-card gx-card--narrow">
+        <form class="gx-form gx-card__body gx-card__body--pad" th:action="@{/assessment-stereotype/save}" method="post">
+            <input type="hidden" name="id" th:if="${editMode}" th:value="${stereotype.id}">
 
-        <div class="form-group">
-            <label for="catalogId">Related Catalog</label>
-            <select id="catalogId" name="catalogId">
-                <option value="">— None (applies to all catalogs) —</option>
-                <option th:each="c : ${catalogs}"
-                        th:value="${c.id}"
-                        th:text="${c.name}"
-                        th:selected="${stereotype.securityCatalog != null and stereotype.securityCatalog.id == c.id}"></option>
-            </select>
-            <span class="help-text">Restrict this stereotype to a specific security catalog, or leave blank for all.</span>
-        </div>
+            <div class="gx-field">
+                <label class="gx-label" for="name"><span th:text="#{stereotypes.field.name}">Name</span><span class="gx-required" aria-hidden="true">*</span></label>
+                <input class="gx-input" type="text" id="name" name="name" required
+                       th:value="${stereotype.name}" th:placeholder="#{stereotypes.field.name.placeholder}">
+            </div>
 
-        <div class="form-actions">
-            <button type="submit" class="btn-submit" th:text="${editMode} ? 'Save Changes' : 'Create Stereotype'">Create Stereotype</button>
-            <a href="/assessment-stereotype/list" class="btn-cancel">Cancel</a>
-        </div>
-    </form>
-</div>
+            <div class="gx-field">
+                <label class="gx-label" for="description" th:text="#{stereotypes.field.description}">Description</label>
+                <textarea class="gx-textarea" id="description" name="description" rows="3"
+                          th:placeholder="#{stereotypes.field.description.placeholder}"
+                          th:text="${stereotype.description}"></textarea>
+            </div>
+
+            <div class="gx-field">
+                <label class="gx-label" for="catalogId" th:text="#{stereotypes.field.catalog}">Related catalog</label>
+                <select class="gx-select" id="catalogId" name="catalogId" aria-describedby="catalogHint">
+                    <option value="" th:text="#{stereotypes.field.catalog.none}">None (applies to all catalogs)</option>
+                    <option th:each="c : ${catalogs}" th:value="${c.id}" th:text="${c.name}"
+                            th:selected="${stereotype.securityCatalog != null and stereotype.securityCatalog.id == c.id}"></option>
+                </select>
+                <span class="gx-hint" id="catalogHint" th:text="#{stereotypes.field.catalog.hint}">Restrict this stereotype to a specific security catalog, or leave blank for all.</span>
+            </div>
+
+            <div class="gx-form-actions">
+                <a class="gx-btn gx-btn--secondary" href="/assessment-stereotype/list" th:text="#{common.cancel}">Cancel</a>
+                <button type="submit" class="gx-btn gx-btn--primary"
+                        th:text="${editMode} ? #{stereotypes.action.saveChanges} : #{stereotypes.action.create}">Create stereotype</button>
+            </div>
+        </form>
+    </section>
+</main>
 </body>
 </html>

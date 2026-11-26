@@ -42,10 +42,18 @@ public class ReportingController {
     @Autowired
     private com.govinc.assessment.QualifiedFeedbackService qualifiedFeedbackService;
 
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
+
+    private String t(String key, String fallback, Object... args) {
+        return messages != null ? messages.getOrDefault(key, fallback, args)
+                : (args.length == 0 ? fallback : java.text.MessageFormat.format(fallback, args));
+    }
+
     @GetMapping("/org-unit")
     public String orgUnitReportingPage(Model model) {
         if (!authorizationService.canAccessCompliance()) {
-            throw new UnauthorizedException("You do not have permission to access reporting.");
+            throw new UnauthorizedException(t("srv.reporting.error.noPermission", "You do not have permission to access reporting."));
         }
         List<OrgUnit> orgUnits = orgUnitService.getAllOrgUnits();
         orgUnits.sort(Comparator.comparing(OrgUnit::getName, String.CASE_INSENSITIVE_ORDER));
@@ -57,11 +65,11 @@ public class ReportingController {
     @ResponseBody
     public List<Map<String, Object>> getOrgUnitReportData(@RequestParam Long orgUnitId) {
         if (!authorizationService.canAccessCompliance()) {
-            throw new UnauthorizedException("You do not have permission to access reporting.");
+            throw new UnauthorizedException(t("srv.reporting.error.noPermission", "You do not have permission to access reporting."));
         }
 
         java.time.format.DateTimeFormatter labelFmt =
-                java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy");
+                java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", org.springframework.context.i18n.LocaleContextHolder.getLocale());
 
         // Collect all assessments for this org unit, sorted chronologically
         List<Assessment> assessments = assessmentRepository.findAll().stream()
@@ -97,11 +105,11 @@ public class ReportingController {
                     ReportingCalculator.compute(details.getControlAnswers(), totalControls);
 
             String dateLabel = a.getCreationDate() != null
-                    ? a.getCreationDate().format(labelFmt) : "Unknown";
+                    ? a.getCreationDate().format(labelFmt) : t("srv.reporting.unknownDate", "Unknown");
 
             Map<String, Object> point = new LinkedHashMap<>();
             point.put("assessmentId", a.getId());
-            point.put("assessmentName", a.getName() != null ? a.getName() : "Assessment " + a.getId());
+            point.put("assessmentName", a.getName() != null ? a.getName() : t("srv.reporting.assessmentFallbackName", "Assessment {0}", String.valueOf(a.getId())));
             point.put("dateLabel", dateLabel);
             point.put("averageRating", stats.averageRating);
             point.put("answeredCount", stats.answeredControls);
@@ -129,7 +137,7 @@ public class ReportingController {
     @GetMapping("/compare")
     public String compareAssessmentsPage(Model model) {
         if (!authorizationService.canAccessCompliance()) {
-            throw new UnauthorizedException("You do not have permission to access reporting.");
+            throw new UnauthorizedException(t("srv.reporting.error.noPermission", "You do not have permission to access reporting."));
         }
         List<SecurityCatalog> catalogs = securityCatalogService.findAll();
         catalogs.sort(Comparator.comparing(SecurityCatalog::getName, String.CASE_INSENSITIVE_ORDER));
@@ -143,7 +151,7 @@ public class ReportingController {
             @RequestParam(required = false) Long catalogId,
             @RequestParam(required = false) Long orgUnitId) {
         if (!authorizationService.canAccessCompliance()) {
-            throw new UnauthorizedException("You do not have permission to access reporting.");
+            throw new UnauthorizedException(t("srv.reporting.error.noPermission", "You do not have permission to access reporting."));
         }
         List<Assessment> assessments;
         if (catalogId != null && orgUnitId != null) {
@@ -159,7 +167,7 @@ public class ReportingController {
         assessments.sort(Comparator.comparing(Assessment::getCreationDate,
                 Comparator.nullsFirst(Comparator.naturalOrder())));
         java.time.format.DateTimeFormatter fmt =
-                java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy");
+                java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", org.springframework.context.i18n.LocaleContextHolder.getLocale());
         List<Map<String, Object>> result = new ArrayList<>();
         for (Assessment a : assessments) {
             Map<String, Object> item = new LinkedHashMap<>();
@@ -167,6 +175,7 @@ public class ReportingController {
             item.put("name", a.getName());
             item.put("status", a.getStatus().toString());
             item.put("creationDate", a.getCreationDate() != null ? a.getCreationDate().format(fmt) : "");
+            item.put("creationDateIso", a.getCreationDate() != null ? a.getCreationDate().toString() : "");
             item.put("orgUnitName", a.getOrgUnit() != null ? a.getOrgUnit().getName() : "");
             result.add(item);
         }
@@ -179,15 +188,15 @@ public class ReportingController {
             @RequestParam Long a1,
             @RequestParam Long a2) {
         if (!authorizationService.canAccessCompliance()) {
-            throw new UnauthorizedException("You do not have permission to access reporting.");
+            throw new UnauthorizedException(t("srv.reporting.error.noPermission", "You do not have permission to access reporting."));
         }
         java.time.format.DateTimeFormatter fmt =
-                java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy");
+                java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", org.springframework.context.i18n.LocaleContextHolder.getLocale());
         Map<String, Object> result = new LinkedHashMap<>();
         Assessment assessment1 = assessmentRepository.findById(a1).orElse(null);
         Assessment assessment2 = assessmentRepository.findById(a2).orElse(null);
         if (assessment1 == null || assessment2 == null) {
-            result.put("error", "One or both assessments not found.");
+            result.put("error", t("srv.reporting.compare.notFound", "One or both assessments not found."));
             return result;
         }
         Optional<AssessmentDetails> details1Opt = assessmentDetailsService.findByAssessmentId(a1);
@@ -258,7 +267,9 @@ public class ReportingController {
         meta.put("name", a.getName());
         meta.put("status", a.getStatus().toString());
         meta.put("creationDate", a.getCreationDate() != null ? a.getCreationDate().format(fmt) : "");
+        meta.put("creationDateIso", a.getCreationDate() != null ? a.getCreationDate().toString() : "");
         meta.put("closeDate", a.getCloseDate() != null ? a.getCloseDate().format(fmt) : "");
+        meta.put("closeDateIso", a.getCloseDate() != null ? a.getCloseDate().toString() : "");
         meta.put("catalogName", a.getSecurityCatalog() != null ? a.getSecurityCatalog().getName() : "");
         meta.put("orgUnitName", a.getOrgUnit() != null ? a.getOrgUnit().getName() : "");
         return meta;

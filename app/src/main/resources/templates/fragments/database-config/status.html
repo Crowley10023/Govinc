@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  Database status and available migrations of /config/database.
+  Model: databaseConfig, currentVersion, availableMigrations. Behaviour: static/ui/pages/database-config.js ([data-db-migrate]).
+-->
+<th:block th:fragment="status" th:with="pendingMigrations=${availableMigrations.?[available]}">
+    <section class="gx-card" aria-labelledby="dbStatusTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="dbStatusTitle" th:text="#{databaseConfig.status.title}">Database status</h2>
+                <p class="gx-card__subtitle" th:text="#{databaseConfig.status.subtitle}">Current schema version and available updates.</p>
+            </div>
+        </div>
+        <div class="gx-card__body gx-card__body--pad gx-stack">
+            <dl class="gx-dl">
+                <dt th:text="#{databaseConfig.status.version}">Current version</dt>
+                <dd id="currentVersion" th:text="${currentVersion}">0.9</dd>
+                <dt th:text="#{databaseConfig.status.description}">Description</dt>
+                <dd id="description" th:text="${databaseConfig.description != null and !databaseConfig.description.isEmpty() ? databaseConfig.description : '—'}">-</dd>
+            </dl>
+            <div th:if="${pendingMigrations.isEmpty()}" class="gx-alert gx-alert--success">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-check-circle"/></svg>
+                <div class="gx-alert__body">
+                    <span class="gx-alert__title" th:text="#{databaseConfig.status.upToDate.title}">Database is up to date</span>
+                    <span th:text="#{databaseConfig.status.upToDate.text}">No migrations available.</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section th:unless="${pendingMigrations.isEmpty()}" class="gx-card" aria-labelledby="dbMigrationsTitle">
+        <div class="gx-card__head">
+            <h2 class="gx-card__title" id="dbMigrationsTitle" th:text="#{databaseConfig.migrations.title}">Available migrations</h2>
+        </div>
+        <div class="gx-card__body gx-card__body--pad gx-stack">
+            <div class="gx-alert gx-alert--warning">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+                <div class="gx-alert__body" th:text="#{databaseConfig.migrations.warning}">Database updates are available. Review them carefully and create a backup before applying them.</div>
+            </div>
+            <div class="gx-table-wrap" id="migrationsContainer">
+                <table class="gx-table">
+                    <caption class="gx-sr-only" th:text="#{databaseConfig.migrations.title}">Available migrations</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" th:text="#{databaseConfig.migrations.col.from}">From version</th>
+                            <th scope="col" th:text="#{databaseConfig.migrations.col.to}">To version</th>
+                            <th scope="col" th:text="#{databaseConfig.migrations.col.description}">Description</th>
+                            <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="migration : ${availableMigrations}" th:if="${migration.available}">
+                            <td th:text="${migration.fromVersion}"></td>
+                            <td class="gx-table__primary" th:text="${migration.toVersion}"></td>
+                            <td th:text="${migration.description}"></td>
+                            <td class="gx-table__actions">
+                                <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-db-action data-db-migrate
+                                        th:data-to-version="${migration.toVersion}"
+                                        th:aria-label="#{databaseConfig.migrations.action.named(${migration.toVersion})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-refresh"/></svg>
+                                    <span th:text="#{databaseConfig.migrations.action}">Update</span>
+                                </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+</th:block>
+</body>
+</html>

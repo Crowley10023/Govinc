@@ -1,149 +1,156 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta charset="UTF-8">
-    <title>Dashboard</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{statistics.pageTitle}">Statistics</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/pages/statistics.css(v=${appVersion})}">
 </head>
-<body>
-    <div th:replace="~{navigation :: mainNav}"></div>
-    <div class="container">
-        <h1 class="page-title">Dashboard</h1>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
 
-        <div class="dashboard-grid">
-            <div class="card">
-                <h3>Assessments</h3>
-                <div id="assessmentsCount" class="metric">—</div>
-                <div class="small">Total number of assessments</div>
-            </div>
-            <div class="card">
-                <h3>Answers given in assessments</h3>
-                <div id="maturityAnswers" class="metric">—</div>
-                <div class="small">Number of maturity answers recorded as part of assessments</div>
-            </div>
-            <div class="card">
-                <h3>Security Catalogs</h3>
-                <div id="catalogsCount" class="metric">—</div>
-                <div class="small">Number of security catalogs</div>
-            </div>
-            <div class="card">
-                <h3>Recent Activity</h3>
-                <div id="recentSummary" class="muted">Latest assessments and updates</div>
-            </div>
+<main id="gx-main" class="gx gx-page"
+      th:data-status-open="#{assessment.status.OPEN}"
+      th:data-status-review="#{assessment.status.REVIEW}"
+      th:data-status-completed="#{assessment.status.COMPLETED}"
+      th:data-status-closed="#{assessment.status.CLOSED}">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{statistics.pageTitle}">Statistics</h1>
+            <p class="gx-page-header__subtitle" th:text="#{statistics.subtitle}">Key figures and trends across all assessments.</p>
         </div>
+    </header>
 
-        <div class="card">
-            <h2>Assessments created (last 12 months)</h2>
-            <div class="chart-wrap">
-                <div id="monthlyChart" class="chart">Loading…</div>
-                <div id="monthlyLabels" class="chart-labels"></div>
-            </div>
-        </div>
+    <p class="gx-status-text" id="statsStatus" role="status" aria-live="polite" th:text="#{common.loading}">Loading…</p>
 
-            <div class="card mt-1rem">
-            <h2>Distribution of Assessments by Security Catalog</h2>
-            <table class="table card" id="distributionTable">
-                <thead>
-                    <tr><th>Catalog</th><th>Assessments</th></tr>
-                </thead>
-                <tbody>
-                    <tr><td colspan="2" class="muted">Loading…</td></tr>
-                </tbody>
-            </table>
-        </div>
-
-            <div class="card mt-1rem">
-            <h2>Recent Assessments</h2>
-            <ul class="recent-list" id="recentList">
-                <li class="muted">Loading…</li>
-            </ul>
+    <div class="gx-alert gx-alert--danger gx-hidden" id="statsError" role="alert">
+        <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+        <div class="gx-alert__body">
+            <span class="gx-alert__title" th:text="#{statistics.error.title}">Statistics could not be loaded</span>
+            <span th:text="#{statistics.error.text}">Please reload the page or try again later.</span>
         </div>
     </div>
 
-    <script>
-        function el(id){return document.getElementById(id);}
+    <div class="gx-grid gx-grid--kpi" role="group" th:attr="aria-label=#{statistics.kpi.group}">
+        <div class="gx-kpi">
+            <span class="gx-kpi__icon gx-kpi__icon--brand"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-clipboard"/></svg></span>
+            <span>
+                <span class="gx-kpi__label" th:text="#{statistics.kpi.assessments}">Assessments</span><br>
+                <span class="gx-kpi__value" id="assessmentsCount">—</span><br>
+                <span class="gx-kpi__hint" th:text="#{statistics.kpi.assessments.hint}">Total number of assessments</span>
+            </span>
+        </div>
+        <div class="gx-kpi">
+            <span class="gx-kpi__icon gx-kpi__icon--success"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-check-circle"/></svg></span>
+            <span>
+                <span class="gx-kpi__label" th:text="#{statistics.kpi.answers}">Answers given in assessments</span><br>
+                <span class="gx-kpi__value" id="maturityAnswers">—</span><br>
+                <span class="gx-kpi__hint" th:text="#{statistics.kpi.answers.hint}">Number of maturity answers recorded as part of assessments</span>
+            </span>
+        </div>
+        <div class="gx-kpi">
+            <span class="gx-kpi__icon gx-kpi__icon--info"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-book"/></svg></span>
+            <span>
+                <span class="gx-kpi__label" th:text="#{statistics.kpi.catalogs}">Security catalogs</span><br>
+                <span class="gx-kpi__value" id="catalogsCount">—</span><br>
+                <span class="gx-kpi__hint" th:text="#{statistics.kpi.catalogs.hint}">Number of security catalogs</span>
+            </span>
+        </div>
+        <div class="gx-kpi">
+            <span class="gx-kpi__icon gx-kpi__icon--warning"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-activity"/></svg></span>
+            <span>
+                <span class="gx-kpi__label" th:text="#{statistics.kpi.recent}">Recent activity</span><br>
+                <span class="gx-kpi__value gx-stat-kpi-date" id="recentSummary">—</span><br>
+                <span class="gx-kpi__hint" th:text="#{statistics.kpi.recent.hint}">Date of the latest assessment</span>
+            </span>
+        </div>
+    </div>
 
-        function renderMonthlyChart(monthly){
-            var container = el('monthlyChart');
-            var labels = el('monthlyLabels');
-            container.innerHTML = '';
-            labels.innerHTML = '';
-            if(!monthly || monthly.length===0){
-                container.textContent = 'No data';
-                return;
-            }
-            var max = Math.max.apply(null, monthly.map(function(m){return m.count;}));
-            if(max === 0) max = 1;
-            monthly.forEach(function(m){
-                var h = Math.round((m.count / max) * 200); // scale to chart height
-                var bar = document.createElement('div');
-                bar.className = 'chart-bar';
-                bar.style.height = (h+20)+'px'; // add some min height for label
-                bar.title = m.label + ': ' + m.count;
-                bar.textContent = m.count>0?m.count:'';
-                container.appendChild(bar);
+    <section class="gx-card gx-section" aria-labelledby="monthlyTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="monthlyTitle" th:text="#{statistics.monthly.title}">Assessments created (last 12 months)</h2>
+                <p class="gx-card__subtitle" id="monthlySummary" th:text="#{common.loading}">Loading…</p>
+            </div>
+        </div>
+        <div class="gx-card__body gx-card__body--pad">
+            <div class="gx-chart gx-chart--md">
+                <canvas id="monthlyChart" role="img" th:attr="aria-label=#{common.loading}"></canvas>
+            </div>
+            <details class="gx-stat-data">
+                <summary th:text="#{statistics.monthly.showData}">Show data as table</summary>
+                <div class="gx-table-wrap">
+                    <table class="gx-table gx-table--compact" id="monthlyTable">
+                        <caption class="gx-sr-only" th:text="#{statistics.monthly.title}">Assessments created (last 12 months)</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col" th:text="#{statistics.col.month}">Month</th>
+                                <th scope="col" class="gx-table__num" th:text="#{statistics.col.assessments}">Assessments</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td colspan="2" class="gx-hint" th:text="#{common.loading}">Loading…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        </div>
+    </section>
 
-                var lbl = document.createElement('div');
-                lbl.className = 'chart-label';
-                lbl.textContent = m.label.split(' ')[0];
-                labels.appendChild(lbl);
-            });
-        }
+    <section class="gx-card gx-section" aria-labelledby="distributionTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="distributionTitle" th:text="#{statistics.distribution.title}">Distribution of assessments by security catalog</h2>
+                <p class="gx-card__subtitle" id="distributionSummary" th:text="#{common.loading}">Loading…</p>
+            </div>
+        </div>
+        <div class="gx-card__body gx-card__body--pad gx-stat-split">
+            <div class="gx-chart gx-chart--md" id="distributionWrap">
+                <canvas id="distributionChart" role="img" th:attr="aria-label=#{common.loading}"></canvas>
+            </div>
+            <div class="gx-table-wrap">
+                <table class="gx-table gx-table--compact" id="distributionTable">
+                    <caption class="gx-sr-only" th:text="#{statistics.distribution.title}">Distribution of assessments by security catalog</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" th:text="#{statistics.col.catalog}">Catalog</th>
+                            <th scope="col" class="gx-table__num" th:text="#{statistics.col.assessments}">Assessments</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td colspan="2" class="gx-hint" th:text="#{common.loading}">Loading…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
 
-        fetch('/api/dashboard')
-            .then(function(r){ if(!r.ok) throw new Error('Network response was not ok'); return r.json(); })
-            .then(function(data){
-                el('assessmentsCount').innerText = data.assessmentsCount ?? '0';
-                el('maturityAnswers').innerText = data.maturityAnswers ?? '0';
-                el('catalogsCount').innerText = (data.distribution && data.distribution.length) ? data.distribution.length : '0';
+    <section class="gx-card gx-section" aria-labelledby="recentTitle">
+        <div class="gx-card__head">
+            <h2 class="gx-card__title" id="recentTitle" th:text="#{statistics.recent.title}">Recent assessments</h2>
+        </div>
+        <div class="gx-table-wrap">
+            <table class="gx-table" id="recentTable">
+                <caption class="gx-sr-only" th:text="#{statistics.recent.title}">Recent assessments</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" th:text="#{common.name}">Name</th>
+                        <th scope="col" th:text="#{statistics.col.catalog}">Catalog</th>
+                        <th scope="col" th:text="#{common.date}">Date</th>
+                        <th scope="col" th:text="#{common.status}">Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td colspan="4" class="gx-hint" th:text="#{common.loading}">Loading…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
 
-                // Monthly chart
-                renderMonthlyChart(data.monthlyCreatedAssessments);
-
-                // Distribution
-                var distTbody = document.querySelector('#distributionTable tbody');
-                distTbody.innerHTML = '';
-                if(data.distribution && data.distribution.length>0){
-                    data.distribution.forEach(function(d){
-                        var tr = document.createElement('tr');
-                        var nameTd = document.createElement('td');
-                        nameTd.textContent = (d.catalogName || ('Catalog #' + (d.catalogId || '')));
-                        var countTd = document.createElement('td');
-                        countTd.textContent = d.count;
-                        tr.appendChild(nameTd);
-                        tr.appendChild(countTd);
-                        distTbody.appendChild(tr);
-                    });
-                } else {
-                    var tr = document.createElement('tr');
-                    var td = document.createElement('td'); td.setAttribute('colspan','2'); td.className='muted'; td.textContent='No data';
-                    tr.appendChild(td); distTbody.appendChild(tr);
-                }
-
-                // Recent
-                var recentList = el('recentList');
-                recentList.innerHTML = '';
-                if(data.recentAssessments && data.recentAssessments.length>0){
-                    data.recentAssessments.forEach(function(a){
-                        var li = document.createElement('li'); li.className='recent-item';
-                        var aLink = document.createElement('a');
-                        aLink.href = '/assessment/' + (a.id || '');
-                        aLink.textContent = a.name || ('Assessment #' + (a.id||''));
-                        var meta = document.createElement('div'); meta.className='muted';
-                        meta.textContent = (a.creationDate ? a.creationDate + ' • ' : '') + (a.catalogName || '') + (a.status ? ' • ' + a.status : '');
-                        li.appendChild(aLink); li.appendChild(meta);
-                        recentList.appendChild(li);
-                    });
-                } else {
-                    var li = document.createElement('li'); li.className='muted'; li.textContent='No recent assessments'; recentList.appendChild(li);
-                }
-            })
-            .catch(function(err){
-                console.error(err);
-                var nodes = document.querySelectorAll('.card .muted');
-                nodes.forEach(function(n){ n.textContent = 'Failed to load dashboard'; });
-            });
-    </script>
+<script th:src="@{/webjars/chart.js/3.9.1/dist/chart.min.js}"></script>
+<script th:src="@{/ui/pages/statistics.js(v=${appVersion})}"></script>
 </body>
 </html>

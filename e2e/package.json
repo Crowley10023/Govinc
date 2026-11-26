@@ -1,0 +1,18 @@
+{
+  "name": "govinc-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Opt-in Playwright end-to-end suite for Govinc (not part of ./gradlew test)",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "install-browsers": "playwright install chromium",
+    "lighthouse": "node scripts/lighthouse.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.0",
+    "@playwright/test": "^1.49.0",
+    "@types/node": "^22.0.0",
+    "lighthouse": "^13.6.0"
+  }
+}

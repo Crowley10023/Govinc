@@ -1,168 +1,258 @@
+<!--
+  GX application shell. Included by every authenticated page:
+    <head>  <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <body>  <div th:replace="~{navigation :: mainNav}"></div>
+  Menu entries come from com.govinc.navigation.NavigationService (bean "navigation");
+  all labels are i18n keys from messages*.properties.
+  Element ids used by scripts (session-timer.js, personal-settings.js) must be kept.
+-->
 <th:block th:fragment="navHead">
-  <link rel="stylesheet" href="/style.css">
+  <!-- Apply the stored appearance preference before the first paint (kept tiny and synchronous on purpose; see /ui/gx-theme.js) -->
+  <script>(function(){try{var p=localStorage.getItem('gx.theme.v1');if(p!=='light'&&p!=='dark')p='system';var e=document.documentElement;e.setAttribute('data-gx-theme-pref',p);e.setAttribute('data-gx-theme',p==='dark'||(p==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light');}catch(x){}})();</script>
   <th:block th:replace="~{fragments/theme-css :: themeCss}" />
+  <link rel="stylesheet" th:href="@{/ui/gx.css(v=${appVersion})}">
   <meta name="session-timeout-minutes" th:content="${sessionTimeoutMinutes != null ? sessionTimeoutMinutes : 30}">
+  <script th:src="@{/ui/gx-ui.js(v=${appVersion})}"></script>
+  <script th:src="@{/ui/gx-theme.js(v=${appVersion})}"></script>
 </th:block>
-<div th:fragment="mainNav">
-  <nav class="main-navigation fancy-shine">
 
-    <div class="nav-row">
-      <div class="landing-image">
-        <img th:if="${layoutConfig != null and layoutConfig.imageData != null and layoutConfig.imageData.length > 0}" src="/config/image-upload/preview"
-          alt="Compliance Incubator Logo" class="logo-uploaded" />
-        <img th:unless="${layoutConfig != null and layoutConfig.imageData != null and layoutConfig.imageData.length > 0}" src="/title.png"
-          alt="Default Compliance Incubator Logo" />
-      </div>
-      <div class="org-details">
-        <span class="org-name"
-          th:text="${organisationDetails != null and organisationDetails.organisationName != null ? organisationDetails.organisationName : ''}"></span>
-        <span class="tool-name"
-          th:text="${organisationDetails != null and organisationDetails.toolName != null ? organisationDetails.toolName : ''}"></span>
-      </div>
-      <a href="/" class="btn-nav shiny">Home</a>
-      <a href="javascript:void(0)" class="btn-nav shiny" onclick="document.getElementById('logoutForm').submit()">Logout</a>
-      <form id="logoutForm" th:action="@{/logout}" method="post" style="display:none;"></form>
-      <div class="session-timer-display" id="sessionTimerDisplay">
-        <span class="session-timer-icon">&#9201;</span>
-        <span id="sessionTimeRemaining" class="session-timer-value">--:--</span>
-      </div>
-      <div class="user-section">
-        <div class="user-info-card">
-          <button th:if="${userName != null}" type="button" class="personal-settings-trigger" id="personalSettingsOpen" title="Personal settings" aria-label="Personal settings">&#128100;</button>
-          <span th:unless="${userName != null}" class="nav-label">&#128100;</span>
-          <span class="user-name"
-            th:text="${userName != null} ? ${userName} : (${userId != null} ? ${userId} : 'no user')"></span>
-          <span class="user-role-sep"></span>
-          <span class="nav-label">&#127991;</span>
-          <span class="user-role" th:text="${userRole != null} ? ${userRole} : 'No role'"></span>
+<!-- Pages without the app shell (login, public assessment): icon sprite + client-side i18n + toast/confirm helpers -->
+<th:block th:fragment="standalone">
+  <svg th:replace="~{fragments/icons :: sprite}"></svg>
+  <script th:inline="javascript">window.GX_MESSAGES = /*[[${@i18n.jsMessages()}]]*/ {};</script>
+  <script th:src="@{/ui/gx-shell.js(v=${appVersion})}"></script>
+</th:block>
+
+<div th:fragment="mainNav" class="gx gx-shell"
+     th:with="navSections=${@navigation.sections()},
+              navRole=${@navigation.currentRole()},
+              navIsHome=${@navigation.isHome()},
+              hasLogo=${layoutConfig != null and layoutConfig.imageData != null and layoutConfig.imageData.length > 0},
+              navInitial=${userName != null and !#strings.isEmpty(userName) ? #strings.toUpperCase(#strings.substring(userName, 0, 1)) : '?'},
+              navRoleLabel=${navRole != null ? #messages.msg('role.' + navRole.name()) : (userRole != null ? userRole : #messages.msg('common.noRole'))}">
+
+  <a class="gx-skip" href="#gx-main" th:text="#{app.skipToContent}">Skip to main content</a>
+  <svg th:replace="~{fragments/icons :: sprite}"></svg>
+  <script th:inline="javascript">window.GX_MESSAGES = /*[[${@i18n.jsMessages()}]]*/ {};</script>
+
+  <header class="gx-appbar" id="gxAppbar">
+    <div class="gx-appbar__inner">
+      <button type="button" class="gx-iconbtn gx-appbar__burger" data-gx-drawer-toggle
+              aria-controls="gxPrimaryNav" aria-expanded="false" th:aria-label="#{nav.openMenu}">
+        <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-menu"/></svg>
+      </button>
+
+      <a class="gx-brand" href="/">
+        <span class="gx-brand__logo">
+          <img th:if="${hasLogo}" src="/config/image-upload/preview" data-gx-fallback="/title.png" th:alt="#{nav.logoAlt}">
+          <img th:unless="${hasLogo}" src="/title.png" th:alt="#{nav.logoAlt}">
+        </span>
+        <span class="gx-brand__text">
+          <span class="gx-brand__org" th:text="${organisationDetails?.organisationName}"></span>
+          <span class="gx-brand__tool" th:text="${organisationDetails?.toolName}"></span>
+        </span>
+      </a>
+
+      <nav class="gx-nav" id="gxPrimaryNav" th:aria-label="#{nav.mainNavigation}">
+        <ul class="gx-nav__list">
+          <li class="gx-nav__item">
+            <a class="gx-nav__link" href="/" th:classappend="${navIsHome} ? 'is-active'" th:aria-current="${navIsHome} ? 'page'">
+              <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-home"/></svg>
+              <span th:text="#{nav.home}">Home</span>
+            </a>
+          </li>
+          <li class="gx-nav__item" th:each="section : ${navSections}">
+            <button type="button" class="gx-nav__link" data-gx-toggle aria-expanded="false"
+                    th:aria-controls="'gx-menu-' + ${section.id}" th:classappend="${section.active} ? 'is-active'">
+              <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use th:href="'#gx-i-' + ${section.icon}"/></svg>
+              <span th:text="#{${section.labelKey}}"></span>
+              <svg class="gx-icon gx-nav__chevron" aria-hidden="true"><use href="#gx-i-chevron-down"/></svg>
+            </button>
+            <div class="gx-menu" th:id="'gx-menu-' + ${section.id}" hidden>
+              <div class="gx-menu__head">
+                <span class="gx-menu__title" th:text="#{${section.labelKey}}"></span>
+                <span class="gx-menu__desc" th:text="#{${section.descriptionKey}}"></span>
+              </div>
+              <div class="gx-menu__groups">
+                <div class="gx-menu__group" th:each="group : ${section.groups}">
+                  <div class="gx-menu__group-title" th:if="${group.labelKey != null}" th:text="#{${group.labelKey}}"></div>
+                  <ul>
+                    <li th:each="item : ${group.items}">
+                      <a class="gx-menu__link" th:href="@{${item.href}}" th:aria-current="${item.active} ? 'page'">
+                        <span class="gx-menu__icon"><svg class="gx-icon gx-icon--sm" aria-hidden="true"><use th:href="'#gx-i-' + ${item.icon}"/></svg></span>
+                        <span class="gx-menu__text">
+                          <span class="gx-menu__label" th:text="#{${item.labelKey}}"></span>
+                          <span class="gx-menu__hint" th:text="#{${item.descriptionKey}}"></span>
+                        </span>
+                      </a>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </li>
+        </ul>
+      </nav>
+
+      <div class="gx-appbar__actions">
+        <button type="button" class="gx-search-trigger" data-gx-palette-open th:aria-label="#{nav.search.button}">
+          <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-search"/></svg>
+          <span class="gx-search-trigger__label" th:text="#{nav.search.button}">Search</span>
+          <kbd class="gx-kbd" th:text="#{nav.search.shortcut}">Ctrl K</kbd>
+        </button>
+
+        <div class="gx-chip gx-session" id="sessionTimerDisplay" th:if="${userName != null}" th:title="#{nav.session}" role="timer">
+          <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-clock"/></svg>
+          <span id="sessionTimeRemaining">--:--</span>
         </div>
-      </div>
-      <div class="version-section">
-        <span class="app-version">v<span th:text="${appVersion != null} ? ${appVersion} : 'unknown'"></span></span>
+
+        <div class="gx-dropdown">
+          <button type="button" class="gx-dropdown__trigger" data-gx-toggle aria-expanded="false" aria-controls="gxLangMenu"
+                  th:aria-label="${#messages.msg('nav.language') + ' ' + #strings.toUpperCase(@i18n.current().language)}" th:title="#{nav.language}">
+            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-globe"/></svg>
+            <span class="gx-lang__code" th:text="${#strings.toUpperCase(@i18n.current().language)}">EN</span>
+          </button>
+          <div class="gx-dropdown__panel" id="gxLangMenu" hidden>
+            <div class="gx-dropdown__meta" th:text="#{nav.language}">Language</div>
+            <a th:each="lang : ${@i18n.languages()}" class="gx-dropdown__item"
+               th:href="'?lang=' + ${lang.code}" th:attr="data-gx-lang=${lang.code}"
+               th:lang="${lang.code}" th:aria-current="${lang.active} ? 'true'">
+              <span th:text="${lang.nativeName}"></span>
+              <svg th:if="${lang.active}" class="gx-icon gx-icon--sm gx-check" aria-hidden="true"><use href="#gx-i-check"/></svg>
+            </a>
+          </div>
+        </div>
+
+        <div class="gx-dropdown" th:if="${userName != null}">
+          <button type="button" class="gx-dropdown__trigger" data-gx-toggle aria-expanded="false" aria-controls="gxUserMenu">
+            <span class="gx-avatar" aria-hidden="true" th:text="${navInitial}"></span>
+            <span class="gx-sr-only" th:text="#{nav.userMenu}">Account menu</span>
+            <span class="gx-user__text">
+              <span class="gx-user__name" th:text="${userName}"></span>
+              <span class="gx-user__role" th:text="${navRoleLabel}"></span>
+            </span>
+            <svg class="gx-icon gx-nav__chevron" aria-hidden="true"><use href="#gx-i-chevron-down"/></svg>
+          </button>
+          <div class="gx-dropdown__panel" id="gxUserMenu" hidden>
+            <div class="gx-usercard">
+              <span class="gx-avatar gx-avatar--lg" aria-hidden="true" th:text="${navInitial}"></span>
+              <span>
+                <span class="gx-usercard__name" th:text="${userName}"></span><br>
+                <span class="gx-badge gx-badge--info gx-badge--plain" th:text="${navRoleLabel}"></span>
+              </span>
+            </div>
+            <div class="gx-dropdown__sep"></div>
+            <button type="button" class="gx-dropdown__item" id="themeQuickToggle" data-gx-theme-toggle data-gx-dismiss>
+              <svg class="gx-icon gx-icon--sm gx-theme-when-light" aria-hidden="true"><use href="#gx-i-moon"/></svg>
+              <svg class="gx-icon gx-icon--sm gx-theme-when-dark" aria-hidden="true"><use href="#gx-i-sun"/></svg>
+              <span class="gx-theme-when-light" th:text="#{theme.toggle.toDark}">Switch to dark theme</span>
+              <span class="gx-theme-when-dark" th:text="#{theme.toggle.toLight}">Switch to light theme</span>
+            </button>
+            <button type="button" class="gx-dropdown__item" id="personalSettingsOpen" data-gx-dismiss>
+              <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-sliders"/></svg>
+              <span th:text="#{nav.personalSettings}">Personal settings</span>
+            </button>
+            <form id="logoutForm" th:action="@{/logout}" method="post">
+              <button type="submit" class="gx-dropdown__item">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-logout"/></svg>
+                <span th:text="#{nav.logout}">Sign out</span>
+              </button>
+            </form>
+            <div class="gx-dropdown__sep"></div>
+            <div class="gx-dropdown__meta" th:text="#{nav.version(${appVersion != null ? appVersion : '?'})}"></div>
+          </div>
+        </div>
       </div>
     </div>
-    <div class="nav-row">
-      <!-- Security Framework: Only visible to ADMIN and ISM -->
-      <div class="nav-entry dropdown" th:if="${canAccessSecurityFramework}">
-        <button type="button" class="dropdown-button btn-nav shiny entry-link">Security Framework</button>
-        <div class="dropdown-content">
-          <a href="/security-control/list" class="dropdown-menu-btn">Security Controls</a>
-          <a href="/security-catalog/list" class="dropdown-menu-btn">Security Catalogs</a>
-          <a href="/security-control-domain/list" class="dropdown-menu-btn">Security Control Domains</a>
-          <a href="/security-capability/list" class="dropdown-menu-btn">Security Capabilities</a>
-          <a href="/maturitymodel/list" class="dropdown-menu-btn">Maturity Models</a>
-          <a href="/maturityanswer/list" class="dropdown-menu-btn">Maturity Model Answers</a>
-          <a href="/assessment-stereotype/list" class="dropdown-menu-btn">Assessment Stereotypes</a>
-        </div>
-      </div>
-      <!-- Organization: Only visible to ADMIN and ISM -->
-      <div class="nav-entry dropdown" th:if="${canAccessOrganization}">
-        <button type="button" class="dropdown-button btn-nav shiny">Organization</button>
-        <div class="dropdown-content">
-          <a href="/orgunits/list" class="dropdown-menu-btn">Org Units</a>
-          <a href="/orgunits/tree-view" class="dropdown-menu-btn">Organisation Chart</a>
-          <a href="/orgservices/list" class="dropdown-menu-btn">Org Services</a>
-          <a href="/orgservice-assessment/list" class="dropdown-menu-btn">Org Service Assessments</a>
-          <a href="/security-control/orgservice-mapping" class="dropdown-menu-btn">Map Org Services</a>
-        </div>
-      </div>
-      <!-- Assessment URLs: Only visible to ADMIN and ISM -->
-      <div class="nav-entry dropdown" th:if="${(canAccessAssessmentUrls ?: false) or (canCreateAssessment ?: false) or (canViewAssessmentList ?: false)}">
-        <button type="button" class="dropdown-button btn-nav shiny">Assessments</button>
-        <div class="dropdown-content">
-          <a href="/assessment-urls-list" th:if="${canAccessAssessmentUrls}" class="dropdown-menu-btn">Assessment URLs</a>
-          <a href="/assessment/create" th:if="${canCreateAssessment}" class="dropdown-menu-btn">Create Assessment</a>
-          <a href="/assessment/list" th:if="${canViewAssessmentList}" class="dropdown-menu-btn">Assessment List</a>
-          <a href="/assessment/create-campaign" th:if="${canCreateAssessment}" class="dropdown-menu-btn">Create Campaign</a>
-        </div>
-      </div>
-      <!-- Reporting: Only visible to ADMIN and ISM -->
-      <div class="nav-entry dropdown" th:if="${canAccessCompliance}">
-        <button type="button" class="dropdown-button btn-nav shiny">Reporting</button>
-        <div class="dropdown-content">
-          <a href="/compliance/view" class="dropdown-menu-btn">Compliance Check</a>
-          <a href="/compliance/checks" class="dropdown-menu-btn">Compliance Check List</a>
-          <a href="/reporting/org-unit" class="dropdown-menu-btn">Org Unit Reporting</a>
-          <a href="/capability-report/list" class="dropdown-menu-btn">Security Capabilities</a>
-          <a href="/reporting/compare" class="dropdown-menu-btn">Compare Assessments</a>
-        </div>
-      </div>
-      <!-- Governance: Visible to ADMIN and ISM -->
-      <div class="nav-entry dropdown" th:if="${canAccessGovernance}">
-        <button type="button" class="dropdown-button btn-nav shiny">Governance</button>
-        <div class="dropdown-content">
-          <a href="/governance/deviation-analysis" class="dropdown-menu-btn">Deviation Analysis</a>
-          <a href="/governance/projects" class="dropdown-menu-btn">Projects</a>
-          <a href="/governance/tasks" class="dropdown-menu-btn">Tasks</a>
-        </div>
-      </div>
-      <!-- Statistics: Only visible to ADMIN and ISM -->
-      <div class="nav-entry" th:if="${canAccessStatistics}">
-        <a href="/statistics" class="entry-link btn-nav shiny">Statistics</a>
-      </div>
+    <div class="gx-backdrop" data-gx-drawer-close></div>
+  </header>
 
-      <!-- Config: Only visible to ADMIN -->
-      <div class="nav-entry dropdown" th:if="${canAccessConfig}">
-        <button type="button" class="dropdown-button btn-nav shiny">Config</button>
-        <div class="dropdown-content">
-          <a href="/config/openai" class="dropdown-menu-btn">Open AI</a>
-          <a href="/config/ai-cache" class="dropdown-menu-btn">AI Cache</a>
-          <a href="/config/layout" class="dropdown-menu-btn">Layout & Theme</a>
-          <a href="/config/image-upload" class="dropdown-menu-btn">Logo Upload</a>
-          <a href="/config/organisation-details" class="dropdown-menu-btn">Organisation Details</a>
-          <a href="/admin/auth-config" class="dropdown-menu-btn">Authentication</a>
-          <a href="/config/database" class="dropdown-menu-btn">Database &amp; Backup</a>
-          <a href="/config/email" class="dropdown-menu-btn">E-Mail Configuration</a>
-          <a href="/users" class="dropdown-menu-btn">Users</a>
-          <a href="/config/error-log" class="dropdown-menu-btn">Error Log</a>
-          <a href="/config/general" class="dropdown-menu-btn">General Config</a>
-          <a href="/config/external-access" class="dropdown-menu-btn">External Access</a>
-          <a href="/config/api-keys" class="dropdown-menu-btn">API Key Management</a>
-        </div>
-      </div>
-
-
-  </nav>
-  <dialog th:if="${userName != null}" id="personalSettingsDialog" class="personal-settings-dialog" aria-labelledby="personalSettingsTitle">
-    <div class="personal-settings-header">
-      <h2 id="personalSettingsTitle">Personal Settings</h2>
-      <button type="button" id="personalSettingsClose" class="personal-settings-close" title="Close" aria-label="Close">&#10005;</button>
+  <!-- Command palette (Ctrl/Cmd + K) -->
+  <dialog class="gx gx-palette" id="gxPalette" th:aria-label="#{nav.search.button}">
+    <div class="gx-palette__search">
+      <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-search"/></svg>
+      <input class="gx-palette__input" type="search" autocomplete="off" spellcheck="false"
+             th:placeholder="#{nav.search.placeholder}" th:aria-label="#{nav.search.button}">
     </div>
-    <div id="personalSettingsForm" class="personal-settings-content" th:attr="data-csrf-header=${_csrf.headerName},data-csrf-token=${_csrf.token}">
-      <h3>E-Mail Settings</h3>
-      <label class="personal-settings-option">
-        <input type="checkbox" id="mailForNewTasks" name="mailForNewTasks" disabled>
-        <span>Mail me for new tasks</span>
-      </label>
-      <p id="personalSettingsStatus" role="status" aria-live="polite"></p>
+    <ul class="gx-palette__list">
+      <li th:attr="data-gx-search=#{nav.home}">
+        <a class="gx-palette__link" href="/">
+          <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-home"/></svg>
+          <span class="gx-palette__label" th:text="#{nav.home}"></span>
+        </a>
+      </li>
+      <th:block th:each="section : ${navSections}">
+        <li th:each="item : ${section.items}"
+            th:attr="data-gx-search=${#messages.msg(item.labelKey) + ' ' + #messages.msg(section.labelKey) + ' ' + #messages.msg(item.descriptionKey)}">
+          <a class="gx-palette__link" th:href="@{${item.href}}">
+            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use th:href="'#gx-i-' + ${item.icon}"/></svg>
+            <span class="gx-palette__label" th:text="#{${item.labelKey}}"></span>
+            <span class="gx-palette__section" th:text="#{${section.labelKey}}"></span>
+          </a>
+        </li>
+      </th:block>
+    </ul>
+    <p class="gx-palette__empty" hidden th:text="#{nav.search.empty}"></p>
+    <div class="gx-palette__foot" th:text="#{nav.search.hint}"></div>
+  </dialog>
+
+  <!-- Personal settings (ids are used by /personal-settings.js) -->
+  <dialog th:if="${userName != null}" id="personalSettingsDialog" class="gx gx-modal" aria-labelledby="personalSettingsTitle">
+    <div class="gx-modal__head">
+      <h2 id="personalSettingsTitle" class="gx-modal__title" th:text="#{personalSettings.title}">Personal settings</h2>
+      <button type="button" id="personalSettingsClose" class="gx-iconbtn" th:title="#{common.close}" th:aria-label="#{common.close}">
+        <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+      </button>
+    </div>
+    <div class="gx-modal__body">
+      <section>
+        <h3 class="gx-fieldset__title" th:text="#{personalSettings.language}">Display language</h3>
+        <div class="gx-langpicker">
+          <a th:each="lang : ${@i18n.languages()}" th:href="'?lang=' + ${lang.code}" th:attr="data-gx-lang=${lang.code}"
+             th:lang="${lang.code}" th:aria-current="${lang.active} ? 'true'" th:text="${lang.nativeName}"></a>
+        </div>
+        <p class="gx-hint" id="personalSettingsLanguageHint" th:text="#{personalSettings.languageHint}">Your choice is saved to your profile and also used for e-mails sent to you.</p>
+      </section>
+      <section>
+        <h3 class="gx-fieldset__title" id="personalSettingsThemeTitle" th:text="#{theme.appearance}">Appearance</h3>
+        <div class="gx-segmented" id="personalSettingsTheme" role="group" aria-labelledby="personalSettingsThemeTitle">
+          <button type="button" class="gx-segmented__btn" data-gx-theme-set="system" aria-pressed="false" th:text="#{theme.system}">System</button>
+          <button type="button" class="gx-segmented__btn" data-gx-theme-set="light" aria-pressed="false" th:text="#{theme.light}">Light</button>
+          <button type="button" class="gx-segmented__btn" data-gx-theme-set="dark" aria-pressed="false" th:text="#{theme.dark}">Dark</button>
+        </div>
+        <p class="gx-hint" id="personalSettingsThemeHint" th:text="#{theme.hint}">Applies to this browser only. "System" follows the setting of your device.</p>
+      </section>
+      <section id="personalSettingsForm" th:attr="data-csrf-header=${_csrf.headerName},data-csrf-token=${_csrf.token}">
+        <h3 class="gx-fieldset__title" th:text="#{personalSettings.email}">E-mail notifications</h3>
+        <label class="gx-check-row">
+          <input type="checkbox" id="mailForNewTasks" name="mailForNewTasks" disabled>
+          <span th:text="#{personalSettings.mailForNewTasks}">Mail me for new tasks</span>
+        </label>
+        <p id="personalSettingsStatus" class="gx-status-text" role="status" aria-live="polite"></p>
+      </section>
     </div>
   </dialog>
-  <!-- Session expiry warning overlay -->
-  <div id="sessionExpiryOverlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="sessionExpiryTitle">
-    <div id="sessionExpiryPopup">
-      <h3 id="sessionExpiryTitle">&#9888; Session Expiring</h3>
-      <p>Your session will expire in <span id="sessionExpiryCountdown" class="session-expiry-countdown">--</span> seconds.</p>
-      <p class="session-expiry-hint">Any unsaved changes may be lost.</p>
-      <button type="button" class="btn-submit" onclick="window._sessionTimer && window._sessionTimer.keepSession()">Keep Session</button>
+
+  <!-- Session expiry warning (visibility controlled by /session-timer.js) -->
+  <div id="sessionExpiryOverlay" class="gx gx-session-overlay" role="alertdialog" aria-modal="true" aria-labelledby="sessionExpiryTitle">
+    <div class="gx-alertdialog">
+      <span class="gx-alertdialog__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-clock"/></svg></span>
+      <h3 id="sessionExpiryTitle" class="gx-alertdialog__title" th:text="#{session.expiring.title}">Session expiring</h3>
+      <p>
+        <span th:text="#{session.expiring.prefix}"></span>
+        <span id="sessionExpiryCountdown" class="session-expiry-countdown">--</span>
+        <span th:text="#{session.expiring.suffix}"></span>
+      </p>
+      <p th:text="#{session.expiring.hint}"></p>
+      <button type="button" class="gx-btn gx-btn--primary" onclick="window._sessionTimer && window._sessionTimer.keepSession()"
+              th:text="#{session.keep}">Keep session</button>
     </div>
   </div>
-  <script src="/general.js"></script>
-  <script src="/authorization.js"></script>
-  <script src="/session-timer.js"></script>
-  <script src="/personal-settings.js"></script>
-  <script>
-    // Click-based dropdown toggle
-    document.querySelectorAll('.dropdown-button').forEach(function(btn) {
-      btn.addEventListener('click', function(e) {
-        e.stopPropagation();
-        var content = this.parentElement.querySelector('.dropdown-content');
-        var isOpen = content.classList.contains('open');
-        document.querySelectorAll('.dropdown-content.open').forEach(function(d) { d.classList.remove('open'); });
-        if (!isOpen) content.classList.add('open');
-      });
-    });
-    document.addEventListener('click', function() {
-      document.querySelectorAll('.dropdown-content.open').forEach(function(d) { d.classList.remove('open'); });
-    });
-  </script>
+
+  <th:block th:if="${userName != null}">
+    <script th:src="@{/ui/authorization.js(v=${appVersion})}"></script>
+    <script th:src="@{/ui/session-timer.js(v=${appVersion})}"></script>
+    <script th:src="@{/ui/personal-settings.js(v=${appVersion})}"></script>
+  </th:block>
+  <script th:src="@{/ui/gx-shell.js(v=${appVersion})}"></script>
 </div>

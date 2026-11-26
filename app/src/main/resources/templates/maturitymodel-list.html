@@ -1,70 +1,83 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title>Maturity Model List</title>
     <meta charset="UTF-8">
-    <th:block th:replace="~{navigation :: navHead}"></th:block></head>
-<body>
-    <div th:replace="~{navigation :: mainNav}"></div>
-    <div class="container">
-        <h1 class="page-title">Maturity Models</h1>
-        <a href="/maturitymodel/edit" class="btn-action">Create New Maturity Model</a>
-        <div style="margin-top:1.5em;">
-            <table class="table card">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{maturityModels.pageTitle}">Maturity models</title>
+    <th:block th:replace="~{navigation :: navHead}"></th:block>
+</head>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
+
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{maturityModels.pageTitle}">Maturity models</h1>
+            <p class="gx-page-header__subtitle" th:text="#{maturityModels.subtitle}">Maturity models group the maturity answers used to rate controls.</p>
+        </div>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--primary" href="/maturitymodel/edit">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{maturityModels.action.create}">Create maturity model</span>
+            </a>
+        </div>
+    </header>
+
+    <section class="gx-card" aria-labelledby="maturityModelsTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="maturityModelsTitle" th:text="#{maturityModels.list.title}">Defined maturity models</h2>
+            </div>
+            <span class="gx-toolbar__meta" th:text="#{maturityModels.count(${#lists.size(maturityModels)})}"></span>
+        </div>
+
+        <div th:if="${#lists.isEmpty(maturityModels)}" class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-gauge"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{maturityModels.empty.title}">No maturity models defined yet</h3>
+            <p th:text="#{maturityModels.empty.text}">Create a maturity model to rate controls.</p>
+            <a class="gx-btn gx-btn--primary" href="/maturitymodel/edit" th:text="#{maturityModels.empty.action}">Create the first maturity model</a>
+        </div>
+
+        <div th:if="${not #lists.isEmpty(maturityModels)}" class="gx-table-wrap">
+            <table class="gx-table" id="maturityModelsTable" data-gx-sortable>
+                <caption class="gx-sr-only" th:text="#{maturityModels.list.title}">Defined maturity models</caption>
                 <thead>
                     <tr>
-                        <th>Name</th>
-                        <th>Description</th>
-                        <th>Security Catalog</th>
-                        <th>Edit</th>
-                        <th>Delete</th>
+                        <th scope="col" data-sort="text" th:text="#{maturityModels.col.name}">Name</th>
+                        <th scope="col" data-sort="text" th:text="#{maturityModels.col.description}">Description</th>
+                        <th scope="col" data-sort="text" th:text="#{maturityModels.col.catalog}">Security catalog</th>
+                        <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
                     </tr>
                 </thead>
                 <tbody>
-                <tr th:each="model : ${maturityModels}">
-                    <td th:text="${model.name}"></td>
-                    <td th:text="${model.description}"></td>
-                    <td th:text="${model.securityCatalog != null ? model.securityCatalog.name : '-'}"></td>
-                    <td><a th:href="@{'/maturitymodel/edit/' + ${model.id}}" class="btn-edit">Edit</a></td>
-                    <td>
-                        <button type="button" class="btn-danger"
-                            th:data-id="${model.id}"
-                            th:data-name="${model.name}"
-                            onclick="openDeleteModal(this)">Delete</button>
-                    </td>
-                </tr>
+                    <tr th:each="model : ${maturityModels}">
+                        <td class="gx-table__primary" th:text="${model.name}"></td>
+                        <td th:text="${model.description}"></td>
+                        <td th:text="${model.securityCatalog != null ? model.securityCatalog.name : '—'}"></td>
+                        <td class="gx-table__actions">
+                            <a class="gx-btn gx-btn--ghost gx-btn--sm" th:href="@{'/maturitymodel/edit/' + ${model.id}}"
+                               th:aria-label="#{maturityModels.action.editNamed(${model.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>
+                                <span th:text="#{common.edit}">Edit</span>
+                            </a>
+                            <form method="post" th:action="@{'/maturitymodel/delete/' + ${model.id}}"
+                                  data-gx-confirm-danger
+                                  th:data-gx-confirm="#{maturityModels.delete.text(${model.name})}"
+                                  th:data-gx-confirm-title="#{maturityModels.delete.title}"
+                                  th:data-gx-confirm-label="#{common.delete}">
+                                <button type="submit" class="gx-btn gx-btn--danger-ghost gx-btn--sm"
+                                        th:aria-label="#{maturityModels.action.deleteNamed(${model.name})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                                    <span th:text="#{common.delete}">Delete</span>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
                 </tbody>
             </table>
         </div>
-    </div>
-
-    <!-- Delete Confirmation Modal -->
-    <div id="maturityDeleteModal" class="modal-bg" style="display:none;">
-        <div class="modal-popup-confirmation">
-            <h3>Delete Maturity Model?</h3>
-            <p>Are you sure you want to delete <strong id="maturityDeleteName"></strong>?</p>
-            <p>This action cannot be undone.</p>
-            <div class="modal-btn-row">
-                <button type="button" class="btn-cancel" onclick="closeDeleteModal()">Cancel</button>
-                <form id="maturityDeleteForm" method="post" style="display:inline;">
-                    <button type="submit" class="btn-danger">Delete</button>
-                </form>
-            </div>
-        </div>
-    </div>
-
-    <script>
-        function openDeleteModal(btn) {
-            var id = btn.getAttribute('data-id');
-            var name = btn.getAttribute('data-name');
-            document.getElementById('maturityDeleteName').textContent = name;
-            document.getElementById('maturityDeleteForm').action = '/maturitymodel/delete/' + id;
-            document.getElementById('maturityDeleteModal').style.display = 'flex';
-        }
-        function closeDeleteModal() {
-            document.getElementById('maturityDeleteModal').style.display = 'none';
-        }
-    </script>
+    </section>
+</main>
 </body>
 </html>
