@@ -42,10 +42,15 @@
     if (q.kind === 'BOOLEAN') return false;
     if (q.kind === 'ENTITY_LIST') return [];
     if (q.kind === 'TEXT') return '';
+    if (q.kind === 'RECIPIENTS') return { users: [], emails: [] };
+    if (q.kind === 'EMAIL_CONTENT') return { source: 'AI', purpose: 'assessment' };
+    if (q.kind === 'CHOICE') return q.options && q.options.length ? q.options[0].value : null;
     return null;
   }
 
   function initialValue(q) {
+    if (q.kind === 'RECIPIENTS' || q.kind === 'EMAIL_CONTENT') return q.default != null ? q.default : emptyValue(q);
+    if (q.kind === 'CHOICE') return q.default != null ? String(q.default) : emptyValue(q);
     if (q.mode !== 'DEFAULT' || q.default == null) return emptyValue(q);
     if (q.kind === 'BOOLEAN') return q.default === true;
     if (q.kind === 'ENTITY_LIST') return q.default.map(Number);
@@ -175,6 +180,14 @@
         requestClose();
         return;
       }
+      // in a text area Enter is a line break; Ctrl+Enter continues
+      if (event.target && event.target.tagName === 'TEXTAREA') {
+        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.repeat) {
+          event.preventDefault();
+          next();
+        }
+        return;
+      }
       if (event.key !== 'Enter' || event.ctrlKey || event.altKey || event.metaKey) return;
       var target = event.target;
       if (event.shiftKey) {
@@ -258,6 +271,10 @@
       S.wizard.questions.forEach(function (q) {
         var key = qkey(q);
         var value = S.values[key];
+        if (q.kind === 'RECIPIENTS' || q.kind === 'EMAIL_CONTENT' || q.kind === 'CHOICE') {
+          (answers[q.step] = answers[q.step] || {})[q.field] = value;
+          return;
+        }
         if (!S.touched[key] && JSON.stringify(value) === JSON.stringify(initialValue(q))) return;
         var send = value;
         if (q.kind === 'TEXT') send = String(value).trim();
@@ -324,11 +341,13 @@
       var control = GX.macroFields.create(q, {
         labelId: heading.id,
         switchText: t('macroUi.wizard.yes', 'Yes'),
-        onPicked: function () { window.setTimeout(function () { nextButton.focus(); }, 60); }
+        onPicked: function () { window.setTimeout(function () { nextButton.focus(); }, 60); },
+        draft: q.kind === 'EMAIL_CONTENT' ? function (purpose) { return draftEmail(q, purpose); } : undefined,
+        sampleName: q.kind === 'EMAIL_CONTENT' ? function () { return sampleRecipientName(q.step); } : undefined
       });
       S.control = control;
       var host = el('div', 'gx-field');
-      if (q.lookup === 'orgUnits' || q.lookup === 'users') {
+      if (q.lookup === 'orgUnits' || q.lookup === 'users' || q.kind === 'RECIPIENTS') {
         control.root.setAttribute('role', 'group');
         control.root.setAttribute('aria-labelledby', heading.id);
       }
@@ -346,7 +365,7 @@
       body.appendChild(host);
       body.appendChild(el('p', 'gx-hint gx-wizard__keys', t('macroUi.wizard.keys', 'Enter: next \u00B7 Shift+Enter: back \u00B7 Esc: cancel')));
       control.describedBy(help.id + ' ' + error.id);
-      if (q.required && control.focusEl.tagName !== 'BUTTON') control.focusEl.setAttribute('aria-required', 'true');
+      if (q.required && control.focusEl.tagName !== 'BUTTON' && q.kind !== 'EMAIL_CONTENT') control.focusEl.setAttribute('aria-required', 'true');
 
       var dependencies = {};
       (q.dependsOn || []).forEach(function (field) { dependencies[field] = true; });
@@ -365,10 +384,45 @@
         if (control.focusEl.hasAttribute('data-confirmed')) control.focusEl.removeAttribute('data-confirmed');
       });
       if (S.errors[key]) { showError(error, S.errors[key]); delete S.errors[key]; }
+      if (q.kind === 'EMAIL_CONTENT') {
+        // a fixed source stays; an AI text is drafted as soon as the page is shown
+        if (q.mode === 'FIXED') control.lockSource(true);
+        control.autoDraft();
+      }
       control.focusEl.focus();
     }
 
+    /* The AI draft of the e-mail text for the assessment the current answers would create. */
+    function draftEmail(q, purpose) {
+      return GX.macroApi.request(base + '/email-draft', { json: { step: q.step, purpose: purpose, answers: buildAnswers().answers } });
+    }
+
+    /* The first recipient's name for the example under the e-mail text (when the wizard knows one). */
+    function sampleRecipientName(step) {
+      var key = step + ':recipients';
+      var value = Object.prototype.hasOwnProperty.call(S.values, key) ? S.values[key] : null;
+      var labels = S.labels[key] || {};
+      if (!value) {
+        var fixed = S.wizard.fixed.filter(function (f) { return f.step === step && f.field === 'recipients'; })[0];
+        value = fixed ? fixed.value : null;
+        labels = fixed && fixed.labels ? fixed.labels : {};
+      }
+      if (!value) return '';
+      if (value.users && value.users.length && labels[value.users[0]]) return labels[value.users[0]];
+      var named = (value.emails || []).filter(function (p) { return p.name; })[0];
+      return named ? named.name : '';
+    }
+
     function helpText(q) {
+      if (q.kind === 'RECIPIENTS') {
+        return t('macroUi.wizard.help.recipients', 'The people who get the e-mail. Registered users can get the internal or the external link, other people only the external link.');
+      }
+      if (q.kind === 'EMAIL_CONTENT') {
+        return t('macroUi.wizard.help.content', 'Every recipient gets an own e-mail. Press Ctrl+Enter in the text to continue.');
+      }
+      if (q.kind === 'CHOICE') {
+        return t('macroUi.wizard.help.link', 'The internal link needs a login. The external link works without a login (direct access).');
+      }
       if (q.field === 'name') {
         // the server flags the fields that accept placeholders (q.placeholders === true); the tokens are fixed syntax
         var list = q.placeholders ? PLACEHOLDERS.join(' ') : '';
@@ -411,6 +465,11 @@
       if (current.type === 'summary') { finish(); return; }
       var q = current.q;
       var error = body.querySelector('#' + id + 'Error');
+      if (q.kind === 'EMAIL_CONTENT' && S.control && !S.control.hasDraft()) {
+        showError(error, [t('macroUi.wizard.draftMissing', 'The preview of the text is not ready yet. Wait for it or generate it, then continue.')]);
+        S.control.focusEl.focus();
+        return;
+      }
       setBusy(true);
       previewRequest().then(function (preview) {
         setBusy(false);
@@ -630,6 +689,15 @@
           }
           section.appendChild(field);
           if (!first) first = copy;
+        } else if (step.type === 'SEND_EMAIL') {
+          var sent = Number(data.sent || 0);
+          var total = Number(data.recipientCount || 0);
+          var failed = data.failed || [];
+          section.appendChild(el('p', null, t('macroUi.result.emailSent', '{0} of {1} e-mails were sent.', [sent, total])));
+          if (failed.length) {
+            var items = failed.map(function (entry) { return el('li', null, entry); });
+            section.appendChild(alertBox('danger', t('macroUi.result.emailFailed', 'These e-mails could not be sent. The assessment was created anyway.'), items));
+          }
         }
         body.appendChild(section);
       });

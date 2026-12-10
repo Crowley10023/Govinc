@@ -1,8 +1,8 @@
 # Macros - user help
 
-A macro is a named shortcut for a frequent task. It stores values for the fields of the task, and asks you only for the rest. The
-first step type is *create an assessment*. Macros are global: every macro is available to everybody who is allowed to perform all of
-its steps.
+A macro is a named shortcut for a frequent task. It stores values for the fields of the task, and asks you only for the rest. Step
+types are *create an assessment*, *create direct link* and *send e-mail*. Macros are global: every macro is available to everybody who
+is allowed to perform all of its steps.
 
 ## Running a macro
 
@@ -15,10 +15,13 @@ Macros are shown in the section **Macros** of the landing page (above *My tasks*
    entered something). In a multiple selection the first `Enter` confirms the selection, the second one moves on. The page number
    ("Step x of n") is announced to screen readers.
 4. The last page is a **summary** of all values, including the fixed ones. **Create** runs the macro.
-5. The result page links to the new assessment and, if the macro creates one, shows the direct link with a copy button.
+5. The result page links to the new assessment and, if the macro creates one, shows the direct link with a copy button. If the macro
+   sent e-mails it shows how many were sent and lists the addresses that could not be reached.
 
 All steps of a run are executed in **one transaction**: either everything is created or nothing. If a step fails, nothing is left
-behind and the wizard shows the reason.
+behind and the wizard shows the reason. E-mails are the exception by nature: they are sent **after** everything has been saved
+(so no e-mail is sent for an assessment that was not created), and a delivery error afterwards does not undo the macro; it is
+shown on the result page.
 
 ## Choosing and ordering your macros
 
@@ -38,24 +41,44 @@ the API is refused. The rights are checked again when the macro is started. A ma
 invalid. Search, state filter and sortable columns work like in the organisation unit list. Delete removes the macro from all
 personal selections.
 
-The editor has name (unique), description, icon and the *Active* switch, and an ordered list of 1 to 10 steps (add, remove, move).
-For every field of a step you choose a mode:
+The editor has name (unique), description, icon and the *Active* switch, the optional **Interviewees** (see below) and an ordered
+list of 1 to 10 steps (add, remove, move). For every field of a step you choose a mode:
 
 | Mode | In the wizard |
 | --- | --- |
 | **Fixed** | The value is set and the field is not asked (it is shown in the summary). |
 | **Default** | The value is pre-filled and can be changed. |
 | **Ask** | No value, the field is asked. |
+| **Empty** | Only for optional fields: no value and not asked (the summary shows a dash). It works independent of the other fields, also when the catalog or the organisation unit is asked. |
 
 Step types:
 
 - **Create assessment** - fields: name, security catalog, organisation unit, compliance check, predecessor, guide visible in the
   direct view, organisational services, users. Name, catalog and organisation unit are required (fixed, default or ask). A fixed
-  compliance check needs a fixed catalog; a fixed predecessor needs a fixed catalog and organisation unit. The compliance check must
-  belong to the catalog, the predecessor to the same catalog and organisation unit.
+  compliance check needs a fixed catalog; a fixed predecessor needs a fixed catalog and organisation unit - if you do not want
+  a value, set the field to *Empty*. The compliance check must belong to the catalog, the predecessor to the same catalog and
+  organisation unit.
 - **Create direct link** - creates the direct link of the assessment made by the latest *Create assessment* step; optional lifetime
   in days (1 to 365, default: the configured lifetime). It can only follow a *Create assessment* step and needs the right to create
   URLs.
+- **Send e-mail** - sends the invitation e-mail for the assessment made by the latest *Create assessment* step (same right as the
+  *Send e-mail* dialog of the assessment). It needs your own e-mail address as sender and a configured mail server. Fields:
+  - *Recipients*: **Automatic** sends to the interviewees of the macro, nothing is asked; **Ask the user** asks in the wizard and
+    proposes the interviewees.
+  - *Link in the e-mail*: the **internal** link (login required, only for registered users) or the **external** link (direct access;
+    it is created if the assessment has none). People who are not registered users can only get the external link. After sending
+    the external link, free addresses are recorded as external interviewees of the assessment, as in the e-mail dialog.
+  - *E-mail text*: **let the AI write it** (kind: *Interviewee assessment* or *Security review*) - the wizard shows the draft as an
+    editable preview before anything is sent - or **write the text yourself** (in the macro, or asked in the wizard).
+
+  The text is plain text. These placeholders are replaced separately for every recipient: `{recipientName}` (the name of the
+  person; a neutral word if no name is known), `{assessmentName}`, `{assessmentLink}` (a link to the assessment; added at the end
+  if you do not use it) and `{senderName}`. Every recipient gets an own e-mail. A password of the external link is added to the mail.
+
+**Interviewees** are the people an *automatic* e-mail step sends to (and the proposal of an *ask the user* step). Add registered users
+with the picker and other people one per line as `address` or `Name <address>`; at most 100. An automatic e-mail step needs at least
+one interviewee, and with the internal link all of them must be registered users. A deleted interviewee user makes the macro
+invalid.
 
 The assessment name preset may contain the placeholders `{date}` (ISO date), `{year}`, `{month}`, `{orgUnit}`, `{catalog}` and
 `{user}` (the person who runs the macro), for example `ISO 27001 {year} - {orgUnit}`. Other text in braces is refused. Values are

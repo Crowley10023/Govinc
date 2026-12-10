@@ -1,13 +1,17 @@
 package com.govinc.macro.web;
 
 import com.govinc.macro.model.Macro;
+import com.govinc.macro.model.MacroStepType;
 import com.govinc.macro.service.MacroDraft;
+import com.govinc.macro.service.MacroEmailService;
 import com.govinc.macro.service.MacroLookupService;
 import com.govinc.macro.service.MacroRequestException;
 import com.govinc.macro.service.MacroRunService;
 import com.govinc.macro.service.MacroService;
+import com.govinc.macro.step.EmailContent;
 import com.govinc.macro.step.MacroIssue;
 import com.govinc.macro.step.MacroLookup;
+import com.govinc.macro.step.ResolvedStep;
 import com.govinc.macro.step.StepResult;
 import com.govinc.user.User;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,6 +55,8 @@ public class MacroController {
     private MacroRunService runService;
     @Autowired
     private MacroLookupService lookupService;
+    @Autowired
+    private MacroEmailService emailTexts;
 
     // ---------------------------------------------------------------- manage (ADMIN, ISM)
 
@@ -155,6 +161,39 @@ public class MacroController {
         support.requireUser();
         runService.accessible(id);
         return mapper.preview(runService.preview(id, parser.answers(body)));
+    }
+
+    /**
+     * The AI draft of the e-mail text of a {@code SEND_EMAIL} step (the preview of the wizard): subject and plain text
+     * with the placeholders, written for the assessment the answers would create. Nothing is created or sent.
+     */
+    @PostMapping(value = "/{id}/email-draft", produces = MediaType.APPLICATION_JSON_VALUE)
+    public Map<String, Object> emailDraft(@PathVariable Long id, @RequestBody String body) {
+        support.requireUser();
+        Macro macro = runService.accessible(id);
+        MacroRequestParser.EmailDraftRequest request = parser.emailDraft(body);
+        boolean emailStep = macro.getSteps().stream()
+                .anyMatch(s -> s.getPosition() == request.step() && s.getType() == MacroStepType.SEND_EMAIL);
+        if (!emailStep) {
+            throw new MacroRequestException(MacroRequestException.Kind.INVALID, "macro.error.requestMalformed");
+        }
+        String purpose = EmailContent.PURPOSE_CHECKING.equals(request.purpose()) ? EmailContent.PURPOSE_CHECKING : EmailContent.PURPOSE_ASSESSMENT;
+        String assessmentName = macro.getName();
+        String catalogName = "";
+        for (ResolvedStep step : runService.preview(id, request.answers()).steps()) {
+            if (step.type() == MacroStepType.CREATE_ASSESSMENT && step.position() < request.step()) {
+                Object name = step.values().get("name");
+                assessmentName = name == null ? assessmentName : name.toString();
+                catalogName = step.values().get("catalog") instanceof Long catalogId
+                        ? lookupService.label(MacroLookup.CATALOG, catalogId).orElse("") : "";
+            }
+        }
+        MacroEmailService.Draft draft = emailTexts.draft(purpose, assessmentName, catalogName);
+        Map<String, Object> json = new LinkedHashMap<>();
+        json.put("subject", draft.subject());
+        json.put("body", draft.body());
+        json.put("purpose", purpose);
+        return json;
     }
 
     /** Runs all steps in one transaction: either everything is created or nothing. */

@@ -16,6 +16,11 @@ Date: 2026-12-10. Change request: [CR-007](CR-007-macros-and-assessment-improvem
 
 User help: [macros](../../app/src/main/resources/static/docs/macros.md), [AI summary prompt](../../app/src/main/resources/static/docs/ai-summary-prompt.md), [statistics](../../app/src/main/resources/static/docs/statistics.md), [assessment details](../../app/src/main/resources/static/docs/assessment-details.md), [team leaders](../../app/src/main/resources/static/docs/team-leaders.md), [security processes](../../app/src/main/resources/static/docs/security-processes.md).
 
+## Amendment (2026-12-10): macros can send e-mails
+- A macro can contain the step **Send e-mail** and has the option **Interviewees** (registered users and freely entered people). The recipients are either *automatic* (the interviewees) or *asked* in the wizard (proposal: the interviewees). The text is written by the **AI with an editable preview** (placeholder `{recipientName}` for the name of each recipient) or by a person. Mails are sent per recipient **after the macro has been saved**; delivery errors are shown on the result page and do not undo the macro. API: step type `SEND_EMAIL`, `interviewees` in the macro draft/detail, `POST /api/macros/{id}/email-draft`; see the appendix of the CR.
+- Optional fields of *Create assessment* (predecessor, compliance check, organisational services, ...) can be set to **Empty** in the editor, independent of the catalog and the organisation unit.
+- Tests: `MacroEmailStepTest` (15), `macros-email.spec.ts` (4, with an SMTP server inside the spec). No new key outside the five bundles; the German, French, Spanish and Czech texts are written by hand like the rest of this CR.
+
 ## Upgrade notes (behaviour changes)
 - **Seeded process.** On the first start the process "Assessment ready for review" is created once (marker in the general configuration; not re-created when deleted or changed), owner = the first administrator; without an administrator it is created inactive and must be activated once. It creates the same task and mail as before, but **asynchronously after the status change** and subject to the process limits (`app.process.max-runs-per-entity-hour`). With `app.process.enabled=false`, the kill switch, or the process deactivated, **no review task is created** (documented in the help and in `application.properties`). The process action *Create task* got the options *creator* and localised text keys for this.
 - **Manual process start removed.** `POST /api/process-definitions/{id}/run` and `TriggerEvent.MANUAL` are gone (the enum value stays deprecated for reading). Definitions with a manual trigger are shown as invalid, cannot be activated, and active ones are set inactive on start (logged).
@@ -27,12 +32,12 @@ User help: [macros](../../app/src/main/resources/static/docs/macros.md), [AI sum
 - Assessment creation is now one transaction (`AssessmentCreationService`); the created event is delivered after the commit of the whole creation.
 
 ## Quality
-- Java: 903 tests (778 before the change request, 819 after the characterization tests, +84), 0 failures, 0 skipped; `MessageBundleConsistencyTest` green. Characterization tests were written first for assessment creation, AI summaries, user leadership and the statistics API; existing tests that had to change (removed or intentionally changed behaviour) are listed with the reason in the todo notes of the CR.
+- Java: 903 tests before the amendment, **918** after it (778 before the change request, 819 after the characterization tests), 0 failures, 0 skipped; `MessageBundleConsistencyTest` green. Characterization tests were written first for assessment creation, AI summaries, user leadership and the statistics API; existing tests that had to change (removed or intentionally changed behaviour) are listed with the reason in the todo notes of the CR.
 - Security review (C7-71): macros (authorization, IDOR, preset injection, transaction, CSRF), catalog prompt and HTML sanitising, URL rendering, user form take-over; one finding fixed (non-http(s) external access URL could be rendered as a link target), see the CR.
 - e2e: full suite against the dev-seed instance: 167 passed, 2 skipped (environment-gated), 0 failed; new specs `macros.spec.ts`, `catalog-ai-prompt.spec.ts`, `statistics-catalog-kpis.spec.ts`, `users-team-leader.spec.ts`; `a11y.spec.ts`, `public-direct.spec.ts`, `assessment-details.spec.ts`, `aria-snapshots.spec.ts`, `process-editor.spec.ts` extended or adapted.
 
 ## Known limits
-- Macros: no personal macros, no further step types (send e-mail, assign interviewees, campaigns), no scheduling.
+- Macros: no personal macros, no further step types (assign interviewees, campaigns), no scheduling.
 - The full restore of an old backup with the removed `summary_prompt` is covered on the selective import path only (the restore code needs MariaDB; H2 cannot run `SHOW CREATE TABLE`).
 - MariaDB was not available for the check that no unique index on `org_unit.leader_id` remains; the entity has none and the old migration drops the index by looking it up.
 - The AI summary prompt of a catalog can be written by everybody who may edit catalogs; it only replaces the instruction (the data is delimited and the output is sanitised), it is not a confidentiality boundary against catalog editors.

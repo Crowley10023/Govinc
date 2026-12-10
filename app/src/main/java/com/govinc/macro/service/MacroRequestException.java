@@ -10,7 +10,7 @@ import java.util.List;
  */
 public class MacroRequestException extends RuntimeException {
 
-    public enum Kind { NOT_FOUND, CONFLICT, FORBIDDEN, INVALID, UNPROCESSABLE }
+    public enum Kind { NOT_FOUND, CONFLICT, FORBIDDEN, INVALID, UNPROCESSABLE, UNAVAILABLE }
 
     private final Kind kind;
     private final String messageKey;

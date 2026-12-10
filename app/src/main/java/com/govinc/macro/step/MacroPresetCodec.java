@@ -35,9 +35,18 @@ public class MacroPresetCodec {
 
     public MacroPresetCodec() {
         JsonFactory factory = JsonFactory.builder()
-                .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(6).maxStringLength(2_000).build())
+                .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(6).maxStringLength(8_000).build())
                 .build();
         mapper = new ObjectMapper(factory).configure(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, true);
+    }
+
+    /** Reads a stored auxiliary document (the interviewees of a macro) with the same bounds; malformed = {@link MacroPresetException}. */
+    public JsonNode readTree(String json) {
+        try {
+            return mapper.readTree(json);
+        } catch (Exception e) {
+            throw new MacroPresetException("macro.validation.recipientsShape");
+        }
     }
 
     public StepPresets parse(String json) {

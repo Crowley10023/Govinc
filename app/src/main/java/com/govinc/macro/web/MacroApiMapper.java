@@ -7,16 +7,22 @@ import com.govinc.macro.model.Macro;
 import com.govinc.macro.model.MacroStep;
 import com.govinc.macro.model.MacroStepType;
 import com.govinc.macro.service.LandingMacroService;
+import com.govinc.macro.service.MacroEmailService;
 import com.govinc.macro.service.MacroLookupService;
 import com.govinc.macro.service.MacroRunService;
 import com.govinc.macro.service.MacroService;
+import com.govinc.macro.step.EmailContent;
 import com.govinc.macro.step.FieldPreset;
 import com.govinc.macro.step.MacroFieldDef;
 import com.govinc.macro.step.MacroFieldMode;
+import com.govinc.macro.step.MacroFieldType;
 import com.govinc.macro.step.MacroIcons;
 import com.govinc.macro.step.MacroIssue;
+import com.govinc.macro.step.MacroLookup;
 import com.govinc.macro.step.MacroNamePlaceholders;
 import com.govinc.macro.step.MacroPresetCodec;
+import com.govinc.macro.step.MacroPresetException;
+import com.govinc.macro.step.MacroRecipients;
 import com.govinc.macro.step.MacroStepHandler;
 import com.govinc.macro.step.MacroStepHandlers;
 import com.govinc.macro.step.ResolvedStep;
@@ -124,7 +130,28 @@ public class MacroApiMapper {
             steps.add(stepJson);
         }
         json.put("steps", steps);
+        MacroRecipients.Recipients interviewees = interviewees(macro);
+        json.put("interviewees", interviewees.toJson());
+        json.put("intervieweeLabels", userLabels(interviewees));
         return json;
+    }
+
+    private MacroRecipients.Recipients interviewees(Macro macro) {
+        JsonNode stored = readTree(macro.getIntervieweesJson());
+        try {
+            return stored == null ? MacroRecipients.Recipients.EMPTY : MacroRecipients.parse(stored);
+        } catch (MacroPresetException e) {
+            return MacroRecipients.Recipients.EMPTY;
+        }
+    }
+
+    /** User id to name (null = the user no longer exists) for the registered recipients. */
+    private Map<String, String> userLabels(MacroRecipients.Recipients recipients) {
+        Map<String, String> labels = new LinkedHashMap<>();
+        for (Long id : recipients.userIds()) {
+            labels.put(String.valueOf(id), lookups.label(MacroLookup.USER, id).orElse(null));
+        }
+        return labels;
     }
 
     private JsonNode readTree(String json) {
@@ -137,6 +164,13 @@ public class MacroApiMapper {
 
     /** Entity id to label (null label = the entity no longer exists); null for fields without entities. */
     private Map<String, String> labels(MacroFieldDef def, JsonNode value) {
+        if (def.type() == MacroFieldType.RECIPIENTS) {
+            try {
+                return value == null || value.isNull() ? null : userLabels(MacroRecipients.parse(value));
+            } catch (MacroPresetException e) {
+                return null;
+            }
+        }
         if (def.lookup() == null || value == null || value.isNull()) {
             return null;
         }
@@ -170,11 +204,16 @@ public class MacroApiMapper {
         limits.put("maxPresetBytes", MacroPresetCodec.MAX_BYTES);
         limits.put("maxTextLength", 255);
         limits.put("maxListEntries", 200);
+        limits.put("maxInterviewees", MacroRecipients.MAX_ENTRIES);
+        limits.put("maxEmailSubjectLength", EmailContent.MAX_SUBJECT);
+        limits.put("maxEmailBodyLength", EmailContent.MAX_BODY);
+        limits.put("maxPersonNameLength", MacroRecipients.MAX_NAME);
         json.put("limits", limits);
         json.put("presetSchemaVersion", MacroPresetCodec.SCHEMA_VERSION);
         json.put("modes", Arrays.stream(MacroFieldMode.values()).map(Enum::name).toList());
         json.put("icons", MacroIcons.ALLOWED);
         json.put("placeholders", MacroNamePlaceholders.NAMES.stream().map(n -> "{" + n + "}").toList());
+        json.put("emailPlaceholders", MacroEmailService.PLACEHOLDERS.stream().map(n -> "{" + n + "}").toList());
         List<Map<String, Object>> types = new ArrayList<>();
         for (MacroStepType type : MacroStepType.values()) {
             MacroStepHandler handler = handlers.get(type);
@@ -202,6 +241,13 @@ public class MacroApiMapper {
         json.put("required", def.required());
         json.put("dependsOn", presets == null ? def.dependsOn() : handlers.get(type).dependencies(def, presets));
         json.put("placeholders", def.placeholders());
+        json.put("modes", def.modes().stream().map(Enum::name).toList());
+        json.put("options", def.options().stream().map(option -> {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("value", option);
+            entry.put("label", msg.get("macro.option." + type + "." + def.name() + "." + option));
+            return entry;
+        }).toList());
         return json;
     }
 
@@ -219,6 +265,7 @@ public class MacroApiMapper {
         json.put("steps", macro.getSteps().stream().map(this::stepHeader).toList());
         List<Map<String, Object>> questions = new ArrayList<>();
         List<Map<String, Object>> fixed = new ArrayList<>();
+        MacroRecipients.Recipients interviewees = interviewees(macro);
         for (MacroStep step : macro.getSteps()) {
             MacroStepHandler handler = handlers.get(step.getType());
             StepPresets presets = codec.parse(step.getPresetsJson());
@@ -230,13 +277,22 @@ public class MacroApiMapper {
                 field.put("type", step.getType().name());
                 field.put("mode", mode.name());
                 JsonNode value = preset == null || !preset.hasValue() ? null : preset.value();
-                if (mode == MacroFieldMode.FIXED) {
-                    field.put("value", value);
-                    field.put("labels", labels(def, value));
+                if (mode == MacroFieldMode.FIXED && !handler.askedWhenFixed(def, preset)) {
+                    boolean recipients = def.type() == MacroFieldType.RECIPIENTS;
+                    JsonNode fixedValue = recipients ? (interviewees.isEmpty() ? null : interviewees.toJson()) : value;
+                    field.put("value", fixedValue);
+                    field.put("labels", labels(def, fixedValue));
                     fixed.add(field);
+                } else if (def.type() == MacroFieldType.RECIPIENTS) {
+                    // asked: the interviewees of the macro are the proposal
+                    JsonNode proposal = interviewees.isEmpty() ? null : interviewees.toJson();
+                    field.put("default", proposal);
+                    field.put("defaultLabels", labels(def, proposal));
+                    questions.add(field);
                 } else {
-                    field.put("default", mode == MacroFieldMode.DEFAULT ? value : null);
-                    field.put("defaultLabels", mode == MacroFieldMode.DEFAULT ? labels(def, value) : null);
+                    boolean prefilled = mode != MacroFieldMode.ASK;
+                    field.put("default", prefilled ? value : null);
+                    field.put("defaultLabels", prefilled ? labels(def, value) : null);
                     questions.add(field);
                 }
             }

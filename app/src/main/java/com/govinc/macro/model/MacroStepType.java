@@ -5,5 +5,7 @@ public enum MacroStepType {
     /** Creates an assessment through the same service as the create form. */
     CREATE_ASSESSMENT,
     /** Creates the direct link of the assessment created by an earlier step. */
-    CREATE_DIRECT_URL
+    CREATE_DIRECT_URL,
+    /** Sends the invitation e-mail for the assessment created by an earlier step, after the macro has committed. */
+    SEND_EMAIL
 }

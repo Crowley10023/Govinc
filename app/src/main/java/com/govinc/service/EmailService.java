@@ -50,13 +50,40 @@ public class EmailService {
      * @throws Exception                on SMTP transport errors
      */
     public void sendEmail(String from, List<String> recipients, String subject, String body) throws Exception {
+        EmailConfiguration config = requireConfiguration();
+        checkDomain(config, recipients);
+
+        JavaMailSenderImpl mailSender = buildMailSender(config);
+
+        MimeMessage message = mailSender.createMimeMessage();
+        MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
+        helper.setFrom(from);
+        helper.setTo(recipients.toArray(new String[0]));
+        helper.setSubject(subject);
+        // Send as plain text with HTML <br> newlines for basic formatting
+        helper.setText(body.replace("\n", "<br/>"), true);
+
+        mailSender.send(message);
+    }
+
+    /**
+     * Checks without sending that mail can go to the given recipients: SMTP is configured and every address is in the
+     * allowed domain. Throws what {@link #sendEmail} would throw for these reasons.
+     */
+    public void checkDeliverable(List<String> recipients) {
+        checkDomain(requireConfiguration(), recipients);
+    }
+
+    private EmailConfiguration requireConfiguration() {
         EmailConfiguration config = getConfiguration();
         if (config == null || config.getSmtpHost() == null || config.getSmtpHost().isBlank()) {
             throw new IllegalStateException(t("srv.email.notConfigured",
                     "E-Mail is not configured. Please set up SMTP settings in E-Mail Configuration."));
         }
+        return config;
+    }
 
-        // Domain validation
+    private void checkDomain(EmailConfiguration config, List<String> recipients) {
         String allowedDomain = config.getAllowedDomain();
         if (allowedDomain != null && !allowedDomain.isBlank()) {
             String domain = allowedDomain.trim().toLowerCase();
@@ -70,18 +97,6 @@ public class EmailService {
                 }
             }
         }
-
-        JavaMailSenderImpl mailSender = buildMailSender(config);
-
-        MimeMessage message = mailSender.createMimeMessage();
-        MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
-        helper.setFrom(from);
-        helper.setTo(recipients.toArray(new String[0]));
-        helper.setSubject(subject);
-        // Send as plain text with HTML <br> newlines for basic formatting
-        helper.setText(body.replace("\n", "<br/>"), true);
-
-        mailSender.send(message);
     }
 
     private JavaMailSenderImpl buildMailSender(EmailConfiguration config) {

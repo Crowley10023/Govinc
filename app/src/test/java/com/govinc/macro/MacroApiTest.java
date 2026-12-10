@@ -424,7 +424,8 @@ class MacroApiTest {
         JsonNode meta = call(get(BASE + "/meta").with(ism()), 200);
         assertThat(meta.get("limits").get("maxSteps").asInt()).isEqualTo(10);
         assertThat(meta.get("limits").get("maxPresetBytes").asInt()).isEqualTo(20480);
-        assertThat(meta.get("stepTypes")).extracting(n -> n.get("type").asText()).containsExactly("CREATE_ASSESSMENT", "CREATE_DIRECT_URL");
+        assertThat(meta.get("stepTypes")).extracting(n -> n.get("type").asText())
+                .containsExactly("CREATE_ASSESSMENT", "CREATE_DIRECT_URL", "SEND_EMAIL");
         assertThat(meta.get("placeholders")).extracting(JsonNode::asText)
                 .containsExactly("{date}", "{year}", "{month}", "{orgUnit}", "{catalog}", "{user}");
     }

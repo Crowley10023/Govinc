@@ -7,6 +7,8 @@ import com.govinc.macro.model.MacroStep;
 import com.govinc.macro.step.MacroIssue;
 import com.govinc.macro.step.MacroIssues;
 import com.govinc.macro.step.MacroPresetCodec;
+import com.govinc.macro.step.MacroPresetException;
+import com.govinc.macro.step.MacroRecipients;
 import com.govinc.macro.step.MacroStepHandler;
 import com.govinc.macro.step.MacroStepHandlers;
 import com.govinc.macro.step.ResolvedStep;
@@ -15,9 +17,13 @@ import com.govinc.macro.step.StepResult;
 import com.govinc.user.User;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -32,6 +38,8 @@ import java.util.Map;
  */
 @Service
 public class MacroRunService {
+
+    private static final Logger log = LoggerFactory.getLogger(MacroRunService.class);
 
     /** The merged and validated steps of a run; {@code issues} is empty when the macro can be run. */
     public record Plan(Macro macro, List<ResolvedStep> steps, List<MacroIssue> issues) { }
@@ -81,7 +89,7 @@ public class MacroRunService {
         if (!plan.issues().isEmpty()) {
             throw new MacroRequestException(MacroRequestException.Kind.UNPROCESSABLE, "macro.error.invalidAnswers", plan.issues());
         }
-        RunContext context = new RunContext(authorization.getCurrentUser(), LocalDate.now());
+        RunContext context = context(macro);
         List<StepResult> results = new ArrayList<>();
         for (ResolvedStep step : plan.steps()) {
             MacroStepHandler handler = handlers.get(step.type());
@@ -95,7 +103,48 @@ public class MacroRunService {
                 throw new StepFailedException(step.position(), step.type().name(), e);
             }
         }
+        runAfterCommit(context);
         return results;
+    }
+
+    /** E-mails and the like must not leave before the transaction has committed, and never when it rolls back. */
+    private static void runAfterCommit(RunContext context) {
+        List<Runnable> actions = context.afterCommitActions();
+        if (actions.isEmpty()) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            actions.forEach(MacroRunService::runQuietly);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                actions.forEach(MacroRunService::runQuietly);
+            }
+        });
+    }
+
+    private static void runQuietly(Runnable action) {
+        try {
+            action.run();
+        } catch (RuntimeException e) {
+            log.error("An action after the macro transaction failed", e);
+        }
+    }
+
+    private RunContext context(Macro macro) {
+        RunContext context = new RunContext(authorization.getCurrentUser(), LocalDate.now());
+        String json = macro.getIntervieweesJson();
+        if (json != null && !json.isBlank()) {
+            try {
+                context.setInterviewees(MacroRecipients.parse(codec.readTree(json)));
+            } catch (MacroPresetException e) {
+                // the stored document was validated on save; an unreadable one counts as none
+                log.warn("The interviewees of macro {} cannot be read", macro.getId());
+            }
+        }
+        return context;
     }
 
     /**
@@ -124,7 +173,7 @@ public class MacroRunService {
     }
 
     private Plan plan(Macro macro, Map<Integer, Map<String, JsonNode>> answers) {
-        RunContext context = new RunContext(authorization.getCurrentUser(), LocalDate.now());
+        RunContext context = context(macro);
         List<MacroIssue> issues = new ArrayList<>();
         List<ResolvedStep> resolved = new ArrayList<>();
         int stepCount = macro.getSteps().size();

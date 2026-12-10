@@ -22,7 +22,7 @@ import java.util.Set;
 public class MacroRequestParser {
 
     private static final int MAX_BODY_CHARS = 400_000;
-    private static final Set<String> DRAFT_KEYS = Set.of("name", "description", "icon", "active", "steps");
+    private static final Set<String> DRAFT_KEYS = Set.of("name", "description", "icon", "active", "steps", "interviewees");
     private static final Set<String> STEP_KEYS = Set.of("type", "presets");
 
     private final ObjectMapper mapper;
@@ -55,7 +55,20 @@ public class MacroRequestParser {
             throw malformed();
         }
         return new MacroDraft(text(root, "name"), text(root, "description"), text(root, "icon"),
-                active == null || active.isNull() || active.booleanValue(), steps);
+                active == null || active.isNull() || active.booleanValue(), steps, root.get("interviewees"));
+    }
+
+    /** Request of the AI draft: {@code {"step": 3, "purpose": "assessment", "answers": {...}}}. */
+    public record EmailDraftRequest(int step, String purpose, Map<Integer, Map<String, JsonNode>> answers) { }
+
+    public EmailDraftRequest emailDraft(String body) {
+        JsonNode root = object(body, Set.of("step", "purpose", "answers"));
+        JsonNode step = root.get("step");
+        if (step == null || !step.isIntegralNumber() || !step.canConvertToInt()) {
+            throw malformed();
+        }
+        String purpose = text(root, "purpose");
+        return new EmailDraftRequest(step.intValue(), purpose, answersFrom(root.get("answers")));
     }
 
     /** {@code {"answers": {"<step position>": {"<field>": <value>}}}}; an empty body means no answers. */
@@ -65,7 +78,11 @@ public class MacroRequestParser {
             return answers;
         }
         JsonNode root = object(body, Set.of("answers"));
-        JsonNode node = root.get("answers");
+        return answersFrom(root.get("answers"));
+    }
+
+    private Map<Integer, Map<String, JsonNode>> answersFrom(JsonNode node) {
+        Map<Integer, Map<String, JsonNode>> answers = new LinkedHashMap<>();
         if (node == null || node.isNull()) {
             return answers;
         }

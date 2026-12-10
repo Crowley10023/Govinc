@@ -25,6 +25,15 @@ public interface MacroStepHandler {
     /** Whether the current user may perform this step (the same rule as the corresponding page); checked on listing and on run. */
     boolean isPermitted();
 
+    /** A FIXED field that must still be asked because the user has to see it (the AI preview of an e-mail text). */
+    default boolean askedWhenFixed(MacroFieldDef field, FieldPreset preset) {
+        return false;
+    }
+
+    /** Rules that need the interviewees of the macro (an automatic e-mail needs some); called on save and on validity checks. */
+    default void checkInterviewees(StepPresets presets, MacroRecipients.Recipients interviewees, MacroIssues issues) {
+    }
+
     /** Fields that must be answered before the given field in the wizard. */
     List<String> dependencies(MacroFieldDef field, StepPresets presets);
 

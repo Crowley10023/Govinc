@@ -97,6 +97,19 @@
             </div>
         </section>
 
+        <section class="gx-card gx-section" aria-labelledby="macroIntervieweesTitle">
+            <div class="gx-card__head">
+                <div>
+                    <h2 class="gx-card__title" id="macroIntervieweesTitle" th:text="#{macroUi.editor.interviewees}">Interviewees</h2>
+                    <p class="gx-card__subtitle" id="macroIntervieweesHint" th:text="#{macroUi.editor.interviewees.hint}">Optional. The people an e-mail step of this macro sends to automatically; an e-mail step that asks the user proposes them. Registered users or free entries (e-mail address and optional name).</p>
+                </div>
+            </div>
+            <div class="gx-card__body--pad">
+                <div id="macroIntervieweesHost"></div>
+                <span id="macroIntervieweesError" class="gx-field-error" role="alert" hidden></span>
+            </div>
+        </section>
+
         <section class="gx-card gx-section" aria-labelledby="macroStepsTitle">
             <div class="gx-card__head">
                 <div>

@@ -31,11 +31,26 @@
   }
 
   var MODES = ['FIXED', 'DEFAULT', 'ASK'];
+
+  /* An optional field can also be set to "Empty": not asked, no value (stored as FIXED without a value). */
+  function modesOf(def) {
+    var modes = (def.modes && def.modes.length ? def.modes : MODES).slice();
+    if (!def.required && def.kind !== 'BOOLEAN' && modes.indexOf('FIXED') !== -1) modes.push('EMPTY');
+    return modes;
+  }
+
+  function modeLabel(def, mode) {
+    return t('macroUi.mode.' + (def.kind === 'RECIPIENTS' ? 'recipients.' : '') + mode, mode);
+  }
+
+  function hasValue(mode) { return mode === 'FIXED' || mode === 'DEFAULT'; }
   var macroId = main.getAttribute('data-macro-id') || '';
   var meta = null;
   var steps = [];
   var dirty = false;
   var counter = 0;
+  /* The interviewees of the macro (users and free entries); also the recipients of an automatic e-mail step. */
+  var interviewees = GX.macroFields.create({ field: 'interviewees', kind: 'RECIPIENTS', lookup: null }, { labelId: 'macroIntervieweesTitle' });
 
   var el_ = {
     name: $('macroName'), description: $('macroDescription'), icon: $('macroIcon'), active: $('macroActive'),
@@ -116,13 +131,13 @@
   /* ----------------------------------------------------------- fields */
   function valueOf(step, field) {
     var f = step.fields[field];
-    return f && f.mode !== 'ASK' ? f.control.get() : null;
+    return f && hasValue(f.mode) ? f.control.get() : null;
   }
 
   function setMode(step, f, mode, silent) {
     f.mode = mode;
     f.select.value = mode;
-    f.valueBox.hidden = mode === 'ASK';
+    f.valueBox.hidden = !hasValue(mode) || f.def.kind === 'RECIPIENTS';
     if (!silent) {
       announce(t('macroUi.editor.modeChanged', 'The mode of "{0}" was changed to "{1}".', [f.def.label, f.select.options[f.select.selectedIndex].textContent]));
     }
@@ -133,7 +148,7 @@
       var dependsOn = def.dependsOn || [];
       if (!dependsOn.length) return;
       var f = step.fields[def.field];
-      var bearing = dependsOn.every(function (d) { return step.fields[d] && step.fields[d].mode !== 'ASK'; });
+      var bearing = dependsOn.every(function (d) { return step.fields[d] && hasValue(step.fields[d].mode); });
       var fixed = dependsOn.every(function (d) { return step.fields[d] && step.fields[d].mode === 'FIXED'; });
       Array.prototype.forEach.call(f.select.options, function (option) {
         if (option.value === 'FIXED') option.disabled = !fixed;
@@ -146,6 +161,14 @@
         orgUnitId: dependsOn.indexOf('orgUnit') !== -1 ? valueOf(step, 'orgUnit') : null
       });
     });
+  }
+
+  /* A field without a value control (the recipients of an e-mail: automatic = the interviewees of the macro) */
+  function noValueControl(focusEl) {
+    return {
+      root: el('div'), focusEl: focusEl, get: function () { return null; }, set: function () { }, isEmpty: function () { return true; },
+      onChange: function () { }, describedBy: function () { }, setContext: function () { }, labels: function () { return {}; }
+    };
   }
 
   function buildField(step, def, preset, labels) {
@@ -162,13 +185,14 @@
     var select = el('select', 'gx-select');
     select.id = labelId + '-mode';
     select.setAttribute('aria-label', t('macroUi.editor.modeFor', 'Mode of {0}', [def.label]));
-    MODES.forEach(function (mode) {
-      var option = el('option', null, t('macroUi.mode.' + mode, mode));
+    modesOf(def).forEach(function (mode) {
+      var option = el('option', null, modeLabel(def, mode));
       option.value = mode;
       select.appendChild(option);
     });
     var valueBox = el('div', 'me-field__value');
-    var control = GX.macroFields.create(def, { labelId: labelId + '-label', switchText: t('macroUi.editor.valueYes', 'Yes') });
+    var control = def.kind === 'RECIPIENTS' ? noValueControl(select)
+      : GX.macroFields.create(def, { labelId: labelId + '-label', switchText: t('macroUi.editor.valueYes', 'Yes'), editor: true });
     if (def.lookup === 'orgUnits' || def.lookup === 'users') {
       control.root.setAttribute('role', 'group');
       control.root.setAttribute('aria-labelledby', labelId + '-label');
@@ -179,6 +203,12 @@
     var noteText = [];
     if (def.field === 'name' && def.placeholders && meta.placeholders && meta.placeholders.length) {
       noteText.push(t('macroUi.editor.namePlaceholders', 'Placeholders: {0}', [meta.placeholders.join(' ')]));
+    }
+    if (def.kind === 'RECIPIENTS') {
+      noteText.push(t('macroUi.editor.recipientsNote', 'Automatic: the e-mail goes to the interviewees of the macro (section "Interviewees"). Ask the user: the wizard asks for the recipients and proposes the interviewees.'));
+    }
+    if (def.kind === 'EMAIL_CONTENT' && meta.emailPlaceholders && meta.emailPlaceholders.length) {
+      noteText.push(t('macroUi.editor.contentNote', 'Placeholders in the text: {0}', [meta.emailPlaceholders.join(' ')]));
     }
     if (def.dependsOn && def.dependsOn.length) {
       var names = def.dependsOn.map(function (d) {
@@ -203,7 +233,8 @@
     var f = { def: def, mode: 'ASK', select: select, valueBox: valueBox, control: control, error: error };
     step.fields[def.field] = f;
     var mode = preset && MODES.indexOf(preset.mode) !== -1 ? preset.mode : 'ASK';
-    if (mode !== 'ASK' && preset && preset.value !== undefined) control.set(preset.value, labels || null);
+    if (mode === 'FIXED' && preset.value === undefined && modesOf(def).indexOf('EMPTY') !== -1) mode = 'EMPTY';
+    if (hasValue(mode) && preset && preset.value !== undefined) control.set(preset.value, labels || null);
     else control.set(def.kind === 'ENTITY_LIST' ? [] : null);
     setMode(step, f, mode, true);
     select.addEventListener('change', function () {
@@ -307,12 +338,13 @@
       description: el_.description.value.trim() || null,
       icon: el_.icon.value || null,
       active: el_.active.checked,
+      interviewees: interviewees.isEmpty() ? null : interviewees.get(),
       steps: steps.map(function (step) {
         var fields = {};
         step.typeMeta.fields.forEach(function (def) {
           var f = step.fields[def.field];
-          var preset = { mode: f.mode };
-          if (f.mode !== 'ASK') {
+          var preset = { mode: f.mode === 'EMPTY' ? 'FIXED' : f.mode };
+          if (hasValue(f.mode) && def.kind !== 'RECIPIENTS') {
             var value = f.control.get();
             var empty = value == null || value === '' || (Array.isArray(value) && value.length === 0);
             if (def.kind === 'TEXT' && typeof value === 'string') value = value.trim();
@@ -333,7 +365,7 @@
   function clearIssues() {
     $('macroIssues').hidden = true;
     $('macroIssuesList').textContent = '';
-    ['macroNameError', 'macroDescriptionError', 'macroIconError'].forEach(function (id) { showFieldError($(id), ''); });
+    ['macroNameError', 'macroDescriptionError', 'macroIconError', 'macroIntervieweesError'].forEach(function (id) { showFieldError($(id), ''); });
     el_.name.removeAttribute('aria-invalid');
     steps.forEach(function (step) {
       showFieldError(step.error, '');
@@ -357,6 +389,9 @@
       } else if (step) {
         text = t('macroUi.editor.issueAtStep', 'Step {0}: {1}', [issue.step, issue.message]);
         showFieldError(step.error, issue.message);
+      } else if (issue.field === 'interviewees') {
+        showFieldError($('macroIntervieweesError'), issue.message);
+        if (!firstInvalid) firstInvalid = interviewees.focusEl;
       } else if (/^macro\.validation\.name/.test(issue.key || '')) {
         showFieldError($('macroNameError'), issue.message);
         el_.name.setAttribute('aria-invalid', 'true');
@@ -483,12 +518,16 @@
     var detail = results[1] || null;
     fillIcons();
     fillTypes();
+    $('macroIntervieweesHost').appendChild(interviewees.root);
+    interviewees.describedBy('macroIntervieweesHint macroIntervieweesError');
+    interviewees.onChange(markDirty);
     if (detail) {
       el_.name.value = detail.name;
       el_.description.value = detail.description || '';
       el_.icon.value = detail.icon || '';
       el_.icon.dispatchEvent(new Event('change'));
       el_.active.checked = detail.active;
+      interviewees.set(detail.interviewees, detail.intervieweeLabels);
       detail.steps.forEach(function (step) { addStep(step.type, step.presets, step.labels, true); });
       renderValidity(detail);
       el_.del.hidden = false;

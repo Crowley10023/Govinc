@@ -99,8 +99,15 @@ public abstract class AbstractMacroStepHandler implements MacroStepHandler {
             if (preset.mode() == MacroFieldMode.ASK) {
                 continue;
             }
+            if (!def.modes().contains(preset.mode())) {
+                issues.add("macro.validation.modeNotAllowed", def.name(), label);
+                continue;
+            }
             if (!preset.hasValue()) {
                 // a FIXED optional field without value means "none"
+                if (def.required() && def.type() == MacroFieldType.RECIPIENTS) {
+                    continue;
+                }
                 if (def.required() || preset.mode() == MacroFieldMode.DEFAULT) {
                     issues.add("macro.validation.fieldValueRequired", def.name(), label);
                 }
@@ -152,7 +159,10 @@ public abstract class AbstractMacroStepHandler implements MacroStepHandler {
             MacroFieldMode mode = preset == null ? MacroFieldMode.ASK : preset.mode();
             modes.put(def.name(), mode);
             JsonNode raw;
-            if (mode == MacroFieldMode.FIXED) {
+            JsonNode forced = rawOverride(def, preset, mode, answers, context);
+            if (forced != null) {
+                raw = forced;
+            } else if (mode == MacroFieldMode.FIXED) {
                 raw = preset.value();
             } else if (answers.containsKey(def.name())) {
                 raw = answers.get(def.name());
@@ -180,9 +190,25 @@ public abstract class AbstractMacroStepHandler implements MacroStepHandler {
         for (MacroFieldDef def : fields()) {
             Object value = values.get(def.name());
             summary.add(new ResolvedStep.SummaryEntry(def.name(), fieldLabel(def.name()), modes.get(def.name()),
-                    value, display(def, value)));
+                    jsonFriendly(value), display(def, value)));
         }
         return new ResolvedStep(position, type(), values, summary);
+    }
+
+    /** A value the field takes from somewhere else than preset and answer (automatic recipients); null = no override. */
+    protected JsonNode rawOverride(MacroFieldDef def, FieldPreset preset, MacroFieldMode mode, Map<String, JsonNode> answers,
+                                   RunContext context) {
+        return null;
+    }
+
+    private static Object jsonFriendly(Object value) {
+        if (value instanceof MacroRecipients.Recipients recipients) {
+            return recipients.toMap();
+        }
+        if (value instanceof EmailContent content) {
+            return content.toMap();
+        }
+        return value;
     }
 
     /** Cross-field checks and final adjustments of the typed values (name placeholders, catalog dependent fields). */
@@ -273,6 +299,30 @@ public abstract class AbstractMacroStepHandler implements MacroStepHandler {
                 }
                 return ids.isEmpty() ? null : new ArrayList<>(ids);
             }
+            case CHOICE -> {
+                if (!node.isTextual() || !def.options().contains(node.textValue())) {
+                    issues.add("macro.validation.choiceInvalid", def.name(), label);
+                    return null;
+                }
+                return node.textValue();
+            }
+            case RECIPIENTS -> {
+                try {
+                    MacroRecipients.Recipients recipients = MacroRecipients.parse(node);
+                    return recipients.isEmpty() ? null : recipients;
+                } catch (MacroPresetException e) {
+                    issues.add(e.messageKey(), def.name(), e.args().toArray(String[]::new));
+                    return null;
+                }
+            }
+            case EMAIL_CONTENT -> {
+                try {
+                    return EmailContent.parse(node);
+                } catch (MacroPresetException e) {
+                    issues.add(e.messageKey(), def.name(), e.args().toArray(String[]::new));
+                    return null;
+                }
+            }
             default -> {
                 return null;
             }
@@ -293,6 +343,15 @@ public abstract class AbstractMacroStepHandler implements MacroStepHandler {
     /** Adds {@code entityMissing} for every referenced entity that does not exist (any more); true when all exist. */
     @SuppressWarnings("unchecked")
     private boolean checkExists(MacroFieldDef def, Object value, MacroIssues issues) {
+        if (value instanceof MacroRecipients.Recipients recipients) {
+            for (Long id : recipients.userIds()) {
+                if (!lookups.exists(MacroLookup.USER, id)) {
+                    issues.add("macro.validation.entityMissing", def.name(), fieldLabel(def.name()));
+                    return false;
+                }
+            }
+            return true;
+        }
         if (def.lookup() == null) {
             return true;
         }
@@ -310,6 +369,23 @@ public abstract class AbstractMacroStepHandler implements MacroStepHandler {
     private Object display(MacroFieldDef def, Object value) {
         if (value == null) {
             return null;
+        }
+        if (value instanceof MacroRecipients.Recipients recipients) {
+            List<String> names = new ArrayList<>();
+            for (Long id : recipients.userIds()) {
+                names.add(lookups.label(MacroLookup.USER, id).orElse("#" + id));
+            }
+            recipients.people().forEach(person -> names.add(person.name() == null ? person.email() : person.name() + " <" + person.email() + ">"));
+            return names;
+        }
+        if (value instanceof EmailContent content) {
+            if (content.source() == EmailContent.Source.AI) {
+                return msg.get("macro.display.contentAi", content.subject() == null ? "\u2014" : content.subject());
+            }
+            return msg.get("macro.display.contentUser", content.subject() == null ? "\u2014" : content.subject());
+        }
+        if (def.type() == MacroFieldType.CHOICE) {
+            return msg.get("macro.option." + type() + "." + def.name() + "." + value);
         }
         if (def.lookup() == null) {
             return value;

@@ -11,5 +11,11 @@ public enum MacroFieldType {
     /** One entity id (JSON integer), see {@link MacroLookup}. */
     ENTITY,
     /** Array of entity ids. */
-    ENTITY_LIST
+    ENTITY_LIST,
+    /** JSON string, one of the options of the field. */
+    CHOICE,
+    /** Registered users and freely entered people, see {@link MacroRecipients}. */
+    RECIPIENTS,
+    /** E-mail text written by the AI or by a person, see {@link EmailContent}. */
+    EMAIL_CONTENT
 }

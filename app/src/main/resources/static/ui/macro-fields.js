@@ -3,10 +3,13 @@
  *
  *   GX.macroApi.request(url, { method, json }) -> Promise<json | null>; rejects with Error { status, body } (body = macro error JSON)
  *   GX.macroApi.lookup(kind, { catalogId, orgUnitId, cache }) -> Promise<[{ id, label, parentId, detail }]>
- *   GX.macroFields.create(def, { labelId, switchText, onPicked }) -> control
+ *   GX.macroFields.create(def, { labelId, switchText, onPicked, editor, draft, sampleName }) -> control
  *
- * def = { field, label, kind: TEXT | BOOLEAN | INTEGER | ENTITY | ENTITY_LIST, lookup, required }.
+ * def = { field, label, kind: TEXT | BOOLEAN | INTEGER | ENTITY | ENTITY_LIST | CHOICE | RECIPIENTS | EMAIL_CONTENT, lookup, required, options }.
  * control = { root, focusEl, get(), set(value, labels), isEmpty(), setContext({ catalogId, orgUnitId }), onChange(fn), setDisabled(bool) }.
+ * RECIPIENTS: { users: [id], emails: [{ email, name }] }. EMAIL_CONTENT: { source: 'AI' | 'USER', purpose, subject, body };
+ * options.editor = true shows only the source and the purpose of an AI text; options.draft(purpose) -> Promise<{ subject, body }>
+ * is the AI preview of the wizard.
  * The pickers (org unit picker, user picker) are the shared dialogs of fragments/macro-pickers.html; the user picker is
  * limited to local users because a macro can only refer to users of the application.
  */
@@ -179,6 +182,12 @@
       ctl.set = function (value) { box.checked = value === true; };
       ctl.isEmpty = function () { return false; };
       ctl.root.appendChild(label);
+    } else if (def.kind === 'CHOICE') {
+      buildChoice();
+    } else if (def.kind === 'RECIPIENTS') {
+      buildRecipients();
+    } else if (def.kind === 'EMAIL_CONTENT') {
+      buildContent();
     } else if (def.kind === 'ENTITY' && def.lookup === 'orgUnits') {
       buildOrgUnit();
     } else if (def.kind === 'ENTITY') {
@@ -189,6 +198,255 @@
       buildMultiSelect();
     }
     return ctl;
+
+    /* One of a few options (the link type of an e-mail) */
+    function buildChoice() {
+      var select = el('select', 'gx-select');
+      select.id = id;
+      ctl.focusEl = select;
+      name('aria-labelledby');
+      (def.options || []).forEach(function (option) {
+        var item = el('option', null, option.label);
+        item.value = option.value;
+        select.appendChild(item);
+      });
+      select.addEventListener('change', changed);
+      ctl.get = function () { return select.value || null; };
+      ctl.set = function (value) {
+        select.value = value == null ? ((def.options && def.options[0]) ? def.options[0].value : '') : String(value);
+      };
+      ctl.isEmpty = function () { return !select.value; };
+      ctl.root.appendChild(select);
+    }
+
+    /* Recipients: registered users (the multi select user picker) and free entries, one per line */
+    function buildRecipients() {
+      var users = create({ field: def.field + 'Users', kind: 'ENTITY_LIST', lookup: 'users' }, { labelId: opts.labelId });
+      var free = el('textarea', 'gx-textarea');
+      free.id = id + 'Free';
+      free.rows = 3;
+      free.spellcheck = false;
+      free.autocomplete = 'off';
+      var freeLabel = el('label', 'gx-label', t('macroUi.field.recipients.free', 'Other people (one per line: e-mail address or Name <e-mail address>)'));
+      freeLabel.setAttribute('for', free.id);
+      var box = el('div', 'mf-recipients');
+      box.appendChild(users.root);
+      box.appendChild(freeLabel);
+      box.appendChild(free);
+      ctl.root.appendChild(box);
+      ctl.focusEl = users.focusEl;
+      ctl.describedBy = function (ids) { users.describedBy(ids); };
+      ctl.setDisabled = function (disabled) { users.setDisabled(disabled); free.disabled = !!disabled; };
+      users.onChange(changed);
+      free.addEventListener('input', changed);
+
+      function people() {
+        return free.value.split(/\r?\n/).map(function (line) { return line.trim(); }).filter(Boolean).map(function (line) {
+          var match = /^(.*?)\s*<([^<>]+)>$/.exec(line);
+          if (!match) return { email: line };
+          var person = { email: match[2].trim() };
+          if (match[1].trim()) person.name = match[1].trim();
+          return person;
+        });
+      }
+
+      ctl.get = function () { return { users: users.get(), emails: people() }; };
+      ctl.set = function (value, labels) {
+        var v = value || {};
+        users.set(v.users || [], labels);
+        free.value = (v.emails || []).map(function (p) { return p.name ? p.name + ' <' + p.email + '>' : p.email; }).join('\n');
+      };
+      ctl.isEmpty = function () { return users.isEmpty() && people().length === 0; };
+      ctl.labels = function () { return users.labels(); };
+      ctl.freeInput = free;
+    }
+
+    /* E-mail content: written by the AI (the wizard shows an editable preview) or by a person */
+    function buildContent() {
+      var editor = !!opts.editor;
+      var source = 'AI';
+      var radioName = id + 'Source';
+      var box = el('div', 'mf-mail');
+      box.setAttribute('role', 'group');
+      if (opts.labelId) box.setAttribute('aria-labelledby', opts.labelId);
+
+      function radio(value, text) {
+        var label = el('label', 'gx-check-row');
+        var input = el('input');
+        input.type = 'radio';
+        input.name = radioName;
+        input.value = value;
+        label.appendChild(input);
+        label.appendChild(el('span', null, text));
+        input.addEventListener('change', function () {
+          if (!input.checked) return;
+          source = value;
+          render();
+          changed();
+        });
+        box.appendChild(label);
+        return input;
+      }
+
+      var aiRadio = radio('AI', editor ? t('macroUi.field.content.ai.editor', 'Let the AI write the text when the macro runs (the user sees a preview)')
+        : t('macroUi.field.content.ai', 'Let the AI write the text (with preview)'));
+      var userRadio = radio('USER', t('macroUi.field.content.user', 'Write the text myself'));
+      ctl.focusEl = aiRadio;
+
+      var purposeRow = el('div', 'gx-field');
+      var purposeLabel = el('label', 'gx-label', t('macroUi.field.content.purpose', 'Kind of e-mail'));
+      var purpose = el('select', 'gx-select');
+      purpose.id = id + 'Purpose';
+      purposeLabel.setAttribute('for', purpose.id);
+      [['assessment', t('macroUi.field.content.purpose.assessment', 'Interviewee assessment')],
+        ['checking', t('macroUi.field.content.purpose.checking', 'Security review')]].forEach(function (pair) {
+        var item = el('option', null, pair[1]);
+        item.value = pair[0];
+        purpose.appendChild(item);
+      });
+      purposeRow.appendChild(purposeLabel);
+      purposeRow.appendChild(purpose);
+      box.appendChild(purposeRow);
+
+      var status = el('p', 'gx-hint');
+      status.setAttribute('role', 'status');
+      status.setAttribute('aria-live', 'polite');
+      var generate = el('button', 'gx-btn gx-btn--secondary');
+      generate.type = 'button';
+      generate.appendChild(icon('sparkles'));
+      var generateText = el('span', null, t('macroUi.field.content.generate', 'Generate preview'));
+      generate.appendChild(generateText);
+      var textBox = el('div', 'gx-field');
+      var subjectLabel = el('label', 'gx-label', t('macroUi.field.content.subject', 'Subject'));
+      var subject = el('input', 'gx-input');
+      subject.type = 'text';
+      subject.id = id + 'Subject';
+      subject.maxLength = 200;
+      subject.autocomplete = 'off';
+      subjectLabel.setAttribute('for', subject.id);
+      var bodyLabel = el('label', 'gx-label', t('macroUi.field.content.body', 'Text'));
+      var body = el('textarea', 'gx-textarea mf-mail__body');
+      body.id = id + 'Body';
+      body.rows = 9;
+      body.maxLength = 8000;
+      bodyLabel.setAttribute('for', body.id);
+      var hint = el('p', 'gx-hint', t('macroUi.field.content.placeholders',
+        'Placeholders: {0}. The recipient placeholder is replaced for every recipient by the name of that person, the link placeholder by the link to the assessment.',
+        ['{recipientName} {assessmentName} {assessmentLink} {senderName}']));
+      var example = el('div', 'mf-mail__example');
+      example.hidden = true;
+      var exampleTitle = el('p', 'gx-label', t('macroUi.field.content.example', 'Example for one recipient'));
+      var exampleText = el('div', 'mf-mail__examplebody');
+      example.appendChild(exampleTitle);
+      example.appendChild(exampleText);
+      textBox.appendChild(subjectLabel);
+      textBox.appendChild(subject);
+      textBox.appendChild(bodyLabel);
+      textBox.appendChild(body);
+      textBox.appendChild(hint);
+      textBox.appendChild(example);
+      box.appendChild(generate);
+      box.appendChild(status);
+      box.appendChild(textBox);
+      ctl.root.appendChild(box);
+
+      var drafted = false;
+      var sequence = 0;
+
+      function showExample() {
+        var sample = (typeof opts.sampleName === 'function' && opts.sampleName()) || '\u2026';
+        var text = body.value.replace(/\{recipientName\}/g, sample)
+          .replace(/\{assessmentLink\}/g, t('macroUi.field.content.exampleLink', '[link to the assessment]'));
+        exampleText.textContent = text;
+        example.hidden = text.trim() === '' || source !== 'AI' || editor;
+      }
+
+      function render() {
+        var ai = source === 'AI';
+        aiRadio.checked = ai;
+        userRadio.checked = !ai;
+        purposeRow.hidden = !ai;
+        generate.hidden = !(ai && !editor && typeof opts.draft === 'function');
+        status.hidden = generate.hidden;
+        textBox.hidden = ai && editor;
+        generateText.textContent = drafted ? t('macroUi.field.content.regenerate', 'Regenerate') : t('macroUi.field.content.generate', 'Generate preview');
+        showExample();
+      }
+
+      function runDraft() {
+        if (typeof opts.draft !== 'function') return Promise.resolve();
+        var mine = ++sequence;
+        generate.disabled = true;
+        status.textContent = t('macroUi.field.content.generating', 'The AI is writing the text\u2026');
+        return Promise.resolve(opts.draft(purpose.value)).then(function (draft) {
+          if (mine !== sequence) return;
+          subject.value = draft.subject || '';
+          body.value = draft.body || '';
+          drafted = true;
+          status.textContent = t('macroUi.field.content.generated', 'Preview ready. You can edit the text before the e-mails are sent.');
+          render();
+          changed();
+        }).catch(function (error) {
+          if (mine !== sequence) return;
+          status.textContent = error.message || t('macroUi.field.content.failed', 'The AI could not write the text.');
+        }).then(function () { if (mine === sequence) generate.disabled = false; });
+      }
+
+      generate.addEventListener('click', function () { runDraft(); });
+      purpose.addEventListener('change', function () {
+        drafted = false;
+        subject.value = '';
+        body.value = '';
+        render();
+        changed();
+      });
+      subject.addEventListener('input', changed);
+      body.addEventListener('input', function () { showExample(); changed(); });
+
+      ctl.draft = runDraft;
+      ctl.hasDraft = function () { return source !== 'AI' || subject.value.trim() !== '' && body.value.trim() !== ''; };
+      ctl.lockSource = function (locked) {
+        aiRadio.disabled = !!locked;
+        userRadio.disabled = !!locked;
+        purpose.disabled = !!locked;
+      };
+      ctl.refreshExample = showExample;
+      ctl.autoDraft = function () {
+        if (source === 'AI' && !editor && !drafted && typeof opts.draft === 'function') return runDraft();
+        return Promise.resolve();
+      };
+      ctl.setDisabled = function (disabled) {
+        [aiRadio, userRadio, purpose, subject, body, generate].forEach(function (node) { node.disabled = !!disabled; });
+      };
+      ctl.get = function () {
+        var value = { source: source };
+        if (source === 'AI') {
+          value.purpose = purpose.value;
+          if (!editor && subject.value.trim() !== '' && body.value.trim() !== '') {
+            value.subject = subject.value.trim();
+            value.body = body.value.trim();
+          }
+        } else {
+          value.subject = subject.value.trim();
+          value.body = body.value.trim();
+        }
+        return value;
+      };
+      ctl.set = function (value) {
+        var v = value || { source: 'AI', purpose: 'assessment' };
+        source = v.source === 'USER' ? 'USER' : 'AI';
+        purpose.value = v.purpose === 'checking' ? 'checking' : 'assessment';
+        subject.value = v.subject || '';
+        body.value = v.body || '';
+        drafted = source === 'AI' && subject.value !== '' && body.value !== '';
+        render();
+      };
+      ctl.isEmpty = function () { return false; };
+      ctl.describedBy = function (ids) {
+        if (ids) box.setAttribute('aria-describedby', ids); else box.removeAttribute('aria-describedby');
+      };
+      render();
+    }
 
     /* One select filled from a lookup; compliance checks and predecessors depend on earlier answers. */
     function buildSelect() {

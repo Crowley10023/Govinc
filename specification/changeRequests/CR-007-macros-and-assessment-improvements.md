@@ -1,7 +1,7 @@
 # CR-007: Macros, review process as a process definition and assessment improvements
 
 - Date: 2026-12-10
-- Status: Implemented (2026-12-10, see [release-notes-CR-007.md](release-notes-CR-007.md))
+- Status: Implemented (2026-12-10, see [release-notes-CR-007.md](release-notes-CR-007.md)); **amended 2026-12-10** – macro step "send e-mail", interviewees of a macro and explicitly empty optional fields (section 1a, phase 8)
 - Related: [CR-006](CR-006-process-editor.md) (process definitions, `AssessmentStatusTransitionService`), [CR-003](CR-003-orgunit-list-filter-sort.md) (list filter/sort pattern), [external-review-notification.md](../assessment/external-review-notification.md) (replaced by point 2), [external-interviewees.md](../users/external-interviewees.md)
 
 General rules: follow the GX design system ([ui-ux-style-guide.md](../ui-modernization/ui-ux-style-guide.md)); every new or changed text is externalised in all five bundles (`messages.properties`, `_de`, `_fr`, `_es`, `_cs`; `MessageBundleConsistencyTest` must stay green); authorization is enforced on the server; no new external CDN or script sources; WCAG 2.1 AA (existing a11y e2e suite has no new violations).
@@ -10,7 +10,7 @@ General rules: follow the GX design system ([ui-ux-style-guide.md](../ui-moderni
 
 | # | Change | Size |
 |---|--------|------|
-| 1 | **Macros**: global, reusable shortcuts with preset field values, started from a new section on the landing page. First step type: *create an assessment*. Remaining (not preset) fields are asked in a wizard, one step at a time, `Enter` goes to the next step. | Large |
+| 1 | **Macros**: global, reusable shortcuts with preset field values, started from a new section on the landing page. First step type: *create an assessment*. Remaining (not preset) fields are asked in a wizard, one step at a time, `Enter` goes to the next step. **Amendment (section 1a):** a macro can contain a *send e-mail* step, has an option *interviewees*, and optional fields of *create assessment* can be explicitly empty. | Large |
 | 2 | Remove the **built-in "ready for review" process** (review task + mail) and ship it as a seeded, active **process definition** instead. | Medium |
 | 3 | **AI summary prompt per security catalog** instead of the global AI configuration field; built-in "summarize" prompt as fallback. Used for the management summary and the PDF report summary. | Medium |
 | 4 | **Statistics**: KPIs "assessments created" and "assessments finished" per security catalog for the last 12 months. | Medium |
@@ -71,7 +71,7 @@ A **macro** is a global, named sequence of **steps**. Each step has a type and, 
 | `CREATE_ASSESSMENT` | `name`, `catalog`, `orgUnit`, `complianceCheck`, `predecessor`, `guideVisibleInDirect`, `orgServices`, `users` | `canCreateAssessment()` |
 | `CREATE_DIRECT_URL` | `expiryDays` (optional) – creates the direct link for the assessment created by an earlier step | same check as "Create URL" on the assessment details (ADMIN/ISM, assessment open) |
 
-The model is extensible (later: send e-mail, assign interviewees, create campaign). A step can refer to the result of an earlier step (`CREATE_DIRECT_URL` always works on the assessment of the last `CREATE_ASSESSMENT` step; the editor allows it only after such a step).
+The model is extensible (later: create campaign). Since the amendment (section 1a) there is a third step type `SEND_EMAIL`. A step can refer to the result of an earlier step (`CREATE_DIRECT_URL` and `SEND_EMAIL` always work on the assessment of the last `CREATE_ASSESSMENT` step; the editor allows them only after such a step).
 
 **Preset per field** – each field of a step has a mode:
 
@@ -112,6 +112,28 @@ Required fields (`name`, `catalog`, `orgUnit`) must be `FIXED`, `DEFAULT` or `AS
 ### Out of scope (point 1)
 
 Personal (user-owned) macros, macros for other entities than listed, scheduling, campaign creation by macro.
+
+### 1a. Amendment: send e-mail, interviewees, empty optional fields (2026-12-10)
+
+**1. Step type `SEND_EMAIL`.** A macro can contain an e-mail step. It sends the invitation mail for the assessment of the last `CREATE_ASSESSMENT` step (the same kind of mail as the "Send e-mail" dialog of the assessment details). Required right: `canCreateAssessment()` (ADMIN, ISM), as for sending e-mails from the assessment. Fields:
+
+| Field | Value | Notes |
+|-------|-------|-------|
+| `recipients` | `RECIPIENTS` | required; modes: `FIXED` = **automatic** (the interviewees of the macro, nothing is asked) or `ASK` = **ask the user** in the wizard (pre-filled with the interviewees of the macro, if any); `DEFAULT` is not offered |
+| `linkType` | `internal` / `external` | required; the link in the mail: internal assessment page (needs a login, only registered users as recipients) or the direct (external) link, which is created if the assessment has none; same rule as the e-mail dialog |
+| `content` | `EMAIL_CONTENT` | required; see 3 |
+
+**2. Interviewees of a macro.** The macro definition has an option **Interviewees** (optional): any number (≤ 100 in total) of registered users (picker, as for "Assigned users") **and** freely entered people (e-mail address and optional name). They are the recipients of an *automatic* e-mail step and the pre-fill of an *ask the user* step. A free address can only receive the external link (the internal link requires a login) – the editor/validation refuses the combination internal link + free address. An *automatic* step needs at least one interviewee (validation error otherwise). A deleted interviewee user makes the macro invalid (like any deleted reference). After sending the external link, free addresses are recorded as external interviewees of the assessment (same as the e-mail dialog).
+
+**3. E-mail content.** `content` is either
+- **AI** (`source: AI`, `purpose`: `assessment` = "Interviewee assessment" or `checking` = "Security review", as the two AI buttons of the e-mail dialog): in the wizard the AI writes subject and text for the assessment about to be created and shows them as a **preview** (editable; "Regenerate"); Next/Create is only possible with a preview; or
+- **User defined** (`source: USER`): subject and text as written by the macro author (`FIXED`), pre-filled (`DEFAULT`) or written by the runner (`ASK`).
+
+The text is **plain text with placeholders**: `{recipientName}`, `{assessmentName}`, `{assessmentLink}`, `{senderName}`. The AI is told to use `{recipientName}` in the salutation. Every recipient gets an own mail in which the placeholders are replaced (name of the registered user or the entered name; without a name a neutral localised word), the link becomes a HTML link, the text is HTML-escaped (AI output can never inject markup), line breaks are kept. If the external link has a password it is added to the mail. A FIXED AI content is still shown as a preview page in the wizard (the preview is the point of the AI option). Subject ≤ 200, text ≤ 8000 characters.
+
+**4. Sending.** The mails are sent **after the transaction of the macro has committed** (an e-mail cannot be rolled back; so nothing is sent for an assessment that was not created, and a later failing step does not leave mails behind). Everything that can be checked before is checked before creating anything: sender (the e-mail address of the runner), SMTP configured, allowed recipient domain, recipient addresses, link rule. A delivery error after the commit does not undo the macro: the result lists per step how many mails were sent and which failed.
+
+**5. Optional fields may be empty.** The fields *predecessor*, *compliance check* and *organizational services* (and the other optional fields) of `CREATE_ASSESSMENT` can be set to **Empty** (not asked, no value) independent of the other fields – in particular also when the security catalog or the organizational unit is only asked. The editor offers it as a fourth mode "Empty (not asked)" for every optional field; it is stored as mode `FIXED` without value (already valid in the API). The wizard does not ask the field and the summary shows "—".
 
 ---
 
@@ -237,6 +259,10 @@ Replace the row "Assessment URL" in `details-panel.html` by two rows:
 - **D7 No manual process start.** The `MANUAL` trigger and its API are removed; old definitions become invalid/inactive, old runs stay readable.
 - **D8 Wizard keyboard model.** `Enter` = next/confirm, `Shift+Enter`/Back = previous, `Esc` = cancel; inside list controls the first `Enter` confirms the control.
 - **D9 Leader take-over.** In the user form a unit led by another user can be taken over after confirmation; one leader per unit.
+- **D10 E-mail after commit.** `SEND_EMAIL` validates everything in advance but sends only after the commit of the macro transaction (`RunContext.afterCommit`); delivery errors are reported in the result, never rolled back. The e-mail recipients/rights rules are those of the e-mail dialog (`AssessmentEmailRestController`).
+- **D11 Interviewees at macro level.** One optional list per macro (`macros.interviewees_json`, schema version 1: `{"users":[id], "emails":[{"email","name"}]}`), validated and size-bounded like presets; the step refers to it (automatic) instead of copying it.
+- **D12 Content as plain text with placeholders.** AI and user text share one format; rendering escapes HTML, so neither AI output nor user text can inject markup; the link is added by the application.
+- **D13 Empty = FIXED without value.** No new API mode; the editor shows it as "Empty".
 
 ## Decisions (product owner, 2026-12-10)
 
@@ -247,15 +273,22 @@ Replace the row "Assessment URL" in `details-panel.html` by two rows:
 5. Point 7 is withdrawn (outdated list).
 6. "Run process" is removed together with the `MANUAL` trigger and its API; the process log stays.
 7. A unit already led by another user may be taken over in the user form.
+8. (Amendment) A macro can contain a send e-mail action.
+9. (Amendment) Empty fields are fine for predecessor, compliance check and organizational services.
+10. (Amendment) The macro definition has an option for interviewees (selected users, also freely defined people).
+11. (Amendment) The send e-mail action either sends **automatically** to the defined interviewees or **asks the user**.
+12. (Amendment) The e-mail content is either chosen by the AI (with preview and a placeholder for the recipient's name) or defined by the user.
 
 ## Open questions
 
 - None at the moment. (Assumptions to confirm during review: step type `CREATE_DIRECT_URL` in release 1; default landing selection = all visible macros; landing section placed above "My tasks".)
+- Amendment, assumptions to confirm: "interviewees (also freely definable as …)" is read as *registered users or free e-mail address with optional name*; "defined by user" for the content is read as *text written by the macro author or, with mode ASK, by the runner*.
 
 ## Acceptance criteria
 
 - An ISM creates a macro "Yearly ISO assessment" (catalog fixed, org unit asked, name `ISO 27001 {year} – {orgUnit}`, users default) plus "create direct URL"; a user with the right sees it on the landing page, runs it with keyboard only (`Enter` through all steps) and gets the assessment and the URL. An Assessor and a Team Leader do not see it; a direct API call by them is refused (403).
 - A user can choose and order the macros of his landing page; another user's selection is not affected.
+- (Amendment) A macro "Yearly ISO assessment" with the catalog fixed, org unit asked, predecessor / compliance check / organizational services set to *Empty*, interviewees (one user and one free address `partner@example.org "Pat Partner"`), and a *send e-mail* step (automatic, external link, AI content) can be saved. In the wizard the runner is asked for the org unit only, sees the AI preview with `{recipientName}`, and after "Create" both interviewees get their own mail with their own name and the direct link; the free address is recorded as external interviewee. With *ask the user* the recipients page is pre-filled with the interviewees. The internal link together with a free address is refused. If sending fails after the commit, the assessment exists and the result page lists the failed addresses. An Assessor never sees the macro.
 - A macro referring to a deleted catalog is hidden for users and marked invalid for managers.
 - Running a macro whose second step fails creates nothing (transaction).
 - After the upgrade, "ready for review" (internal and direct) creates exactly the same task and mail as before, now through the seeded process (visible in the run log). Deactivating the process stops it. No code path creates the review task directly any more.
@@ -384,6 +417,19 @@ Phase 4 and 5 result: `.\gradlew.bat :app:test` = 863 tests, 0 failures, 0 skipp
 - [x] **C7-73 Final regression gate.** Full Java + e2e suites ≥ baseline (C7-05) + new tests. Deps: C7-70…C7-72
   Done on 2026-12-10: `.\gradlew.bat :app:test` = **903 tests, 0 failures, 0 skipped** (79 classes; baseline 819, Phase 7 start 902, +1 test of C7-71). Full e2e suite against the dev-seed instance on port 8099 (README start command plus `USERS` / `E2E_ASSESSOR_USER` for the rights test): **169 tests, 167 passed, 2 skipped, 0 failed** (14.2 min); the 2 skipped are the specs that README gates by environment variables (MariaDB backup/restore, AI provider timeout). This is also the first complete run of the e2e specs written in Phases 1–5 (`public-direct`, `assessment-details`, `process-editor`, `aria-snapshots`, `catalog-ai-prompt`, `statistics-catalog-kpis`, `users-team-leader`, `ai-flows`) together with `macros`, `a11y` and `i18n-keys` in five languages, all green. Working tree checked: no scratch or log files from this CR (the runtime log `app/data/error-log.json` that the test runs rewrite was restored to the committed version).
 
+### Phase 8 – Amendment: send e-mail, interviewees, empty optional fields (section 1a)
+
+- [x] **C7-80 Empty optional fields.** Editor mode "Empty (not asked)" for optional fields independent of catalog / org unit; tests: predecessor, compliance check and organizational services empty with catalog and org unit asked (validate, wizard, run). Deps: C7-73
+  Done: the API needed no change (`FIXED` without value on an optional field = none; `requireFixed` ignores valueless presets); the blocker was the editor, which disabled *Fixed* for a dependent field whose parents are not fixed. `macro-editor.js`: `modesOf(def)` adds the pseudo mode **Empty** for every optional non-boolean field, stored as `{"mode": "FIXED"}`; a stored valueless `FIXED` is shown as *Empty* on load; *Empty* does not count as a value for the dependent fields (`hasValue`). Texts `js.macroUi.mode.EMPTY` in five languages. Tests: `MacroEmailStepTest.optionalFieldsCanBeEmptyWhileTheCatalogAndTheOrganizationalUnitAreAsked` (validate, wizard asks only catalog and org unit, preview shows `FIXED` / no value, run creates the assessment without them), e2e `macros-email.spec.ts` editor test (option present for optional fields, absent for required ones, survives save and reload).
+- [x] **C7-81 Interviewees of a macro.** `Macro.intervieweesJson`, strict parser/validator (users exist, address format, name, ≤ 100), draft/detail/wizard JSON, validity (deleted user), editor section. Deps: C7-73
+  Done: `MacroRecipients` (strict, bounded parser, canonical JSON), column `macros.interviewees_json` (8000, added by `ddl-auto=update`; the canonical document must fit, `macro.validation.intervieweesTooLarge`), `MacroDraft.interviewees`, `MacroService` (validation on save, `validity` re-checks the users, findings with `field = "interviewees"`), `MacroApiMapper.detail` (`interviewees`, `intervieweeLabels`), editor section "Interviewees" (`GX.macroFields` kind `RECIPIENTS`: the multi user picker plus a text area, one entry per line as `address` or `Name <address>`). The preset codec's string limit was raised from 2000 to 8000 characters (still bound by the 20 KB document limit) for e-mail texts. Tests: `aMacroHasInterviewees_usersAndFreeEntries`, `invalidIntervieweesAreRejected`, `aMacroWhoseIntervieweeUserWasDeletedIsInvalid`.
+- [x] **C7-82 Step `SEND_EMAIL` (backend).** Field kinds `CHOICE`, `RECIPIENTS`, `EMAIL_CONTENT`; handler with validation (sender, SMTP/domain, link rule, automatic needs interviewees), rendering with placeholders, after-commit sending, external interviewee recording, result data; AI draft service and `POST /api/macros/{id}/email-draft`. Deps: C7-81
+  Done: `SendEmailStepHandler` (right `canCreateAssessment()`, `requires` `CREATE_ASSESSMENT`), `EmailContent`, `MacroFieldDef` got `options` and `modes` (recipients: `FIXED`/`ASK` only), handler hooks `askedWhenFixed` (a FIXED AI content is still a wizard question), `checkInterviewees` (automatic needs interviewees, internal link refuses free addresses) and `rawOverride` (automatic recipients = the interviewees; the draft the user saw travels as the answer of a fixed AI content). `RunContext` carries the interviewees and the after-commit actions; `MacroRunService.run` registers them as a transaction synchronisation (immediately when no transaction is active). Everything checkable is checked while resolving the answers (sender address, `EmailService.checkDeliverable` = SMTP configured and allowed domain, link rule, recipient addresses); the mails go out after the commit, one per recipient, `EmailService.sendEmail` as in the e-mail dialog; free addresses that received the external link are recorded as external interviewees in an own transaction. `MacroEmailService`: AI draft (prompt in the language of the user, plain text with placeholders, markup stripped, `macro.error.aiUnavailable` = 503 without details) and rendering (text HTML-escaped, `{assessmentLink}` becomes a hyperlink and is appended when missing, link password added, neutral word when a recipient has no name). The external link is created through `AssessmentDirectUrlService` when the assessment has none. New `MacroRequestException.Kind.UNAVAILABLE`.
+- [x] **C7-83 Editor and wizard UI.** Recipients and content controls, AI preview with regenerate, result page, i18n in five languages. Deps: C7-80, C7-82
+  Done: `macro-fields.js` kinds `CHOICE`, `RECIPIENTS`, `EMAIL_CONTENT` (source radios, kind of e-mail, subject / text, in the wizard *Generate preview* / *Regenerate*, status in an `aria-live` region and an example for the first recipient); `macro-editor.js` (mode labels per field kind: recipients = *Automatic: the interviewees of the macro* / *Ask the user*; no value control for recipients); `macro-wizard.js` (recipients proposal, AI text drafted when the page is shown, Next needs a text, `Ctrl+Enter` continues inside a text area, result page "n of m e-mails were sent" with the failed addresses). Texts: 29 `macro.*` keys and 30 `macroUi.*` / `js.macroUi.*` keys in en, de, fr, es and cs (`MessageBundleConsistencyTest` green).
+- [x] **C7-84 Tests, documentation, regression.** `MacroApiTest` / `MacroStepRulesTest` / UI page tests, help page `macros.md`, release notes, appendix of the API contract, full `:app:test`. Deps: C7-83
+  Done: `MacroEmailStepTest` (15 tests: empty optional fields, interviewees, validation of the step on save, automatic mails after the commit with their own name / free address / neutral word, external interviewee recording, asked recipients with proposal and escaping of own text, internal link refusal, AI text on run, delivery error reported, later failing step sends nothing, undeliverable domain refused before creating anything, AI draft with placeholders and without markup, AI unavailable = 503, rights); `MacroApiTest` expects the third step type. e2e `macros-email.spec.ts` (4 tests against the dev-seed instance with an SMTP server inside the spec; axe on the editor and wizard pages) plus the existing `macros.spec.ts` (12), `a11y.spec.ts` and `i18n-keys.spec.ts` green: 26/26. Help `macros.md`, `release-notes-CR-007.md`, `e2e/README.md`, the appendix of this CR. `.\gradlew.bat :app:test` = **918 tests, 0 failures, 0 skipped** (80 classes; 903 + 15).
+
 ## Baseline
 
 Recorded by C7-05 on 2026-12-10 (`.\gradlew.bat :app:test`, Java 21, H2):
@@ -395,6 +441,8 @@ Recorded by C7-05 on 2026-12-10 (`.\gradlew.bat :app:test`, Java 21, H2):
 | e2e (Playwright, `e2e/`) | not run (needs a manually started dev instance with the dev seed and a browser; not run for Phase 0 as no UI or production code changed) |
 | Java (`:app:test`) final gate, C7-73 | **903 tests, 0 failures, 0 skipped** (79 test classes; baseline 819 + 84 new) |
 | e2e (Playwright) final gate, C7-73 | **167 passed, 2 skipped (env-gated), 0 failed** of 169 (dev seed instance, port 8099, 14.2 min) |
+| Java (`:app:test`) after the amendment, C7-84 | **918 tests, 0 failures, 0 skipped** (80 test classes; 903 + 15 new) |
+| e2e after the amendment, C7-84 | `macros-email.spec.ts` 4/4, `macros.spec.ts` 12/12, `a11y.spec.ts` 5/5, `i18n-keys.spec.ts` 5/5 (the full suite was not repeated; the amendment touches only the macro pages) |
 
 ## Appendix: Macro API contract (C7-63)
 
@@ -448,7 +496,7 @@ Every error of `/api/macros/**` and `/api/me/landing-macros` is `{"key": "macro.
 }
 ```
 
-`name` required (max 200, unique case-insensitively), `icon` optional (one of `meta.icons`), `active` defaults to true, 1..10 steps, `presets` at most 20 KB. `mode` is `FIXED` (value set, not asked), `DEFAULT` (pre-filled, asked) or `ASK`; `value` is omitted for `ASK` (ignored if sent). A required field (`name`, `catalog`, `orgUnit`) must be present in `presets.fields`; an optional field that is missing = `ASK`; `FIXED` without `value` on an optional field = "none" (not asked, empty). The editor should send every field.
+`name` required (max 200, unique case-insensitively), `icon` optional (one of `meta.icons`), `active` defaults to true, 1..10 steps, `presets` at most 20 KB. **Amendment:** `interviewees` is optional (`null`/absent = none): `{"users": [3, 4], "emails": [{"email": "pat@example.org", "name": "Pat Partner"}]}` – users must exist, addresses are validated, `name` ≤ 100 characters without control characters, at most 100 entries in total, unknown properties are refused; findings are reported with `field = "interviewees"` and `step = null`. `mode` is `FIXED` (value set, not asked), `DEFAULT` (pre-filled, asked) or `ASK`; `value` is omitted for `ASK` (ignored if sent). A required field (`name`, `catalog`, `orgUnit`) must be present in `presets.fields`; an optional field that is missing = `ASK`; `FIXED` without `value` on an optional field = "none" (not asked, empty – the editor calls it **Empty**). The editor should send every field.
 
 Fields (`meta.stepTypes[].fields`, JSON type of `value`):
 
@@ -463,10 +511,13 @@ Fields (`meta.stepTypes[].fields`, JSON type of `value`):
 | | `orgServices` | `ENTITY_LIST` ids ≤ 200 | `orgServices` | |
 | | `users` | `ENTITY_LIST` ids ≤ 200 | `users` | |
 | `CREATE_DIRECT_URL` | `expiryDays` | `INTEGER` 1..365, optional | – | empty = configured default lifetime; only allowed after a `CREATE_ASSESSMENT` step (`requires`) |
+| `SEND_EMAIL` (amendment) | `recipients` | `RECIPIENTS` `{"users": [id], "emails": [{"email", "name"}]}`, required | – | modes `FIXED` (= automatic: the interviewees of the macro, no value in the preset; needs interviewees) and `ASK` (the answer is the recipient document; `default` of the wizard question = the interviewees); `DEFAULT` is refused (`macro.validation.modeNotAllowed`) |
+| | `linkType` | `CHOICE` `internal` \| `external`, required | – | `meta` field `options: [{value, label}]`; the internal link only for registered users (`macro.validation.internalLinkRestricted`, `…internalLinkNeedsUsers` at save) |
+| | `content` | `EMAIL_CONTENT` `{"source": "AI" \| "USER", "purpose": "assessment" \| "checking", "subject", "body"}`, required | – | `AI`: `purpose` (default `assessment`), `subject`/`body` optional (the draft the wizard sends as answer; without them the server asks the AI when running); `USER`: subject ≤ 200 and body ≤ 8000 characters, required once resolved. A `FIXED` AI content is still a wizard **question** (preview page), with `mode: "FIXED"` and `default` = the preset |
 
 **Summary** (`GET /api/macros`): `{"id", "name", "description", "icon", "stepCount", "steps": [{"position", "type", "typeLabel"}], "active", "valid", "issues": [Issue], "createdAt", "createdBy", "modifiedAt", "modifiedBy"}`. `valid=false` means a referenced entity (catalog, org unit, user, …) no longer exists or the presets cannot be read; `issues` are the reasons to show to managers.
-**Detail** (`GET /api/macros/{id}`, create, update) = Summary where every step additionally has `"presets"` (the stored document, same shape as in the Draft) and `"labels"`: `{"<field>": {"<id>": "label or null when the entity no longer exists"}}` for entity fields.
-**Meta**: `{"limits": {"maxSteps": 10, "maxNameLength": 200, "maxDescriptionLength": 2000, "maxPresetBytes": 20480, "maxTextLength": 255, "maxListEntries": 200}, "presetSchemaVersion": 1, "modes": ["FIXED","DEFAULT","ASK"], "icons": ["clipboard", …], "placeholders": ["{date}", "{year}", "{month}", "{orgUnit}", "{catalog}", "{user}"], "stepTypes": [{"type", "label", "permitted", "requires": ["CREATE_ASSESSMENT"], "fields": [{"field", "label", "kind", "lookup", "required", "dependsOn", "placeholders"}]}]}`. Icons are names of the GX icon set (`#gx-i-<name>`).
+**Detail** (`GET /api/macros/{id}`, create, update) = Summary where every step additionally has `"presets"` (the stored document, same shape as in the Draft) and `"labels"`: `{"<field>": {"<id>": "label or null when the entity no longer exists"}}` for entity fields; **amendment:** `"interviewees"` (the stored document, `{"users": [], "emails": []}` when none) and `"intervieweeLabels"` (`{"<userId>": "name or null"}`).
+**Meta**: `{"limits": {"maxSteps": 10, "maxNameLength": 200, "maxDescriptionLength": 2000, "maxPresetBytes": 20480, "maxTextLength": 255, "maxListEntries": 200, "maxInterviewees": 100, "maxEmailSubjectLength": 200, "maxEmailBodyLength": 8000, "maxPersonNameLength": 100}, "presetSchemaVersion": 1, "modes": ["FIXED","DEFAULT","ASK"], "icons": ["clipboard", …], "placeholders": ["{date}", "{year}", "{month}", "{orgUnit}", "{catalog}", "{user}"], "emailPlaceholders": ["{recipientName}", "{assessmentName}", "{assessmentLink}", "{senderName}"], "stepTypes": [{"type", "label", "permitted", "requires": ["CREATE_ASSESSMENT"], "fields": [{"field", "label", "kind", "lookup", "required", "dependsOn", "placeholders", "modes", "options"}]}]}`. `modes` = the modes allowed for the field (the editor adds the pseudo mode *Empty* for optional fields); `options` only for `CHOICE`. Icons are names of the GX icon set (`#gx-i-<name>`).
 
 ### Use macros (every user who may perform all steps; others get 403, unknown/hidden 404)
 
@@ -475,7 +526,8 @@ Fields (`meta.stepTypes[].fields`, JSON type of `value`):
 | `GET /api/macros/visible` | `[Tile]` by name: active, valid macros the current user may perform in full (empty for ASSESSOR, ASSESSMENT_DELEGATE, ORGANISATION_TEAM_LEADER) |
 | `GET /api/macros/{id}/wizard` | `Wizard` |
 | `POST /api/macros/{id}/preview` (body **Answers**) | `200 Preview`; nothing is created ("Try", summary page); also for inactive macros when the user can manage macros |
-| `POST /api/macros/{id}/run` (body **Answers**) | `201 Result`; all steps in one transaction; `422` + issues for invalid answers (nothing created), `500 macro.error.stepFailed` if a step fails (nothing created), `409` if inactive/invalid |
+| `POST /api/macros/{id}/run` (body **Answers**) | `201 Result`; all steps in one transaction; `422` + issues for invalid answers (nothing created), `500 macro.error.stepFailed` if a step fails (nothing created), `409` if inactive/invalid. E-mails of `SEND_EMAIL` steps are sent **after the commit** |
+| `POST /api/macros/{id}/email-draft` (body `{"step": 2, "purpose": "assessment" \| "checking", "answers": {…as Answers…}}`) *(amendment)* | `200 {"subject", "body", "purpose"}`: the AI draft (plain text with `{recipientName}`, `{assessmentLink}`, `{senderName}`, markup removed) for the assessment the answers would create; nothing is created or sent. `400` when `step` is not a `SEND_EMAIL` step, `403`/`404`/`409` as for the wizard, `503 macro.error.aiUnavailable` when no AI answer is available |
 
 **Tile**: `{"id", "name", "description", "icon", "stepCount", "steps": [{"position", "type", "typeLabel"}]}`.
 
@@ -488,7 +540,7 @@ Fields (`meta.stepTypes[].fields`, JSON type of `value`):
 
 **Preview**: `{"valid": bool, "issues": [Issue], "steps": [{"position", "type", "typeLabel", "values": [{"field", "label", "mode", "value", "display"}]}]}` – `values` lists every field of the step (fixed ones included, in editor order) with the value as it will be used; `display` is the human-readable value (entity names, the **resolved** assessment name) as string, list of strings, boolean or number, `null` = none. Findings are per step/field (use `issue.step` and `issue.field` to show them on the right page).
 
-**Result** (`run`): `{"macroId", "name", "steps": [{"position", "type", "typeLabel", "data": {…}}]}`; `data` of `CREATE_ASSESSMENT` = `{"assessmentId", "name", "url": "/assessment/<id>"}`, of `CREATE_DIRECT_URL` = `{"assessmentId", "directUrl": "/assessment-direct/<token>", "externalUrl": "<absolute url with the configured external access URL>", "expirationDate": "2026-12-24"|null}`.
+**Result** (`run`): `{"macroId", "name", "steps": [{"position", "type", "typeLabel", "data": {…}}]}`; `data` of `CREATE_ASSESSMENT` = `{"assessmentId", "name", "url": "/assessment/<id>"}`, of `CREATE_DIRECT_URL` = `{"assessmentId", "directUrl": "/assessment-direct/<token>", "externalUrl": "<absolute url with the configured external access URL>", "expirationDate": "2026-12-24"|null}`, of `SEND_EMAIL` = `{"assessmentId", "linkType", "recipientCount", "sent", "failed": ["address: reason"]}` (`sent`/`failed` are final when the response is written: the mails are sent after the commit, a delivery error does not change the status code).
 
 ### Personal landing selection (every logged-in user; always the caller's own list)
 
