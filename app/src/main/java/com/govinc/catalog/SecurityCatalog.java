@@ -30,6 +30,12 @@ public class SecurityCatalog {
     @Column(length = 100000)
     private String reportInstructions;
 
+    /** CR-007 point 3: instruction of the AI summaries for this catalog; blank = built-in prompt. */
+    // Large length maps to a TEXT type; varchar(4000) overflows MariaDB's row size limit on this table.
+    // AiSummaryPrompts.MAX_LENGTH is enforced by validation.
+    @Column(length = 100000)
+    private String aiSummaryPrompt;
+
     @Column(nullable = false)
     private boolean versionManaged = false;
 
@@ -90,6 +96,12 @@ public class SecurityCatalog {
     }
     public void setReportInstructions(String reportInstructions) {
         this.reportInstructions = reportInstructions;
+    }
+    public String getAiSummaryPrompt() {
+        return aiSummaryPrompt;
+    }
+    public void setAiSummaryPrompt(String aiSummaryPrompt) {
+        this.aiSummaryPrompt = aiSummaryPrompt;
     }
     public boolean isVersionManaged() {
         return versionManaged;

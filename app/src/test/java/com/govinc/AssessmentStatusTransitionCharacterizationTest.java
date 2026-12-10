@@ -43,6 +43,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * ({@code /change-status}, {@code /finalize}, {@code /ready-for-review}, {@code /reopen}).
  * Documents today's behaviour, including its inconsistencies, so the later refactoring into a central
  * transition service can be proven behaviour-preserving.
+ * <p>
+ * CR-007 C7-31: the review task is no longer created inside the transition but by the seeded process "Assessment ready
+ * for review" (asynchronously after the commit). The tests that expect the task activate that process and wait for its
+ * run; the expected task is unchanged.
  */
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:cr006_transitions;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=false;NON_KEYWORDS=USER,VALUE")
 @AutoConfigureMockMvc
@@ -52,6 +56,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AssessmentStatusTransitionCharacterizationTest {
 
     @Autowired private MockMvc mockMvc;
+    @Autowired private org.springframework.context.ApplicationContext context;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private AssessmentRepository assessmentRepository;
     @Autowired private AssessmentDetailsService detailsService;
@@ -111,6 +116,8 @@ class AssessmentStatusTransitionCharacterizationTest {
             catalogControlIds = controls.stream().map(SecurityControl::getId).collect(Collectors.toSet());
             return null;
         });
+        // CR-007 C7-31: the review task is created by the seeded process, which must be active
+        ReviewProcessTestSupport.activateSeededProcess(context, adminId);
     }
 
     // ---------------------------------------------------------------- /finalize
@@ -210,7 +217,7 @@ class AssessmentStatusTransitionCharacterizationTest {
             assertThat(s.snapshotControlIds()).isEqualTo(catalogControlIds);
         }
         if (to == AssessmentStatus.REVIEW) {
-            assertThat(tasksOf(id)).hasSize(1);
+            assertThat(ReviewProcessTestSupport.tasksAfterRun(context, id)).hasSize(1);
         } else {
             assertThat(tasksOf(id)).isEmpty();
         }
@@ -221,7 +228,7 @@ class AssessmentStatusTransitionCharacterizationTest {
         Long id = newAssessment(AssessmentStatus.OPEN, true, false);
         mockMvc.perform(post("/assessment/{id}/change-status", id).param("newStatus", "REVIEW").with(creator()).with(csrf()))
                 .andExpect(status().is3xxRedirection());
-        List<GovernanceTask> tasks = tasksOf(id);
+        List<GovernanceTask> tasks = ReviewProcessTestSupport.tasksAfterRun(context, id);
         assertThat(tasks).hasSize(1);
         assertThat(tasks.get(0).getTitle()).isEqualTo("Assessment ready for review: CT assessment " + id);
         assertThat(tasks.get(0).getStatus()).isEqualTo(TaskStatus.IDENTIFIED);
@@ -241,7 +248,7 @@ class AssessmentStatusTransitionCharacterizationTest {
         mockMvc.perform(post("/assessment/{id}/change-status", id).param("newStatus", "REVIEW").with(ism()).with(csrf()))
                 .andExpect(status().is3xxRedirection());
         assertThat(snapshot(id).status()).isEqualTo(AssessmentStatus.REVIEW);
-        assertThat(tasksOf(id)).isEmpty();
+        assertThat(ReviewProcessTestSupport.tasksAfterRun(context, id)).isEmpty();
     }
 
     @Test
@@ -261,7 +268,7 @@ class AssessmentStatusTransitionCharacterizationTest {
         mockMvc.perform(post("/assessment/{id}/change-status", id).with(ism()).with(csrf()))
                 .andExpect(status().is3xxRedirection());
         assertThat(snapshot(id).status()).isEqualTo(AssessmentStatus.REVIEW);
-        assertThat(tasksOf(id)).hasSize(1);
+        assertThat(ReviewProcessTestSupport.tasksAfterRun(context, id)).hasSize(1);
         mockMvc.perform(post("/assessment/{id}/change-status", id).with(ism()).with(csrf()))
                 .andExpect(status().is3xxRedirection());
         Snapshot closed = snapshot(id);
@@ -328,7 +335,7 @@ class AssessmentStatusTransitionCharacterizationTest {
         mockMvc.perform(post("/assessment/{id}/ready-for-review", id).with(interviewee()).with(csrf()))
                 .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/assessment/" + id));
         assertThat(snapshot(id).status()).isEqualTo(AssessmentStatus.REVIEW);
-        assertThat(tasksOf(id)).hasSize(1);
+        assertThat(ReviewProcessTestSupport.tasksAfterRun(context, id)).hasSize(1);
     }
 
     @Test

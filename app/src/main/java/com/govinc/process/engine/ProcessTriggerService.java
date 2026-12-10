@@ -5,7 +5,6 @@ import com.govinc.assessment.AssessmentRepository;
 import com.govinc.catalog.SecurityCatalog;
 import com.govinc.governance.GovernanceTask;
 import com.govinc.governance.GovernanceTaskRepository;
-import com.govinc.process.ProcessRequestException;
 import com.govinc.process.definition.ProcessDefinition;
 import com.govinc.process.definition.ProcessDefinitionVersion;
 import com.govinc.process.definition.ProcessDefinitionVersionRepository;
@@ -16,7 +15,6 @@ import com.govinc.process.definition.graph.GraphNode;
 import com.govinc.process.definition.graph.NodeKind;
 import com.govinc.process.definition.graph.ProcessGraph;
 import com.govinc.process.definition.graph.ProcessGraphCodec;
-import com.govinc.process.definition.graph.TriggerEvent;
 import com.govinc.process.entity.CatalogScope;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,7 +28,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
@@ -89,47 +86,6 @@ public class ProcessTriggerService {
             }
         }
         return pending;
-    }
-
-    /**
-     * A user starts an ACTIVE process whose trigger is {@code MANUAL} on an entity ("Run process..."). The same
-     * catalog rule and per-entity rate limit as for events apply.
-     */
-    @Transactional
-    public ProcessRun createManualRun(ProcessDefinitionVersion version, String entityType, Long entityId, Long actorId) {
-        ProcessDefinition definition = version.getDefinition();
-        if (definition.getState() != ProcessState.ACTIVE || version.getState() != ProcessState.ACTIVE) {
-            throw new ProcessRequestException(ProcessRequestException.Kind.CONFLICT, "process.error.notActive");
-        }
-        GraphNode trigger = triggerNode(version);
-        if (trigger == null || !TriggerEvent.MANUAL.name().equals(trigger.text("event"))) {
-            throw new ProcessRequestException(ProcessRequestException.Kind.CONFLICT, "process.error.notManual");
-        }
-        Set<Long> entityCatalogs;
-        if (TriggerInfo.ASSESSMENT.equals(entityType)) {
-            Assessment assessment = assessmentRepository.findById(entityId)
-                    .orElseThrow(() -> new ProcessRequestException(ProcessRequestException.Kind.NOT_FOUND, "process.error.entityNotFound"));
-            entityCatalogs = CatalogScope.of(assessment);
-        } else if (TriggerInfo.GOVERNANCE_TASK.equals(entityType)) {
-            GovernanceTask task = taskRepository.findById(entityId)
-                    .orElseThrow(() -> new ProcessRequestException(ProcessRequestException.Kind.NOT_FOUND, "process.error.entityNotFound"));
-            entityCatalogs = CatalogScope.of(task);
-        } else {
-            throw new ProcessRequestException(ProcessRequestException.Kind.INVALID, "process.error.entityType");
-        }
-        if (definition.getType() == ProcessType.SECURITY_CATALOG) {
-            Set<Long> assigned = definition.getCatalogs().stream().map(SecurityCatalog::getId).collect(Collectors.toSet());
-            if (entityCatalogs.stream().noneMatch(assigned::contains)) {
-                throw new ProcessRequestException(ProcessRequestException.Kind.CONFLICT, "process.error.entityCatalog");
-            }
-        }
-        if (runRepository.countByDefinitionIdAndTriggerEntityTypeAndTriggerEntityIdAndStartedAtAfter(
-                definition.getId(), entityType, entityId, LocalDateTime.now().minusHours(1)) >= maxRunsPerEntityHour) {
-            throw new ProcessRequestException(ProcessRequestException.Kind.CONFLICT, "process.error.rateLimit", String.valueOf(maxRunsPerEntityHour));
-        }
-        ProcessRun run = newRun(version, new TriggerInfo(TriggerEvent.MANUAL, entityType, entityId, UUID.randomUUID().toString(),
-                null, null, actorId, null));
-        return runRepository.save(run);
     }
 
     private Optional<String> applyLoopProtection(ProcessRun run, ProcessDefinition definition, TriggerInfo info) {

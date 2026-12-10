@@ -5,6 +5,7 @@ import com.govinc.catalog.SecurityCatalogRepository;
 import com.govinc.process.ProcessRequestException;
 import com.govinc.process.ProcessRequestException.Kind;
 import com.govinc.process.definition.graph.GraphFormatException;
+import com.govinc.process.definition.graph.NodeKind;
 import com.govinc.process.definition.graph.ProcessGraph;
 import com.govinc.process.definition.graph.ProcessGraphCodec;
 import com.govinc.process.definition.graph.ProcessGraphValidator;
@@ -216,6 +217,41 @@ public class ProcessDefinitionService {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /**
+     * CR-007 D7: the MANUAL trigger was removed. ACTIVE versions that still use it are set INACTIVE (their definition
+     * too) so that nothing silently stays "active" that can no longer start.
+     *
+     * @return the names of the deactivated definitions
+     */
+    @Transactional
+    public List<String> deactivateManualTriggerDefinitions() {
+        List<String> names = new ArrayList<>();
+        for (ProcessDefinitionVersion version : versions.findByState(ProcessState.ACTIVE)) {
+            if (!usesManualTrigger(version)) {
+                continue;
+            }
+            ProcessDefinition definition = version.getDefinition();
+            version.setState(ProcessState.INACTIVE);
+            versions.save(version);
+            if (definition.getState() == ProcessState.ACTIVE) {
+                definition.setState(ProcessState.INACTIVE);
+                definition.setModifiedAt(LocalDateTime.now());
+                definitions.save(definition);
+            }
+            names.add(definition.getName());
+        }
+        return names;
+    }
+
+    private boolean usesManualTrigger(ProcessDefinitionVersion version) {
+        try {
+            return codec.parse(version.getGraphJson()).nodesOfKind(NodeKind.TRIGGER).stream()
+                    .anyMatch(trigger -> "MANUAL".equals(trigger.text("event")));
+        } catch (GraphFormatException e) {
+            return false;
+        }
+    }
 
     private ProcessDefinitionVersion newDraft(ProcessDefinition definition, String graphJson, User actor) {
         int next = versions.findByDefinitionIdOrderByVersionNumberDesc(definition.getId()).stream()

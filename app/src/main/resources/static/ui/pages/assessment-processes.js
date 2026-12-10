@@ -1,7 +1,7 @@
 /*
- * assessment-processes.js - "Processes" panel on the assessment details page (admin / ISM, feature on).
- * Lists the runs started on this assessment and starts an active process manually.
- * Endpoints: GET /api/process-runs?entityType=ASSESSMENT&entityId=, GET /api/process-definitions, POST /api/process-definitions/{id}/run.
+ * assessment-processes.js - "Process log" panel on the assessment details page (admin / ISM, feature on).
+ * Lists the runs started on this assessment, with a link to the run log. Processes cannot be started manually (CR-007).
+ * Endpoint: GET /api/process-runs?entityType=ASSESSMENT&entityId=.
  */
 (function () {
   'use strict';
@@ -11,8 +11,6 @@
 
   var assessmentId = panel.getAttribute('data-assessment-id');
   var list = document.getElementById('assessmentProcessRuns');
-  var select = document.getElementById('assessmentProcessSelect');
-  var runButton = document.getElementById('assessmentProcessRun');
 
   function t(key, fallback, params) { return GX.t(key, fallback, params); }
 
@@ -44,34 +42,5 @@
     }).catch(function (error) { GX.toast(error.message, 'danger'); });
   }
 
-  function loadProcesses() {
-    return api('/api/process-definitions').then(function (all) {
-      select.textContent = '';
-      var active = all.filter(function (d) { return d.state === 'ACTIVE'; });
-      active.forEach(function (d) {
-        var option = document.createElement('option');
-        option.value = d.id;
-        option.textContent = d.name;
-        select.appendChild(option);
-      });
-      runButton.disabled = active.length === 0;
-      select.disabled = active.length === 0;
-    }).catch(function () { runButton.disabled = true; });
-  }
-
-  runButton.addEventListener('click', function () {
-    if (!select.value) return;
-    runButton.disabled = true;
-    api('/api/process-definitions/' + encodeURIComponent(select.value) + '/run', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ entityType: 'ASSESSMENT', entityId: Number(assessmentId) })
-    }).then(function () {
-      GX.toast(t('processUi.panel.started', 'The process was started.'), 'success');
-      setTimeout(loadRuns, 1500);
-    }).catch(function (error) { GX.toast(error.message, 'danger'); })
-      .then(function () { runButton.disabled = false; });
-  });
-
-  loadProcesses();
   loadRuns();
 })();

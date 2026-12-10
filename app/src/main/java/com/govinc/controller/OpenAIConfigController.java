@@ -142,11 +142,7 @@ public class OpenAIConfigController {
                 }
             }
 
-            // Set summary prompt
-            Object summaryPromptObj = configData.get("summaryPrompt");
-            if (summaryPromptObj != null) {
-                config.setSummaryPrompt(summaryPromptObj.toString());
-            }
+            // The summary prompt is configured per security catalog (CR-007); a "summaryPrompt" sent by an old client is ignored
 
             openAIConfigurationRepository.save(config);
             return ResponseEntity.ok(java.util.Map.of("success", true, "message", t("srv.config.openai.saved", "Configuration saved")));

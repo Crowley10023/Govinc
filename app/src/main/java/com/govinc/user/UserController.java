@@ -34,6 +34,9 @@ public class UserController {
     private OrgUnitService orgUnitService;
 
     @Autowired
+    private UserAdministrationService userAdministrationService;
+
+    @Autowired
     private AssessmentRepository assessmentRepository;
 
     @Autowired
@@ -41,6 +44,9 @@ public class UserController {
 
     @Autowired
     private ExternalIntervieweeService externalIntervieweeService;
+
+    @Autowired
+    private com.govinc.macro.service.MacroService macroService;
 
     @Autowired(required = false)
     private com.govinc.i18n.Messages messages;
@@ -133,25 +139,7 @@ public class UserController {
             user.setRole(Role.ADMIN);
         }
         
-        // Set team leader org units if provided and user is Organization Team Leader
-        if (leadOrgUnitIds != null && !leadOrgUnitIds.isEmpty()) {
-            if (Role.ORGANISATION_TEAM_LEADER == user.getRole()) {
-                for (Long leadOrgUnitId : leadOrgUnitIds) {
-                    Optional<OrgUnit> orgUnit = orgUnitService.getOrgUnit(leadOrgUnitId);
-                    if (orgUnit.isPresent()) {
-                        OrgUnit ou = orgUnit.get();
-                        // Only assign if org unit doesn't already have a leader
-                        if (ou.getLeader() == null) {
-                            ou.setLeader(user);
-                            orgUnitService.addOrgUnit(ou);
-                            user.addLeadsOrgUnit(ou);
-                        }
-                    }
-                }
-            }
-        }
-        
-        userRepository.save(user);
+        userAdministrationService.create(user, leadOrgUnitIds);
         return "redirect:/users";
     }
 
@@ -194,40 +182,7 @@ public class UserController {
             user.setRole(Role.ADMIN);
         }
         
-        // Get the current user from database
-        Optional<User> existingUserOpt = userRepository.findById(id);
-        if (existingUserOpt.isPresent()) {
-            User existingUser = existingUserOpt.get();
-            user.setMailForNewTasks(existingUser.isMailForNewTasks());
-            
-            // If current role is Team Leader, remove from any org units they currently lead
-            if (Role.ORGANISATION_TEAM_LEADER == existingUser.getRole()) {
-                for (OrgUnit orgUnit : existingUser.getLeadsOrgUnits()) {
-                    orgUnit.setLeader(null);
-                    orgUnitService.addOrgUnit(orgUnit);
-                }
-            }
-            
-            // Set new team leader org units if provided
-            if (leadOrgUnitIds != null && !leadOrgUnitIds.isEmpty()) {
-                if (Role.ORGANISATION_TEAM_LEADER == user.getRole()) {
-                    for (Long leadOrgUnitId : leadOrgUnitIds) {
-                        Optional<OrgUnit> orgUnit = orgUnitService.getOrgUnit(leadOrgUnitId);
-                        if (orgUnit.isPresent()) {
-                            OrgUnit ou = orgUnit.get();
-                            // Only assign if org unit doesn't have a different leader
-                            if (ou.getLeader() == null || ou.getLeader().getId().equals(user.getId())) {
-                                ou.setLeader(user);
-                                orgUnitService.addOrgUnit(ou);
-                                user.addLeadsOrgUnit(ou);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        
-        userRepository.save(user);
+        userAdministrationService.update(user, leadOrgUnitIds);
         return "redirect:/users";
     }
 
@@ -276,6 +231,8 @@ public class UserController {
             }
         }
 
+        // The personal macro selection goes with the user; macros the user created stay (audit reference cleared).
+        macroService.onUserDeleted(id);
         userRepository.deleteById(id);
         return "redirect:/users";
     }

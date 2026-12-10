@@ -1,6 +1,5 @@
 package com.govinc;
 
-import com.govinc.assessment.Assessment;
 import com.govinc.authorization.AuthorizationService;
 import com.govinc.entity.EmailConfiguration;
 import com.govinc.governance.GovernanceTask;
@@ -107,15 +106,18 @@ class PersonalSettingsAndTaskNotificationTest {
         verifyNoMoreInteractions(eventPublisher);
     }
 
+    /**
+     * CR-007 C7-31 (was: reviewTaskAlsoNotifiesItsCreator via the removed createAssessmentReviewTask): the review task of
+     * the seeded process is a normal task whose assignee is its creator; the new-task mail goes to that user, sent from
+     * his own address.
+     */
     @Test
-    void reviewTaskAlsoNotifiesItsCreator() {
+    void aTaskAssignedToItsCreatorNotifiesThatUser() {
         User creator = new User("Creator", "User", "creator@example.com");
         creator.setMailForNewTasks(true);
-        Assessment assessment = new Assessment();
-        assessment.setName("Example");
-        assessment.setCreatedBy(creator);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(creator));
         when(taskRepository.save(any(GovernanceTask.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        taskService.createAssessmentReviewTask(assessment);
+        taskService.createTask("Assessment ready for review: Example", null, 1L, null, null, null, null, null, creator);
         verify(eventPublisher).publishEvent(new NewTaskNotification("creator@example.com", "creator@example.com", "Assessment ready for review: Example"));
     }
 

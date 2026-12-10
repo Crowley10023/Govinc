@@ -156,13 +156,6 @@
                 <a class="gx-link" th:href="@{/security-process/runs}" th:text="#{processUi.list.runLog}">Run log</a>
             </div>
             <div class="gx-card__body gx-card__body--pad">
-                <div class="gx-toolbar__row">
-                    <div class="gx-field gx-field--grow">
-                        <label class="gx-label" for="assessmentProcessSelect" th:text="#{processUi.panel.run}">Run a process on this assessment</label>
-                        <select id="assessmentProcessSelect" class="gx-select"></select>
-                    </div>
-                    <button type="button" class="gx-btn gx-btn--secondary" id="assessmentProcessRun" th:text="#{processUi.panel.runButton}">Run process</button>
-                </div>
                 <p class="gx-hint" id="assessmentProcessEmpty" hidden th:text="#{processUi.panel.empty}">No process has run on this assessment yet.</p>
                 <ul id="assessmentProcessRuns" class="pr-steps"></ul>
             </div>

@@ -136,7 +136,11 @@ public class ProcessInterpreter {
                             return Outcome.of(Result.WAITING_APPROVAL);
                         } else {
                             requireOwnerMayAct(run);
-                            recorder.finish(handle, RunStatus.SUCCEEDED, handler.execute(invocation), null, null);
+                            try {
+                                recorder.finish(handle, RunStatus.SUCCEEDED, handler.execute(invocation), null, null);
+                            } catch (ProcessActionSkippedException skipped) {
+                                recorder.finish(handle, RunStatus.SKIPPED, skipped.getMessage(), null, null);
+                            }
                         }
                         node = next(graph, node, null);
                         continue;
@@ -218,7 +222,11 @@ public class ProcessInterpreter {
         List<String> done = new ArrayList<>();
         for (AiDecision decision : decisions) {
             ActionInvocation invocation = new ActionInvocation(decision.action(), decision.params(), context, run, mode);
-            done.add(handler(handlers, decision.action()).execute(invocation));
+            try {
+                done.add(handler(handlers, decision.action()).execute(invocation));
+            } catch (ProcessActionSkippedException skipped) {
+                done.add("skipped: " + skipped.getMessage());
+            }
         }
         recorder.finish(handle, RunStatus.SUCCEEDED, String.join("; ", done), null, rationale);
         return null;

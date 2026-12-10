@@ -227,6 +227,10 @@ public class ProcessGraphValidator {
             issues.add(ValidationIssue.of("process.validation.triggerEvent", node.id()));
             return;
         }
+        if (!event.isSelectable()) {
+            issues.add(ValidationIssue.of("process.validation.triggerUnsupported", node.id()));
+            return;
+        }
         List<String> from = node.textList("from");
         List<String> to = node.textList("to");
         boolean statusEvent = event == TriggerEvent.ASSESSMENT_STATUS_CHANGED || event == TriggerEvent.GOVERNANCE_TASK_STATUS_CHANGED;
@@ -356,6 +360,9 @@ public class ProcessGraphValidator {
                 template(issues, nodeId, "title", asString(params.get("title")), 255, true);
                 template(issues, nodeId, "description", asString(params.get("description")), 5000, false);
                 optionalRef(issues, nodeId, "assignee", params.get("assignee"), Set.of(EntityType.USER), context);
+                optionalRef(issues, nodeId, "createdBy", params.get("createdBy"), Set.of(EntityType.USER), context);
+                textKey(issues, nodeId, "titleKey", params.get("titleKey"));
+                textKey(issues, nodeId, "descriptionKey", params.get("descriptionKey"));
                 optionalRef(issues, nodeId, "catalog", params.get("catalog"), Set.of(EntityType.SECURITY_CATALOG), context);
                 optionalRef(issues, nodeId, "control", params.get("control"), Set.of(EntityType.SECURITY_CONTROL), context);
                 optionalRef(issues, nodeId, "domain", params.get("domain"), Set.of(EntityType.SECURITY_CONTROL_DOMAIN), context);
@@ -381,6 +388,16 @@ public class ProcessGraphValidator {
                 }
                 checkRef(issues, nodeId, "task", asString(params.get("task")), Set.of(EntityType.GOVERNANCE_TASK), false, context);
             }
+        }
+    }
+
+    /** A localised text key is optional; when present it must be a {@code process.text.*} message key. */
+    private void textKey(List<ValidationIssue> issues, String nodeId, String field, Object value) {
+        if (value == null || (value instanceof String s && s.isBlank())) {
+            return;
+        }
+        if (!(value instanceof String key) || !key.matches("process\\.text\\.[A-Za-z0-9_.]{1,80}")) {
+            issues.add(ValidationIssue.of("process.validation.textKey", nodeId, field));
         }
     }
 

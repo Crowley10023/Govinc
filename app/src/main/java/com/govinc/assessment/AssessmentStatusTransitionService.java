@@ -2,7 +2,6 @@ package com.govinc.assessment;
 
 import com.govinc.catalog.SecurityControl;
 import com.govinc.catalog.SecurityControlRepository;
-import com.govinc.governance.GovernanceTaskService;
 import com.govinc.process.event.AssessmentStatusChangedEvent;
 import com.govinc.process.event.StatusChangeOrigin;
 import com.govinc.user.User;
@@ -47,21 +46,16 @@ public class AssessmentStatusTransitionService {
     @Autowired
     private SecurityControlRepository securityControlRepository;
     @Autowired
-    private GovernanceTaskService governanceTaskService;
-    @Autowired
     private OrgServiceInheritanceCollector inheritanceCollector;
     @Autowired
     private ApplicationEventPublisher eventPublisher;
 
-    /** Sets REVIEW and creates a review task for the assessment creator. */
+    /** Sets REVIEW; the review task for the creator comes from the seeded process "Assessment ready for review". */
     @Transactional
     public void moveToReview(Assessment assessment, Context context) {
         AssessmentStatus from = assessment.getStatus();
         assessment.setStatus(AssessmentStatus.REVIEW);
         assessmentRepository.save(assessment);
-        if (assessment.getCreatedBy() != null) {
-            governanceTaskService.createAssessmentReviewTask(assessment);
-        }
         publishIfChanged(assessment, from, context);
     }
 

@@ -36,9 +36,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * CR-006 PE-02: characterization of the anonymous submit-for-review of the direct link
- * ({@code POST /assessment-direct/{url}/finalize}). The 200/409 happy path and the single review task are
- * already pinned by {@link AssessmentDirectReviewTaskTest} and {@link AssessmentSnapshotIntegrationTest}; this class
- * adds the remaining outcomes.
+ * ({@code POST /assessment-direct/{url}/finalize}). The 200/409 happy path is pinned by
+ * {@link AssessmentDirectReviewTaskTest} and {@link AssessmentSnapshotIntegrationTest}; this class
+ * adds the remaining outcomes. CR-007 C7-31: the review task now comes from the seeded process "Assessment ready for
+ * review" (asynchronous, after the commit), so the tests that expect it activate that process and wait for its run.
  */
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:cr006_direct;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=false;NON_KEYWORDS=USER,VALUE")
 @AutoConfigureMockMvc
@@ -48,6 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AssessmentDirectSubmitCharacterizationTest {
 
     @Autowired private MockMvc mockMvc;
+    @Autowired private org.springframework.context.ApplicationContext context;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private AssessmentRepository assessmentRepository;
     @Autowired private AssessmentDetailsService detailsService;
@@ -63,7 +65,11 @@ class AssessmentDirectSubmitCharacterizationTest {
 
     @BeforeAll
     void setUp() {
+        Long[] adminId = new Long[1];
         write(() -> {
+            User admin = new User("ds-admin", "ds-admin", "ds-admin@local");
+            admin.setRole(Role.ADMIN);
+            adminId[0] = userRepository.save(admin).getId();
             User creator = new User("ds-creator", "ds-creator", "ds-creator@local");
             creator.setRole(Role.ASSESSOR);
             creatorId = userRepository.save(creator).getId();
@@ -73,6 +79,8 @@ class AssessmentDirectSubmitCharacterizationTest {
             answerId = maturityAnswerRepository.save(answer).getId();
             return null;
         });
+        // CR-007 C7-31: the review task is created by the seeded process, which must be active
+        ReviewProcessTestSupport.activateSeededProcess(context, adminId[0]);
     }
 
     @Test
@@ -139,7 +147,7 @@ class AssessmentDirectSubmitCharacterizationTest {
         mockMvc.perform(post("/assessment-direct/{url}/finalize", url).with(csrf()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
         assertThat(statusOf(id)).isEqualTo(AssessmentStatus.REVIEW);
-        List<GovernanceTask> tasks = tasksOf(id);
+        List<GovernanceTask> tasks = ReviewProcessTestSupport.tasksAfterRun(context, id);
         assertThat(tasks).hasSize(1);
         assertThat(tasks.get(0).getAssignedUser().getId()).isEqualTo(creatorId);
         assertThat(tasks.get(0).getTitle()).isEqualTo("Assessment ready for review: DS assessment " + id);
@@ -151,7 +159,7 @@ class AssessmentDirectSubmitCharacterizationTest {
         mockMvc.perform(post("/assessment-direct/{url}/finalize", urlsService.createOrReplaceUrl(id).getUrl()).with(csrf()))
                 .andExpect(status().isOk());
         assertThat(statusOf(id)).isEqualTo(AssessmentStatus.REVIEW);
-        assertThat(tasksOf(id)).isEmpty();
+        assertThat(ReviewProcessTestSupport.tasksAfterRun(context, id)).isEmpty();
     }
 
     @Test

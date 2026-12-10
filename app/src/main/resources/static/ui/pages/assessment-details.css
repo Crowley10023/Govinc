@@ -112,8 +112,12 @@ tr.is-na .gx-ctrl__grid > *:not(.gx-ctrl__na) { opacity: .7; }
 /* ---------------------------------------------------------------- shared dialog parts */
 .gx-checklist { display: grid; gap: var(--gx-space-2); max-height: 40vh; overflow-y: auto; align-content: start; }
 .gx-select--multi { height: auto; padding-right: 10px; background-image: none; min-height: 180px; }
-.gx-ad-urlrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gx-space-2); }
-.gx-ad-urlrow .gx-link { overflow-wrap: anywhere; }
+.gx-ad-urlrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gx-space-2); min-width: 0; }
+.gx-ad-urlrow .gx-link { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+.gx-ad-urlrow .gx-ad-url { flex: 0 1 auto; max-width: 100%; }
+.gx-ad-urlcell { min-width: 0; max-width: 0; width: 100%; }
+.gx-ad-urlhint { margin: var(--gx-space-1) 0 0; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .gx-ad-urlcell { max-width: none; } }
 .gx-ad-taskctx { justify-self: start; max-width: 100%; height: auto; min-height: 22px; white-space: normal; }
 .gx-ad-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: var(--gx-space-2); }
 .gx-ad-btnstack { display: grid; gap: var(--gx-space-1); }

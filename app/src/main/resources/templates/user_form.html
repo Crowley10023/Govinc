@@ -25,7 +25,8 @@
     </header>
 
     <form class="gx-form gx-stack" id="userForm" method="post" th:object="${user}"
-          th:action="${user.id != null} ? @{'/users/update/' + ${user.id}} : @{/users}">
+          th:action="${user.id != null} ? @{'/users/update/' + ${user.id}} : @{/users}"
+          th:attr="data-user-id=${user.id}">
 
         <section class="gx-card gx-card--narrow" aria-labelledby="basicInfoTitle">
             <div class="gx-card__head">
@@ -66,6 +67,8 @@
                         <option value="INFORMATION_SECURITY_MANAGER" th:text="#{role.INFORMATION_SECURITY_MANAGER}">Information Security Manager</option>
                         <option value="ASSESSMENT_DELEGATE" th:text="#{role.ASSESSMENT_DELEGATE}">Assessment Delegate</option>
                         <option value="ASSESSOR" th:text="#{role.ASSESSOR}">Assessor</option>
+                        <option value="ORGANISATION_TEAM_LEADER" th:text="#{role.ORGANISATION_TEAM_LEADER}"
+                                th:if="${user.id == null || user.role == T(com.govinc.user.Role).ORGANISATION_TEAM_LEADER}">Organisation Team Leader</option>
                     </select>
                     <span class="gx-hint" id="roleHint" aria-live="polite"></span>
                     <div th:if="${user.id != null}" class="gx-alert gx-alert--info">
@@ -75,19 +78,26 @@
                 </div>
 
                 <div class="gx-field" id="orgUnitSection" hidden>
-                    <label class="gx-label" for="leadOrgUnitIds" th:text="#{userForm.field.leadOrgUnits}">Lead organisation units</label>
-                    <select class="gx-select" id="leadOrgUnitIds" name="leadOrgUnitIds" multiple size="6" aria-describedby="leadOrgUnitsHint">
-                        <option th:each="orgUnit : ${orgUnits}"
-                                th:value="${orgUnit.id}"
-                                th:text="${orgUnit.name}"
-                                th:selected="${user.leadsOrgUnits != null && user.leadsOrgUnits.contains(orgUnit)}"
-                                th:attr="data-has-leader=${orgUnit.leader != null},
-                                         data-leader-id=${orgUnit.leader != null ? orgUnit.leader.id : ''},
-                                         data-leader-name=${orgUnit.leader != null ? orgUnit.leader.name : ''}">
-                            Organisation unit
-                        </option>
-                    </select>
-                    <span class="gx-hint" id="leadOrgUnitsHint" th:text="#{userForm.field.leadOrgUnits.hint}">Select the organisation units to lead (hold Ctrl/Cmd to select several). Only units without a current leader are available.</span>
+                    <span class="gx-label" id="leadOrgUnitsLabel" th:text="#{userForm.field.leadOrgUnits}">Lead organisation units</span>
+                    <input th:if="${#lists.size(orgUnits) > 10}" class="gx-input" type="search" id="leadOrgUnitFilter"
+                           th:attr="aria-label=#{userForm.field.leadOrgUnits.filter}, placeholder=#{userForm.field.leadOrgUnits.filter}"
+                           aria-controls="leadOrgUnitList" autocomplete="off">
+                    <div class="gx-checklist" id="leadOrgUnitList" role="group" aria-labelledby="leadOrgUnitsLabel"
+                         aria-describedby="leadOrgUnitsHint">
+                        <label class="gx-check-row" th:each="orgUnit : ${orgUnits}">
+                            <input type="checkbox" name="leadOrgUnitIds" th:value="${orgUnit.id}"
+                                   th:checked="${user.leadsOrgUnits != null && user.leadsOrgUnits.contains(orgUnit)}"
+                                   th:attr="data-unit-name=${orgUnit.name},
+                                            data-leader-id=${orgUnit.leader != null ? orgUnit.leader.id : ''},
+                                            data-leader-name=${orgUnit.leader != null ? orgUnit.leader.name : ''}">
+                            <span th:if="${orgUnit.leader != null && (user.id == null || orgUnit.leader.id != user.id)}"
+                                  th:text="#{js.userForm.field.leadOrgUnits.ledBy(${orgUnit.name}, ${orgUnit.leader.name})}">Organisation unit (led by X)</span>
+                            <span th:unless="${orgUnit.leader != null && (user.id == null || orgUnit.leader.id != user.id)}"
+                                  th:text="${orgUnit.name}">Organisation unit</span>
+                        </label>
+                    </div>
+                    <span class="gx-hint" id="leadOrgUnitsHint" th:text="#{userForm.field.leadOrgUnits.hint}">Select the organisation units to lead. A unit that is led by another person can be taken over; you are asked to confirm before saving.</span>
+                    <span class="gx-hint" id="leadOrgUnitFilterStatus" role="status" aria-live="polite"></span>
                 </div>
             </div>
         </section>

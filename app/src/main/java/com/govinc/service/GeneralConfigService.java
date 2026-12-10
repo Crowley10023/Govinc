@@ -49,7 +49,25 @@ public class GeneralConfigService {
         initialized = true;
     }
 
-    /** Returns the configured external access URL normalized to end at /assessment-direct. */
+    /**
+     * Only absolute http(s) URLs are accepted. The configured URL is rendered as a link target (assessment details,
+     * "Create URL", macro result), so a {@code javascript:} or {@code data:} value must never reach a page.
+     */
+    public static boolean isHttpUrl(String value) {
+        if (value == null) {
+            return false;
+        }
+        try {
+            java.net.URI uri = new java.net.URI(value.trim());
+            String scheme = uri.getScheme();
+            return scheme != null && (scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
+                    && uri.getHost() != null && !uri.getHost().isBlank();
+        } catch (java.net.URISyntaxException e) {
+            return false;
+        }
+    }
+
+    /** Returns the configured external access URL normalized to end at /assessment-direct; empty when not set or not an http(s) URL. */
     public String getExternalAccessUrl() {
         String value = getOrCreate().getExternalAccessUrl();
         if (value == null) {
@@ -57,7 +75,7 @@ public class GeneralConfigService {
         }
 
         String normalized = value.trim();
-        if (normalized.isEmpty()) {
+        if (normalized.isEmpty() || !isHttpUrl(normalized)) {
             return "";
         }
 
@@ -92,6 +110,15 @@ public class GeneralConfigService {
         }
 
         return baseUrl.stripTrailing() + "/assessment-direct/" + obfuscatedId;
+    }
+
+    /** Absolute URL of the assessment page for registered users; relative when no base URL is known. */
+    public String buildInternalAssessmentUrl(Long assessmentId, String baseUrl) {
+        String base = baseUrl == null ? "" : baseUrl.trim();
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        return base + "/assessment/" + assessmentId;
     }
 
     /** Returns the persisted config row, creating a default one if absent. */

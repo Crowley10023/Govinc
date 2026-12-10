@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.*;
 import com.govinc.maturity.MaturityModel;
 import com.govinc.maturity.MaturityModelRepository;
 
+import jakarta.servlet.http.HttpServletResponse;
+
 import java.util.*;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
@@ -75,9 +77,15 @@ public class SecurityCatalogController {
     public String editSecurityCatalog(@RequestParam(required = false) Long id, Model model) {
         SecurityCatalog catalog = id != null ? service.findById(id).orElse(new SecurityCatalog()) : new SecurityCatalog();
         model.addAttribute("securityCatalog", catalog);
+        addFormModel(model);
+        return "edit-security-catalog";
+    }
+
+    private void addFormModel(Model model) {
         model.addAttribute("securityControlDomains", getAllDomainsWithAllControlsGrouped());
         model.addAttribute("maturityModels", maturityModelRepository.findAll());
-        return "edit-security-catalog";
+        model.addAttribute("defaultAiSummaryPrompt", AiSummaryPrompts.DEFAULT);
+        model.addAttribute("aiSummaryPromptMaxLength", AiSummaryPrompts.MAX_LENGTH);
     }
 
     @PostMapping("/edit")
@@ -85,7 +93,8 @@ public class SecurityCatalogController {
             @ModelAttribute SecurityCatalog catalog,
             @RequestParam Long maturityModelId,
             @RequestParam(value = "securityControls", required = false) List<Long> securityControlIds,
-            Model model) {
+            Model model,
+            HttpServletResponse response) {
         MaturityModel maturityModel = maturityModelRepository.findById(maturityModelId).orElse(null);
         catalog.setMaturityModel(maturityModel);
 
@@ -97,6 +106,15 @@ public class SecurityCatalogController {
                     .collect(Collectors.toSet());
         }
         catalog.setSecurityControls(selectedControls);
+
+        String prompt = catalog.getAiSummaryPrompt();
+        if (prompt != null && prompt.strip().length() > AiSummaryPrompts.MAX_LENGTH) {
+            model.addAttribute("securityCatalog", catalog);
+            model.addAttribute("aiSummaryPromptError", true);
+            addFormModel(model);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return "edit-security-catalog";
+        }
 
         service.save(catalog);
         return "redirect:/security-catalog/list";
@@ -158,8 +176,7 @@ public class SecurityCatalogController {
     @GetMapping("/create")
     public String createSecurityCatalog(Model model) {
         model.addAttribute("securityCatalog", new SecurityCatalog());
-        model.addAttribute("securityControlDomains", getAllDomainsWithAllControlsGrouped());
-        model.addAttribute("maturityModels", maturityModelRepository.findAll());
+        addFormModel(model);
         return "edit-security-catalog";
     }
 

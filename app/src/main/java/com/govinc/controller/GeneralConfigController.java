@@ -30,6 +30,9 @@ public class GeneralConfigController {
     @Autowired
     private ProcessFeatureService processFeature;
 
+    @Autowired
+    private com.govinc.i18n.Messages messages;
+
     @GetMapping("/config/general")
     public String getConfigPage(Model model) {
         model.addAttribute("config", generalConfigService.getOrCreate());
@@ -102,6 +105,10 @@ public class GeneralConfigController {
 
             Object externalAccessUrl = data.get("externalAccessUrl");
             String normalized = externalAccessUrl == null ? "" : String.valueOf(externalAccessUrl).trim();
+            if (!normalized.isEmpty() && !GeneralConfigService.isHttpUrl(normalized)) {
+                return ResponseEntity.badRequest().body(Map.of("error", messages.getOrDefault(
+                        "srv.config.externalAccess.invalidUrl", "The external access URL must be an absolute http:// or https:// URL.")));
+            }
             config.setExternalAccessUrl(normalized.isEmpty() ? null : normalized);
 
             generalConfigRepository.save(config);

@@ -162,6 +162,9 @@ test.describe('12 - accessibility tree (screen reader proxy)', () => {
     await expectHeadingOutline(page, 'landing');
     await expectNamedControls(page.locator('body'), 'landing');
     await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+    // CR-007 C7-14: the "Workspace" tiles are gone from the landing page, the menu stays
+    await expect(page.locator('#gxAreasTitle')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Workspace' })).toHaveCount(0);
     await expectToastLiveRegions(page);
   });
 

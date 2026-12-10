@@ -197,7 +197,9 @@ class ProcessGraphValidatorTest {
         assertOnly(validate(replace(baseNodes(), "t1", node("t1", "TRIGGER",
                 "{\"event\":\"ASSESSMENT_STATUS_CHANGED\",\"to\":[\"DONE\"]}")), baseEdges()), "triggerStatus");
         assertOnly(validate(replace(baseNodes(), "t1", node("t1", "TRIGGER",
-                "{\"event\":\"MANUAL\",\"to\":[\"OPEN\"]}")), baseEdges()), "triggerStatusNotAllowed");
+                "{\"event\":\"ASSESSMENT_CREATED\",\"to\":[\"OPEN\"]}")), baseEdges()), "triggerStatusNotAllowed");
+        // CR-007 C7-13: the removed MANUAL trigger is reported as no longer supported (it was the event of the check above before)
+        assertOnly(validate(replace(baseNodes(), "t1", node("t1", "TRIGGER", "{\"event\":\"MANUAL\"}")), baseEdges()), "triggerUnsupported");
         // task statuses are valid for the task event, assessment statuses are not
         assertThat(validate(replace(baseNodes(), "t1", node("t1", "TRIGGER",
                 "{\"event\":\"GOVERNANCE_TASK_STATUS_CHANGED\",\"from\":[\"IN_PROGRESS\"],\"to\":[\"DONE\"]}")), baseEdges())).isEmpty();
@@ -292,6 +294,17 @@ class ProcessGraphValidatorTest {
         assertOnly(withAction("{\"action\":\"CREATE_TASK\",\"mode\":\"AUTOMATIC\",\"params\":{\"title\":\"t\",\"dueInDays\":400}}"), "dueInDays");
         assertOnly(withAction("{\"action\":\"CREATE_TASK\",\"mode\":\"AUTOMATIC\",\"params\":{\"title\":\"t\",\"dueInDays\":\"soon\"}}"), "dueInDays");
         assertOnly(withAction("{\"action\":\"CREATE_TASK\",\"mode\":\"AUTOMATIC\",\"params\":{\"title\":\"t\",\"catalog\":\"USER:1\"}}"),
+                        "referenceType");
+    }
+
+    @Test
+    void createTaskCreatorAndLocalisedTextKeys() {
+        assertThat(withAction("{\"action\":\"CREATE_TASK\",\"mode\":\"AUTOMATIC\",\"params\":{\"title\":\"t\","
+                + "\"titleKey\":\"process.text.reviewTask.title\",\"descriptionKey\":\"process.text.reviewTask.description\","
+                + "\"assignee\":\"trigger.assessment.createdBy\",\"createdBy\":\"trigger.assessment.createdBy\"}}")).isEmpty();
+        assertOnly(withAction("{\"action\":\"CREATE_TASK\",\"mode\":\"AUTOMATIC\",\"params\":{\"title\":\"t\",\"titleKey\":\"nav.home\"}}"), "textKey");
+        assertOnly(withAction("{\"action\":\"CREATE_TASK\",\"mode\":\"AUTOMATIC\",\"params\":{\"title\":\"t\",\"descriptionKey\":\"process.text.\"}}"), "textKey");
+        assertOnly(withAction("{\"action\":\"CREATE_TASK\",\"mode\":\"AUTOMATIC\",\"params\":{\"title\":\"t\",\"createdBy\":\"SECURITY_CATALOG:1\"}}"),
                 "referenceType");
     }
 

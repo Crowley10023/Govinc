@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="${macroNew ? #messages.msg('macroUi.editor.titleNew') : #messages.msg('macroUi.editor.titleEdit')}">Macro</title>
+    <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/macro.css(v=${appVersion})}">
+</head>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
+
+<main id="gx-main" class="gx gx-page" th:attr="data-macro-id=${macroId}">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" id="macroEditorTitle"
+                th:text="${macroNew ? #messages.msg('macroUi.editor.titleNew') : #messages.msg('macroUi.editor.titleEdit')}">Macro</h1>
+            <p class="gx-page-header__subtitle" th:text="#{macroUi.editor.subtitle}">A macro runs its steps in order. Fields with a preset are not asked, the others are asked in a wizard.</p>
+        </div>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--secondary" th:href="@{/macros}">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-arrow-left"/></svg>
+                <span th:text="#{macroUi.editor.back}">All macros</span>
+            </a>
+            <button type="button" class="gx-btn gx-btn--secondary" id="macroTryBtn" disabled aria-describedby="macroTryHint">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-arrow-right"/></svg>
+                <span th:text="#{macroUi.editor.try}">Try</span>
+            </button>
+            <button type="button" class="gx-btn gx-btn--danger-ghost" id="macroDeleteBtn" hidden>
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                <span th:text="#{macroUi.editor.delete}">Delete</span>
+            </button>
+        </div>
+    </header>
+    <p class="gx-hint" id="macroTryHint" th:text="#{macroUi.editor.tryHint}">Save the macro to try it. Trying runs the wizard without creating anything.</p>
+
+    <div id="macroValidity" class="gx-alert gx-alert--warning" role="status" hidden>
+        <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+        <div class="gx-alert__body">
+            <p th:text="#{macroUi.editor.invalid}">This macro is invalid and is hidden from users until the problems are fixed:</p>
+            <ul class="me-issues" id="macroValidityList"></ul>
+        </div>
+    </div>
+
+    <div id="macroIssues" class="gx-alert gx-alert--danger" role="alert" tabindex="-1" hidden>
+        <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+        <div class="gx-alert__body">
+            <p id="macroIssuesTitle"></p>
+            <ul class="me-issues" id="macroIssuesList"></ul>
+        </div>
+    </div>
+
+    <p class="gx-status-text" id="macroEditorLoading" role="status" th:text="#{common.loading}">Loadingâ€¦</p>
+
+    <form id="macroForm" class="gx-form" novalidate hidden>
+        <section class="gx-card" aria-labelledby="macroGeneralTitle">
+            <div class="gx-card__head">
+                <h2 class="gx-card__title" id="macroGeneralTitle" th:text="#{macroUi.editor.general}">General</h2>
+                <span class="gx-toolbar__meta"><span class="gx-required" aria-hidden="true">*</span> <span th:text="#{common.required}">Required</span></span>
+            </div>
+            <div class="gx-card__body--pad">
+                <div class="gx-form-grid">
+                    <div class="gx-field gx-field--wide">
+                        <label class="gx-label" for="macroName">
+                            <span th:text="#{macroUi.editor.name}">Name</span><span class="gx-required" aria-hidden="true">*</span>
+                        </label>
+                        <input type="text" id="macroName" class="gx-input" maxlength="200" required autocomplete="off" aria-describedby="macroNameError">
+                        <span id="macroNameError" class="gx-field-error" role="alert" hidden></span>
+                    </div>
+                    <div class="gx-field gx-field--wide">
+                        <label class="gx-label" for="macroDescription" th:text="#{macroUi.editor.description}">Description</label>
+                        <textarea id="macroDescription" class="gx-textarea" rows="3" maxlength="2000" aria-describedby="macroDescriptionHint macroDescriptionError"></textarea>
+                        <span id="macroDescriptionHint" class="gx-hint" th:text="#{macroUi.editor.description.hint}">Shown on the tile of the landing page.</span>
+                        <span id="macroDescriptionError" class="gx-field-error" role="alert" hidden></span>
+                    </div>
+                    <div class="gx-field">
+                        <label class="gx-label" for="macroIcon" th:text="#{macroUi.editor.icon}">Icon</label>
+                        <div class="me-icon">
+                            <span class="gx-tile__icon"><svg class="gx-icon" aria-hidden="true" id="macroIconPreview"><use href="#gx-i-sparkles"/></svg></span>
+                            <select id="macroIcon" class="gx-select" aria-describedby="macroIconError"></select>
+                        </div>
+                        <span id="macroIconError" class="gx-field-error" role="alert" hidden></span>
+                    </div>
+                    <div class="gx-field">
+                        <span class="gx-label" th:text="#{macroUi.editor.state}">State</span>
+                        <label class="gx-switch" for="macroActive">
+                            <input type="checkbox" id="macroActive" checked aria-describedby="macroActiveHint">
+                            <span class="gx-switch__track" aria-hidden="true"></span>
+                            <span th:text="#{macroUi.editor.active}">Active</span>
+                        </label>
+                        <span id="macroActiveHint" class="gx-hint" th:text="#{macroUi.editor.active.hint}">Inactive macros are only visible to managers.</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="gx-card gx-section" aria-labelledby="macroStepsTitle">
+            <div class="gx-card__head">
+                <div>
+                    <h2 class="gx-card__title" id="macroStepsTitle" th:text="#{macroUi.editor.steps}">Steps</h2>
+                    <p class="gx-card__subtitle" th:text="#{macroUi.editor.steps.subtitle}">The steps run in this order, all in one transaction: either everything is created or nothing.</p>
+                </div>
+                <span class="gx-toolbar__meta" id="macroStepCount" role="status" aria-live="polite"></span>
+            </div>
+            <div class="gx-card__body--pad gx-stack">
+                <p class="gx-hint" id="macroNoSteps" th:text="#{macroUi.editor.steps.none}">This macro has no steps yet. Add the first step below.</p>
+                <ol class="me-steps" id="macroSteps"></ol>
+                <div class="me-add">
+                    <div class="gx-field">
+                        <label class="gx-label" for="macroAddType" th:text="#{macroUi.editor.addType}">Step type</label>
+                        <select id="macroAddType" class="gx-select" aria-describedby="macroAddHint"></select>
+                    </div>
+                    <button type="button" class="gx-btn gx-btn--secondary" id="macroAddBtn">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                        <span th:text="#{macroUi.editor.addStep}">Add step</span>
+                    </button>
+                </div>
+                <p class="gx-hint" id="macroAddHint" th:text="#{macroUi.editor.addHint}">A "Create direct link" step needs an earlier "Create assessment" step.</p>
+                <p class="gx-sr-only" id="macroLive" role="status" aria-live="polite"></p>
+            </div>
+        </section>
+
+        <div class="gx-form-actions">
+            <a class="gx-btn gx-btn--secondary" th:href="@{/macros}" th:text="#{common.cancel}">Cancel</a>
+            <button type="submit" class="gx-btn gx-btn--primary" id="macroSaveBtn">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-check"/></svg>
+                <span th:text="#{common.save}">Save</span>
+            </button>
+        </div>
+    </form>
+</main>
+
+<th:block th:replace="~{fragments/macro-pickers :: pickers}"></th:block>
+<script th:src="@{/org-unit-wizard.js(v=${appVersion})}"></script>
+<script th:src="@{/ui/user-picker.js(v=${appVersion})}"></script>
+<script th:src="@{/ui/macro-fields.js(v=${appVersion})}"></script>
+<script th:src="@{/ui/macro-wizard.js(v=${appVersion})}"></script>
+<script th:src="@{/ui/pages/macro-editor.js(v=${appVersion})}"></script>
+</body>
+</html>

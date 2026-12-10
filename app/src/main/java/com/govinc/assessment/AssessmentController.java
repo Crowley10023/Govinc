@@ -60,6 +60,10 @@ public class AssessmentController {
     @Autowired
     private AssessmentCreatedPublisher assessmentCreatedPublisher;
     @Autowired
+    private AssessmentCreationService assessmentCreationService;
+    @Autowired
+    private AssessmentDirectUrlService assessmentDirectUrlService;
+    @Autowired
     private OrgServiceInheritanceCollector orgServiceInheritanceCollector;
     private static final DateTimeFormatter FRIENDLY_DATE_FORMATTER = DateTimeFormatter.ofPattern("dd MMM yyyy");
 
@@ -82,6 +86,8 @@ public class AssessmentController {
     @Autowired
     private AssessmentUrlsService assessmentUrlsService;
 
+    @Autowired
+    private com.govinc.service.GeneralConfigService generalConfigService;
     // --- Inject UserRepository ---
     @Autowired
     private UserRepository userRepository;
@@ -287,98 +293,19 @@ public class AssessmentController {
         if (!authorizationService.canCreateAssessment()) {
             throw denied("srv.assessment.permCreate", "You do not have permission to create assessments.");
         }
-        SecurityCatalog catalog = securityCatalogService.findById(catalogId).orElse(null);
-        if (catalog == null) {
-            return "redirect:/assessment/list";
-        }
-        Assessment assessment = new Assessment();
-        // Use provided name if given, otherwise generate one
-        String assessmentName;
-        if (providedName != null && !providedName.trim().isEmpty()) {
-            assessmentName = providedName.trim();
-        } else {
-            assessmentName = "Assessment_" + java.time.LocalDate.now();
-            if (orgUnitId != null) {
-                OrgUnit orgUnit = orgUnitService.getOrgUnit(orgUnitId).orElse(null);
-                if (orgUnit != null) {
-                    assessmentName = orgUnit.getName().replaceAll("[^a-zA-Z0-9]+", "_") + "_" + java.time.LocalDate.now();
-                }
-            }
-        }
-        assessment.setName(assessmentName);
-        assessment.setSecurityCatalog(catalog);
-        assessment.setCreationDate(LocalDate.now());
-        assessment.setGuideVisibleInDirect(guideVisibleInDirect);
+        User actor = null;
         try {
-            assessment.setCreatedBy(authorizationService.getCurrentUser());
+            actor = authorizationService.getCurrentUser();
         } catch (Exception e) {
             // ignore if current user cannot be determined
         }
-        if (orgUnitId != null) {
-            OrgUnit orgUnit = orgUnitService.getOrgUnit(orgUnitId).orElse(null);
-            if (orgUnit != null) {
-                assessment.setOrgUnit(orgUnit);
-            }
+        Optional<Assessment> created = assessmentCreationService.create(new AssessmentCreationService.Request(
+                catalogId, providedName, orgUnitId, userIds, orgServiceIds, predecessorId, complianceCheckId,
+                guideVisibleInDirect), actor);
+        if (created.isEmpty()) {
+            return "redirect:/assessment/list";
         }
-        if (userIds != null && !userIds.isEmpty()) {
-            Set<User> users = userIds.stream()
-                    .map(id -> userRepository.findById(id).orElse(null))
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toSet());
-            assessment.setUsers(users);
-        }
-        if (orgServiceIds != null && !orgServiceIds.isEmpty()) {
-            Set<OrgService> orgServices = orgServiceIds.stream()
-                    .map(id -> orgServiceService.getOrgService(id).orElse(null))
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toSet());
-            assessment.setOrgServices(orgServices);
-        }
-        // Set predecessor
-        Assessment predecessor = null;
-        if (predecessorId != null) {
-            predecessor = assessmentRepository.findById(predecessorId).orElse(null);
-            if (predecessor != null) {
-                assessment.setPredecessor(predecessor);
-            }
-        }
-        // Set compliance check
-        if (complianceCheckId != null) {
-            ComplianceCheck cc = complianceCheckRepository.findById(complianceCheckId).orElse(null);
-            if (cc != null) {
-                assessment.setComplianceCheck(cc);
-            }
-        }
-        assessment = assessmentRepository.save(assessment);
-
-        // Copy answers from predecessor if selected
-        if (predecessor != null) {
-            Optional<AssessmentDetails> predDetailsOpt = assessmentDetailsService.findByAssessmentId(predecessor.getId());
-            if (predDetailsOpt.isPresent()) {
-                AssessmentDetails predDetails = predDetailsOpt.get();
-                AssessmentDetails newDetails = new AssessmentDetails();
-                Set<Assessment> aSet = new HashSet<>();
-                aSet.add(assessment);
-                newDetails.setAssessments(aSet);
-                newDetails.setDate(LocalDate.now());
-                Set<AssessmentControlAnswer> copiedAnswers = new HashSet<>();
-                for (AssessmentControlAnswer orig : predDetails.getControlAnswers()) {
-                    AssessmentControlAnswer copy = new AssessmentControlAnswer(
-                            orig.getSecurityControl(),
-                            orig.getMaturityAnswer(),
-                            orig.getComment());
-                    copy.setIsOverride(orig.getIsOverride());
-                        copy.setIsNotApplicable(orig.getIsNotApplicable());
-                    copy = assessmentControlAnswerRepository.save(copy);
-                    copiedAnswers.add(copy);
-                }
-                newDetails.setControlAnswers(copiedAnswers);
-                assessmentDetailsService.save(newDetails);
-            }
-        }
-
-        assessmentCreatedPublisher.created(assessment);
-        return "redirect:/assessment/" + assessment.getId();
+        return "redirect:/assessment/" + created.get().getId();
     }
 
     @GetMapping("/list")
@@ -754,6 +681,16 @@ public class AssessmentController {
             model.addAttribute("canManageAssessors", canManageAssessors);
             model.addAttribute("canSetNotApplicable", isStrictInformationSecurityManager() && assessment.isOpen());
 
+            // Internal and external (direct access) link; the external one only for ADMIN/ISM
+            String linkBaseUrl = currentBaseUrl();
+            model.addAttribute("assessmentInternalUrl",
+                    generalConfigService.buildInternalAssessmentUrl(assessment.getId(), linkBaseUrl));
+            String directToken = assessment.getAssessmentUrls() != null ? assessment.getAssessmentUrls().getUrl() : null;
+            boolean hasExternalUrl = isAdminOrISM && directToken != null;
+            model.addAttribute("assessmentExternalUrl",
+                    hasExternalUrl ? generalConfigService.buildAssessmentDirectUrl(directToken, linkBaseUrl) : "");
+            model.addAttribute("assessmentExternalUrlExpiry",
+                    hasExternalUrl ? formatFriendlyDate(assessment.getUrlExpirationDate()) : "");
             // Pass governance projects for task creation and all users for interviewee modal
             model.addAttribute("governanceProjects", governanceProjectRepository.findAll());
             model.addAttribute("allUsers", userRepository.findAll());
@@ -887,6 +824,11 @@ public class AssessmentController {
 
     private String formatFriendlyDate(LocalDate date) {
         return date != null ? date.format(FRIENDLY_DATE_FORMATTER) : "";
+    }
+
+    private String currentBaseUrl() {
+        return org.springframework.web.servlet.support.ServletUriComponentsBuilder
+                .fromCurrentContextPath().build().toUriString();
     }
 
     private boolean isStrictInformationSecurityManager() {
@@ -1550,15 +1492,15 @@ public class AssessmentController {
         if (!authorizationService.canAccessAssessmentUrls()) {
             throw denied("srv.assessment.permCreateUrls", "You do not have permission to create assessment URLs.");
         }
-        AssessmentUrls url = assessmentUrlsService.createOrReplaceUrl(id);
-        String fullUrl = "/assessment-direct/" + url.getUrl();
-        Assessment updated = assessmentRepository.findById(id).orElse(null);
+        AssessmentDirectUrlService.Created created = assessmentDirectUrlService.create(id, null);
+        String fullUrl = "/assessment-direct/" + created.token();
         String expiry = "";
-        if (updated != null && updated.getUrlExpirationDate() != null) {
-            expiry = updated.getUrlExpirationDate().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy"));
+        if (created.expirationDate() != null) {
+            expiry = created.expirationDate().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy"));
         }
         Map<String, String> result = new java.util.HashMap<>();
         result.put("directUrl", fullUrl);
+        result.put("externalUrl", generalConfigService.buildAssessmentDirectUrl(created.token(), currentBaseUrl()));
         result.put("expirationDate", expiry);
         return result;
     }
@@ -1908,77 +1850,12 @@ public class AssessmentController {
         Optional<AssessmentDetails> detailsOpt = assessmentDetailsService.findByAssessmentId(id);
         AssessmentDetails details = detailsOpt.orElse(null);
 
-        // Build a comprehensive prompt for the AI
-        StringBuilder prompt = new StringBuilder();
-        prompt.append("You are a security expert. Generate a concise management summary for the following security assessment.\n\n");
-        prompt.append("Assessment Name: ").append(assessment.getName()).append("\n");
-        if (assessment.getOrgUnit() != null) {
-            prompt.append("Organizational Unit: ").append(assessment.getOrgUnit().getName()).append("\n");
-        }
-        if (assessment.getSecurityCatalog() != null) {
-            prompt.append("Security Catalog: ").append(assessment.getSecurityCatalog().getName()).append("\n");
-        }
-        prompt.append("Status: ").append(assessment.getStatus()).append("\n");
-        prompt.append("Creation Date: ").append(assessment.getCreationDate()).append("\n");
-
-        if (details != null && details.getControlAnswers() != null && !details.getControlAnswers().isEmpty()) {
-            prompt.append("\nControl Answers Summary:\n");
-            Map<String, Integer> answerCounts = new LinkedHashMap<>();
-            int totalAnswered = 0;
-            int totalControls = 0;
-            double scoreSum = 0;
-            int scoreCount = 0;
-            for (AssessmentControlAnswer aca : details.getControlAnswers()) {
-                if (Boolean.TRUE.equals(aca.getIsNotApplicable())) {
-                    continue;
-                }
-                totalControls++;
-                if (aca.getMaturityAnswer() != null) {
-                    totalAnswered++;
-                    String ans = aca.getMaturityAnswer().getAnswer();
-                    answerCounts.merge(ans, 1, Integer::sum);
-                    scoreSum += aca.getMaturityAnswer().getRating();
-                    scoreCount++;
-                    prompt.append("- ").append(aca.getSecurityControl() != null ? aca.getSecurityControl().getName() : "Unknown")
-                          .append(": ").append(ans);
-                    if (aca.getComment() != null && !aca.getComment().isBlank()) {
-                        prompt.append(" (Comment: ").append(aca.getComment()).append(")");
-                    }
-                    prompt.append("\n");
-                }
-            }
-            prompt.append("\nTotal controls: ").append(totalControls)
-                  .append(", Answered: ").append(totalAnswered).append("\n");
-            if (scoreCount > 0) {
-                prompt.append("Average Maturity Score: ").append(String.format("%.1f", scoreSum / scoreCount)).append("\n");
-            }
-            prompt.append("Answer distribution: ").append(answerCounts).append("\n");
-        }
-
-        if (assessment.getComplianceCheck() != null) {
-            prompt.append("\nCompliance Check: ").append(assessment.getComplianceCheck().getName()).append("\n");
-        }
-
-        Set<AssessmentStereotype> stereotypes = assessment.getStereotypes();
-        if (stereotypes != null && !stereotypes.isEmpty()) {
-            prompt.append("\nAssessment Stereotypes:\n");
-            for (AssessmentStereotype st : stereotypes) {
-                prompt.append("- ").append(st.getName());
-                if (st.getDescription() != null && !st.getDescription().isBlank()) {
-                    prompt.append(": ").append(st.getDescription());
-                }
-                prompt.append("\n");
-            }
-        }
-
-        prompt.append("\nPlease provide a management summary covering: overall security posture, key findings, risks, and recommendations.");
-        if (stereotypes != null && !stereotypes.isEmpty()) {
-            prompt.append(" Additionally, include a dedicated paragraph for each assigned stereotype, discussing how the assessment findings relate to that stereotype's specific context and risk profile.");
-        }
-        prompt.append(" Return the response as HTML using only <p>, <strong>, <ul>, <li> tags. No markdown, no headers, no other HTML tags.");
+        // Instruction = catalog prompt or built-in prompt; data and output rules are added by the application
+        String prompt = AiSummaryPromptBuilder.build(assessment,
+                details != null ? details.getControlAnswers() : null, AiSummaryPromptBuilder.Format.HTML);
 
         try {
-            String summary = com.govinc.util.HtmlSanitizer.sanitizeSummary(OpenAIUtil.requireUsable(openAIUtil.askAI(prompt.toString(), false)));
+            String summary = com.govinc.util.HtmlSanitizer.sanitizeSummary(OpenAIUtil.requireUsable(openAIUtil.askAI(prompt, false)));
             assessment.setManagementSummary(summary);
             assessmentRepository.save(assessment);
             return Map.of("summary", summary);

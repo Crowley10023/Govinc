@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  Pickers shared by the macro wizard and the macro editor (CR-007 point 1). Behaviour: static/ui/macro-fields.js.
+  Include once per page, before the scripts:
+    <th:block th:replace="~{fragments/macro-pickers :: pickers}"></th:block>
+    <script th:src="@{/org-unit-wizard.js(v=${appVersion})}"></script>
+    <script th:src="@{/ui/user-picker.js(v=${appVersion})}"></script>
+-->
+<th:block th:fragment="pickers">
+    <th:block th:replace="~{fragments/org-unit-picker :: picker(id='macroOrgUnitModal', title=#{macroUi.picker.orgUnit})}"></th:block>
+    <button type="button" id="macroOrgUnitOpen" hidden tabindex="-1" aria-hidden="true"></button>
+    <th:block th:replace="~{fragments/user-picker :: multiPicker(id='macroUserPicker', title=#{macroUi.picker.users}, confirmLabel=#{macroUi.picker.usersAdd}, localTab=#{macroUi.picker.usersTab}, emptyLabel=#{macroUi.picker.usersEmpty})}"></th:block>
+</th:block>
+</body>
+</html>

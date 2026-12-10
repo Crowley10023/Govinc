@@ -128,6 +128,33 @@ test.describe('3 - assessment details', () => {
     await expect(page.locator('#panel-controls')).toBeVisible();
   });
 
+  test('details: internal and external link with descriptions; a 300 character URL does not scroll horizontally at 320 px', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await openAssessment(page);
+    await page.locator('#tab-details').click();
+    const internal = page.locator('#assessment-internal-url-link');
+    await expect(internal).toBeVisible();
+    await expect(internal).toHaveAttribute('href', /^https?:\/\/[^/]+\/assessment\/1$/);
+    await expect(internal).toHaveText(/^https?:\/\/[^/]+\/assessment\/1$/);
+    await expect(page.locator('#assessment-internal-url-cell')).toContainText('login required');
+    await expect(page.getByRole('button', { name: 'Copy internal link' })).toBeVisible();
+    await expect(page.locator('#assessment-external-url-cell')).toContainText('without an account');
+    await expect(page.getByRole('button', { name: 'Copy external link' })).toBeAttached();
+
+    // very long URLs wrap instead of widening the table (WCAG reflow)
+    const longUrl = 'https://external.example.com/assessment-direct/' + 'a1b2c3d4e5'.repeat(25);
+    await page.evaluate((url) => {
+      for (const id of ['assessment-internal-url-link', 'assessment-url-link']) {
+        const link = document.getElementById(id)!;
+        link.textContent = url;
+        link.setAttribute('href', url);
+      }
+      document.getElementById('assessment-external-url-row')!.hidden = false;
+    }, longUrl);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, 'horizontal overflow in px').toBeLessThanOrEqual(0);
+  });
+
   test('dialogs: wizard, e-mail and import open and close via their buttons', async ({ page }) => {
     await openAssessment(page);
 
@@ -141,6 +168,11 @@ test.describe('3 - assessment details', () => {
     const email = page.locator('dialog#email-dialog');
     await page.locator('#send-email-btn').click();
     await expect(email).toHaveJSProperty('open', true);
+    // CR-007 C7-11: renamed AI buttons (the request values stay "assessment" / "checking")
+    await expect(email.locator('#email-gen-assessment-btn')).toHaveText('Interviewee assessment');
+    await expect(email.locator('#email-gen-checking-btn')).toHaveText('Security review');
+    await expect(email.locator('#email-gen-assessment-btn')).toHaveAttribute('data-gx-email-generate', 'assessment');
+    await expect(email.locator('#email-gen-checking-btn')).toHaveAttribute('data-gx-email-generate', 'checking');
     await email.locator('.gx-iconbtn[data-gx-close]').first().click();
     await expect(email).toHaveJSProperty('open', false);
 

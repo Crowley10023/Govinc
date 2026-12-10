@@ -13,10 +13,20 @@ public class OpenAIConfiguration {
     @JoinColumn(name = "active_provider_id", nullable = true)
     private AIProvider activeProvider;
 
-    @Column(nullable = true, length = 2000)
-    private String summaryPrompt;
+    /**
+     * Legacy column of the former global AI summary prompt (CR-007 point 3). It is no longer edited or used; it stays
+     * mapped so the column also exists in new schemas and the rows of old backups (which contain it) still fit.
+     * Only {@code AiSummaryPromptMigration} reads it.
+     */
+    @Column(name = "summary_prompt", nullable = true, length = 2000)
+    private String legacySummaryPrompt;
 
     public OpenAIConfiguration() {
+    }
+
+    /** The former global summary prompt; for the one-time migration to the security catalogs only. */
+    public String getLegacySummaryPrompt() {
+        return legacySummaryPrompt;
     }
 
     public Long getId() { 
@@ -33,14 +43,6 @@ public class OpenAIConfiguration {
     
     public void setActiveProvider(AIProvider activeProvider) { 
         this.activeProvider = activeProvider; 
-    }
-
-    public String getSummaryPrompt() { 
-        return summaryPrompt; 
-    }
-    
-    public void setSummaryPrompt(String summaryPrompt) { 
-        this.summaryPrompt = summaryPrompt; 
     }
 
     /**

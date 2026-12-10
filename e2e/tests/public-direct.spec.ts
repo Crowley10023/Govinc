@@ -53,6 +53,8 @@ test.describe('4 - public direct assessment page', () => {
       const dialog = pub.locator('dialog.gx-modal[open]');
       await expect(dialog).toBeVisible();
       await expect(dialog.locator('#gxConfirmTitle')).not.toBeEmpty();
+      await expect(dialog.locator('#gxConfirmText')).toContainText('The issuer will be informed and will start the evaluation.');
+      await expect(dialog.locator('.gx-alert--warning[data-gx-confirm-hint]')).toContainText('can no longer edit the form');
       await dialog.locator('.gx-modal__foot .gx-btn--secondary').click();
       await expect(pub.locator('dialog.gx-modal[open]')).toHaveCount(0);
       await expect(pub.locator('#finalize-btn')).toBeVisible();

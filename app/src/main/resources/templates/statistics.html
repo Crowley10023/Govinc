@@ -68,6 +68,63 @@
         </div>
     </div>
 
+    <section class="gx-section gx-catkpi-section" id="catalogKpiSection" aria-labelledby="catalogKpiTitle">
+        <div class="gx-catkpi-head">
+            <div>
+                <h2 class="gx-card__title" id="catalogKpiTitle" th:text="#{statistics.catalogKpi.title}">Assessments per security catalog (last 12 months)</h2>
+                <p class="gx-card__subtitle" id="catalogKpiPeriod" th:text="#{common.loading}">Loading…</p>
+            </div>
+        </div>
+        <ul class="gx-catkpi-grid" id="catalogKpiGrid"></ul>
+        <details class="gx-stat-data gx-hidden" id="catalogKpiInactive">
+            <summary id="catalogKpiInactiveTitle"></summary>
+            <ul class="gx-catkpi-inactive" id="catalogKpiInactiveList"></ul>
+        </details>
+    </section>
+
+    <template id="catalogKpiTemplate">
+        <li class="gx-card gx-catkpi">
+            <div class="gx-card__body gx-card__body--pad">
+                <h3 class="gx-catkpi__name" data-f="name"></h3>
+                <div class="gx-catkpi__nums">
+                    <div class="gx-catkpi__num">
+                        <span class="gx-kpi__label" th:text="#{statistics.catalogKpi.created}">Created</span>
+                        <span class="gx-catkpi__value" data-f="created"></span>
+                        <span class="gx-catkpi__trend" data-f="createdTrend"></span>
+                    </div>
+                    <div class="gx-catkpi__num">
+                        <span class="gx-kpi__label" th:text="#{statistics.catalogKpi.finished}">Finished</span>
+                        <span class="gx-catkpi__value" data-f="finished"></span>
+                        <span class="gx-catkpi__trend" data-f="finishedTrend"></span>
+                    </div>
+                </div>
+                <p class="gx-catkpi__rate">
+                    <span class="gx-kpi__label" th:text="#{statistics.catalogKpi.finishRate}">Finish rate</span>
+                    <strong data-f="rate"></strong>
+                </p>
+                <div class="gx-chart gx-chart--mini">
+                    <canvas role="img" data-f="chart"></canvas>
+                </div>
+                <details class="gx-stat-data">
+                    <summary th:text="#{statistics.monthly.showData}">Show data as table</summary>
+                    <div class="gx-table-wrap">
+                        <table class="gx-table gx-table--compact">
+                            <caption class="gx-sr-only" data-f="caption"></caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col" th:text="#{statistics.col.month}">Month</th>
+                                    <th scope="col" class="gx-table__num" th:text="#{statistics.catalogKpi.created}">Created</th>
+                                    <th scope="col" class="gx-table__num" th:text="#{statistics.catalogKpi.finished}">Finished</th>
+                                </tr>
+                            </thead>
+                            <tbody data-f="rows"></tbody>
+                        </table>
+                    </div>
+                </details>
+            </div>
+        </li>
+    </template>
+
     <section class="gx-card gx-section" aria-labelledby="monthlyTitle">
         <div class="gx-card__head">
             <div>

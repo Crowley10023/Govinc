@@ -247,6 +247,12 @@ public class AuthorizationService {
         return canAccessSecurityFramework();
     }
 
+    /** Macros (CR-007): create, edit, delete and try them. ADMIN and INFORMATION_SECURITY_MANAGER. */
+    public boolean canManageMacros() {
+        Role role = getCurrentUserRole();
+        return role == Role.ADMIN || role == Role.INFORMATION_SECURITY_MANAGER;
+    }
+
     /** The "Security processes" pages and menu entry: the feature must be switched on and the user ADMIN or ISM. */
     public boolean canAccessProcesses() {
         return canManageProcesses() && environment.getProperty("app.process.enabled",         Boolean.class, true);

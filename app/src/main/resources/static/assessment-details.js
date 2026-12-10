@@ -1268,12 +1268,15 @@
                 success: function (data) {
                     $btn.prop('disabled', false);
                     if (data && data.directUrl) {
-                        var fullUrl = window.location.origin + data.directUrl;
-                        $('#create-url-modal-link').attr('href', data.directUrl).text(fullUrl);
+                        var fullUrl = data.externalUrl || (window.location.origin + data.directUrl);
+                        $('#create-url-modal-link').attr('href', fullUrl).text(fullUrl);
                         $('#create-url-modal-expiry').text(data.expirationDate || '');
                         $('#create-url-copy-status').text('');
                         ui.openDialog('create-url-dialog');
-                        $('#assessment-url-link').attr('href', data.directUrl).text(fullUrl).prop('hidden', false);
+                        $('#assessment-url-link').attr('href', fullUrl).attr('title', fullUrl).text(fullUrl);
+                        $('#assessment-external-url-row').prop('hidden', false);
+                        $('#assessment-url-expiry-value').text(data.expirationDate || '');
+                        $('#assessment-url-expiry').prop('hidden', !data.expirationDate);
                         $('#assessment-url-none').prop('hidden', true);
                     }
                 },
@@ -1282,6 +1285,33 @@
                     notifyError(GX.t('assessmentDetails.url.createFailed', 'Error creating the URL. Please try again.'));
                 }
             });
+        });
+
+        // Copy buttons of the internal / external link rows in the details table
+        $(document).on('click', '[data-ad-copy]', function () {
+            var $btn = $(this);
+            var url = $($btn.attr('data-ad-copy')).attr('href') || '';
+            var $status = $btn.closest('.gx-ad-urlrow').find('[data-ad-copy-status]');
+            if (!url) return;
+            function copied() {
+                $status.text(GX.t('assessmentDetails.url.copied', 'Copied!'));
+                setTimeout(function () { $status.text(''); }, 2000);
+            }
+            function fallbackCopy() {
+                var ta = document.createElement('textarea');
+                ta.value = url;
+                ta.className = 'gx-sr-only';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                copied();
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).then(copied).catch(fallbackCopy);
+            } else {
+                fallbackCopy();
+            }
         });
 
         $('#create-url-copy-btn').click(function () {

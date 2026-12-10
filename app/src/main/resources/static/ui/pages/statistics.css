@@ -6,3 +6,24 @@
 .gx-stat-data > summary:focus-visible { outline: none; box-shadow: var(--gx-focus); border-radius: var(--gx-radius-sm); }
 .gx-stat-data .gx-table-wrap { margin-top: var(--gx-space-3); }
 .gx-stat-kpi-date { font-size: var(--gx-fs-2xl); }
+
+/* Assessments per security catalog (CR-007 point 4): 1-4 column responsive grid of KPI cards */
+.gx-catkpi-head { margin-bottom: var(--gx-space-4); }
+.gx-catkpi-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gx-space-4); grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 700px) { .gx-catkpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .gx-catkpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1500px) { .gx-catkpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.gx-catkpi { display: block; }
+.gx-catkpi--total { border-color: var(--gx-brand); }
+.gx-catkpi__name { margin: 0 0 var(--gx-space-3); font-size: var(--gx-fs-md, 1rem); font-weight: var(--gx-fw-semibold); color: var(--gx-text); overflow-wrap: anywhere; }
+.gx-catkpi__nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gx-space-3); }
+.gx-catkpi__num { display: grid; gap: 2px; align-content: start; min-width: 0; }
+.gx-catkpi__value { font-size: var(--gx-fs-3xl); font-weight: var(--gx-fw-bold); line-height: 1.1; color: var(--gx-text); font-variant-numeric: tabular-nums; }
+.gx-catkpi__trend { font-size: var(--gx-fs-xs); font-weight: var(--gx-fw-medium); color: var(--gx-text-2); }
+.gx-catkpi__trend--up { color: var(--gx-success); }
+.gx-catkpi__trend--down { color: var(--gx-danger); }
+.gx-catkpi__rate { margin: var(--gx-space-3) 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gx-space-2); }
+.gx-catkpi__rate strong { color: var(--gx-text); font-variant-numeric: tabular-nums; }
+.gx-chart--mini { height: 150px; }
+.gx-catkpi-inactive { margin: var(--gx-space-3) 0 0; padding-left: var(--gx-space-5); display: grid; gap: var(--gx-space-1); color: var(--gx-text-2); }
+@media (prefers-reduced-motion: reduce) { .gx-catkpi { transition: none; } }

@@ -80,6 +80,21 @@
                     </div>
 
                     <div class="gx-field">
+                        <label class="gx-label" for="aiSummaryPrompt" th:text="#{securityCatalogEdit.field.aiSummaryPrompt}">AI summary prompt</label>
+                        <textarea class="gx-textarea" th:field="*{aiSummaryPrompt}" id="aiSummaryPrompt" rows="5"
+                                  th:maxlength="${aiSummaryPromptMaxLength}"
+                                  th:attr="aria-describedby=${aiSummaryPromptError} ? 'aiSummaryPromptHint aiSummaryPromptError' : 'aiSummaryPromptHint',aria-invalid=${aiSummaryPromptError} ? 'true' : null"
+                                  th:placeholder="#{securityCatalogEdit.field.aiSummaryPrompt.placeholder}"></textarea>
+                        <span class="gx-hint" id="aiSummaryPromptHint" th:text="#{securityCatalogEdit.field.aiSummaryPrompt.hint}">Instruction for the AI summaries of assessments of this catalog (management summary and PDF report). Empty = built-in prompt.</span>
+                        <span class="gx-field-error" id="aiSummaryPromptError" role="alert" th:if="${aiSummaryPromptError}"
+                              th:text="#{securityCatalogEdit.field.aiSummaryPrompt.tooLong(${aiSummaryPromptMaxLength})}">The prompt is too long.</span>
+                        <details class="gx-prompt-default">
+                            <summary th:text="#{securityCatalogEdit.field.aiSummaryPrompt.showBuiltIn}">Show built-in prompt</summary>
+                            <p class="gx-prompt-default__text" id="aiSummaryPromptBuiltIn" th:text="${defaultAiSummaryPrompt}">Built-in prompt</p>
+                        </details>
+                    </div>
+
+                    <div class="gx-field">
                         <label class="gx-switch" for="versionManaged">
                             <input type="checkbox" th:field="*{versionManaged}" id="versionManaged" aria-describedby="versionManagedHint" />
                             <span class="gx-switch__track" aria-hidden="true"></span>

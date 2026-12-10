@@ -137,7 +137,8 @@
 
   /* -------------------------------------------------------------- Confirm */
   /**
-   * GX.confirm({title, message, confirmLabel, cancelLabel, danger}) -> Promise<boolean>.
+   * GX.confirm({title, message, hint, confirmLabel, cancelLabel, danger}) -> Promise<boolean>.
+   * hint is an optional highlighted (warning) note below the message.
    * Replaces window.confirm(); Esc / backdrop / cancel resolve with false.
    */
   GX.confirm = function (options) {
@@ -163,6 +164,23 @@
       text.className = 'gx-modal__text';
       text.textContent = o.message || '';
       body.appendChild(text);
+      if (o.hint) {
+        var hint = document.createElement('div');
+        hint.className = 'gx-alert gx-alert--warning';
+        hint.setAttribute('data-gx-confirm-hint', '');
+        var hintIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        hintIcon.setAttribute('class', 'gx-icon');
+        hintIcon.setAttribute('aria-hidden', 'true');
+        var hintUse = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+        hintUse.setAttribute('href', '#gx-i-info');
+        hintIcon.appendChild(hintUse);
+        var hintBody = document.createElement('div');
+        hintBody.className = 'gx-alert__body';
+        hintBody.textContent = o.hint;
+        hint.appendChild(hintIcon);
+        hint.appendChild(hintBody);
+        body.appendChild(hint);
+      }
 
       var foot = document.createElement('div');
       foot.className = 'gx-modal__foot';

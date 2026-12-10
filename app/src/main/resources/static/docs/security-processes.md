@@ -16,15 +16,16 @@ and information security managers under **Security Framework > Security processe
 
 ### Steps
 
-- **Trigger** - the event that starts the process: assessment status changed, task status changed, assessment created, qualified
-  feedback created, or started manually. For status changes you can restrict *from* and *to* statuses (empty = every change).
+- **Trigger** - the event that starts the process: assessment status changed, task status changed, assessment created, or qualified
+  feedback created. For status changes you can restrict *from* and *to* statuses (empty = every change).
   *Assessment created* fires once for every new assessment (create form, or one per organisation unit of a campaign); *qualified
   feedback created* fires when a rating is stored for the first time, not when it is changed or removed.
 - **Condition** - up to 20 rules (status, catalog, organisation unit, answered share, task due in days) combined with AND / OR.
   Connect the **true** and the **false** branch to the next steps. There is no free-form expression.
 - **Action** - send an e-mail, create a task, change the status of an assessment, change the status of a task. Texts can use
   placeholders such as `{assessment.name}` or `{task.link}`; the placeholder picker inserts them. Recipients, assignees and targets
-  are chosen from lists or taken from the event ("creator of the assessment", "team leader of the organisation unit" ...).
+  are chosen from lists or taken from the event ("creator of the assessment", "team leader of the organisation unit" ...). A task can
+  optionally name its *creator* (default: the process owner); if that user does not exist for the event, the step is skipped.
 - **AI decision** - the AI receives the data you select and one instruction, and may only choose one of the outcomes you allow. It
   can write the free text of an e-mail or task. It can never change recipients, targets or links. The selected data is sent to the
   AI provider.
@@ -58,8 +59,21 @@ properties, Delete removes it (after a confirmation). Changes are announced in a
 
 **Security processes > Run log** lists the runs with filters for process and status. *Details* shows each step with its input, result,
 AI rationale and errors. A run waiting for approval can be approved or rejected by its approver, and cancelled by an administrator or
-information security manager. The assessment details page has a **Processes** panel with the runs for this assessment and a button to
-run an active process manually.
+information security manager. The assessment details page has a **Process log** panel with the runs for this assessment and a link
+to the run log. Processes cannot be started by hand; the former *Started manually* trigger is no longer supported: definitions that
+still use it are reported as invalid ("Trigger no longer supported"), cannot be activated, and active ones were set to inactive. Old
+runs started that way stay readable.
+
+## The process "Assessment ready for review"
+
+Every installation gets this process once, when the version with CR-007 first starts: when an assessment moves to **In review**
+(internal *Ready for review*, status change or the direct view of an interviewee), the creator of the assessment gets a task
+"Assessment ready for review: *name*" (and the usual new-task e-mail if the creator switched on *mail for new tasks*). Task title
+and description are written in the language of the creator. An assessment without a creator is skipped (the run log shows a
+*Skipped* step). The process is created as active and owned by the first administrator; without an administrator at that time it is
+created *inactive* and must be activated by an administrator (a warning is logged). You can change, deactivate or delete it - it is
+not created again. Replacing the task title or description in the editor turns the text into a fixed one (no longer translated).
+Note: with `app.process.enabled=false`, the kill switch or a deactivated process, no review task is created any more.
 
 ## Safety nets
 

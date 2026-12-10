@@ -23,6 +23,8 @@ export const KEY_PAGES = [
   '/assessment/2',
   '/create-assessment',
   '/assessment-urls-list',
+  '/macros',
+  '/macros/new',
   '/assessment-stereotype/list',
   '/orgunits/list',
   '/orgunits/create',

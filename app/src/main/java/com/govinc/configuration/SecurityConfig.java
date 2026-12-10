@@ -175,12 +175,15 @@ public class SecurityConfig {
                     "/orgunits/**",
                     "/users/**",
                     "/statistics/**",
+                    "/api/dashboard/**",
                     "/governance/**",
                     "/api/process-definitions/**",
                     "/api/process-runs/**",
                     "/api/process-lookups/**",
                     "/security-process/**",
-                    "/security-process"
+                    "/security-process",
+                    "/macros/**",
+                    "/macros"
                 ).hasAnyRole("ADMIN", "INFORMATION_SECURITY_MANAGER")
                 // All other requests require authentication; fine-grained checks are performed in controllers
                 .anyRequest().authenticated())

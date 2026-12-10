@@ -131,52 +131,22 @@ test.describe('11 - security processes (CR-006)', () => {
     await expect(page.locator('#peCanvas .pe-node')).toHaveCount(1);
   });
 
-  test('manual run from the assessment panel shows up in the run log and can be approved', async ({ page }) => {
-    test.setTimeout(120_000);
-    const name = uniqueName('E2E manual');
-    await createProcess(page, name);
+  test('the assessment details show the process log but no "Run process"; "Started manually" is not offered as trigger (CR-007 C7-13)', async ({ page }) => {
+    await createProcess(page, uniqueName('E2E no manual'));
     await page.locator('[data-add="TRIGGER"]').click();
-    await page.locator('[data-add="ACTION"]').click();
-    await page.locator('[data-add="END"]').click();
-    await connect(page, 0, 'Action');
-    await connect(page, 1, 'End');
-    const props = page.locator('#peProperties');
     await page.locator('#peOutline > li').nth(0).getByRole('button').first().click();
-    await props.getByLabel('Event').selectOption({ label: 'Started manually' });
-    await page.locator('#peOutline > li').nth(1).getByRole('button').first().click();
-    await props.getByLabel('Action', { exact: true }).selectOption({ label: 'Create task' });
-    await props.getByLabel('Title', { exact: true }).fill('E2E follow up');
-    await page.locator('#peSave').click();
-    await expect(page.locator('#peSave')).toBeDisabled();
-    await page.locator('#peValidate').click();
-    await expect(page.locator('#peFindings')).toContainText('No findings.');
-    await page.locator('#peActivate').click();
-    await page.locator('dialog[aria-labelledby="gxConfirmTitle"]').getByRole('button', { name: 'Activate' }).click();
-    await expect(page.locator('#peDeactivate')).toBeVisible();
+    const eventOptions = await page.locator('#peProperties').getByLabel('Event').locator('option').allTextContents();
+    expect(eventOptions).toContain('Assessment status changed');
+    expect(eventOptions).not.toContain('Started manually');
 
     await open(page, '/assessment/1');
     const panel = page.locator('#assessmentProcesses');
     await expect(panel).toBeVisible();
-    await panel.locator('#assessmentProcessSelect').selectOption({ label: name });
-    await panel.locator('#assessmentProcessRun').click();
-    const entry = panel.locator('#assessmentProcessRuns li', { hasText: name });
-    await expect(entry).toHaveCount(1, { timeout: 15_000 });
-    await expect(entry).toContainText('Waiting for approval');
-
-    await entry.getByRole('link').click();
-    const dialog = page.locator('dialog#runDialog');
-    await expect(dialog).toHaveJSProperty('open', true);
-    await expect(dialog.locator('#runApprove')).toBeVisible();
-    await dialog.locator('#runApprove').click();
-    await expect(dialog.locator('#runDetail')).toContainText('Succeeded', { timeout: 20_000 });
-    await expect(dialog.locator('#runApprove')).toBeHidden();
-
-    // clean up: deactivate so the process does not stay active on the shared instance
-    await open(page, '/security-process');
-    await page.locator('#processRows tr', { hasText: name }).getByRole('link', { name: /Open/ }).click();
-    await page.locator('#peDeactivate').click();
-    await page.locator('dialog[aria-labelledby="gxConfirmTitle"]').getByRole('button', { name: 'Deactivate' }).click();
-    await expect(page.locator('#peSubtitle')).toContainText('Inactive');
+    await expect(panel.getByRole('heading', { name: 'Process log' })).toBeVisible();
+    await expect(panel.getByRole('link', { name: 'Run log' })).toBeVisible();
+    await expect(panel.locator('#assessmentProcessSelect')).toHaveCount(0);
+    await expect(panel.locator('#assessmentProcessRun')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Run process' })).toHaveCount(0);
   });
 
   test('run log page opens and the filters work', async ({ page }) => {

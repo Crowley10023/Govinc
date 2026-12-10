@@ -33,6 +33,8 @@ public class SecurityCatalogService {
     }
 
     public SecurityCatalog save(SecurityCatalog catalog) {
+        String prompt = catalog.getAiSummaryPrompt();
+        catalog.setAiSummaryPrompt(prompt == null || prompt.isBlank() ? null : prompt.strip());
         if (catalog.getId() != null) {
             Optional<SecurityCatalog> existingOpt = repository.findById(catalog.getId());
             if (existingOpt.isPresent()) {
@@ -42,6 +44,7 @@ public class SecurityCatalogService {
                 existing.setRevision(catalog.getRevision());
                 existing.setHeadline(catalog.getHeadline());
                 existing.setReportInstructions(catalog.getReportInstructions());
+                existing.setAiSummaryPrompt(catalog.getAiSummaryPrompt());
                 existing.setVersionManaged(catalog.isVersionManaged());
                 existing.setQualifiedFeedbackEnabled(catalog.isQualifiedFeedbackEnabled());
                 existing.setSecurityControls(new HashSet<>(catalog.getSecurityControls()));

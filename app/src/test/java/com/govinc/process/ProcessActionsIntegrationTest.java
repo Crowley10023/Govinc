@@ -302,19 +302,20 @@ class ProcessActionsIntegrationTest {
     @Test
     void aProcessChangesTheAssessmentStatusThroughTheTransitionService() {
         Assessment assessment = assessment("Status", AssessmentStatus.OPEN);
-        ProcessDefinition definition = define("To review", simple("MANUAL", null, action("a", "CHANGE_ASSESSMENT_STATUS", "AUTOMATIC",
+        ProcessDefinition definition = define("To review", simple("ASSESSMENT_CREATED", null, action("a", "CHANGE_ASSESSMENT_STATUS", "AUTOMATIC",
                 "{\"targetStatus\":\"REVIEW\"}")), owner);
-        engine.handle(new TriggerInfo(TriggerEvent.MANUAL, TriggerInfo.ASSESSMENT, assessment.getId(), UUID.randomUUID().toString(), null, null,
+        engine.handle(new TriggerInfo(TriggerEvent.ASSESSMENT_CREATED, TriggerInfo.ASSESSMENT, assessment.getId(), UUID.randomUUID().toString(), null, null,
                 owner.getId(), null));
-        // the MANUAL trigger starts through the API (PE-52); here the matching run is created like an event would
+        // the trigger event is only a vehicle here (the removed MANUAL trigger was used before, CR-007 C7-13)
         assertThat(runsOf(definition)).hasSize(1);
         ProcessRun run = onlyRun(definition);
         assertThat(run.getStatus()).isEqualTo(RunStatus.SUCCEEDED);
         Assessment after = assessments.findById(assessment.getId()).orElseThrow();
         assertThat(after.getStatus()).isEqualTo(AssessmentStatus.REVIEW);
-        // the existing hard-coded review task of the transition still exists next to the process
+        // CR-007 C7-31: the transition no longer creates the review task itself; the seeded review process is inactive in
+        // this class, so no review task exists (before: "the existing hard-coded review task still exists next to the process")
         assertThat(tasks.findAll().stream().filter(t -> t.getAssessment() != null && t.getAssessment().getId().equals(assessment.getId())
-                && t.getTitle().startsWith("Assessment ready for review"))).hasSize(1);
+                && t.getTitle().startsWith("Assessment ready for review"))).isEmpty();
         assertThat(stepsOf(run).get(0).getOutput()).contains("from OPEN to REVIEW");
     }
 

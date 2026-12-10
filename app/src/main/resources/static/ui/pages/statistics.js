@@ -218,6 +218,157 @@
     });
   }
 
+  /* ------------------------------------------------ assessments per security catalog (CR-007 point 4) */
+
+  var miniCharts = [];
+
+  function field(card, name) { return card.querySelector('[data-f="' + name + '"]'); }
+
+  function trendText(trend, percent, current, previous) {
+    switch (trend) {
+      case 'NEW': return GX.t('statistics.catalogKpi.trend.new', 'New: nothing in the previous 12 months.');
+      case 'UP': return GX.t('statistics.catalogKpi.trend.up', 'Up {0}% compared with the previous 12 months ({1}).', [percent, previous]);
+      case 'DOWN': return GX.t('statistics.catalogKpi.trend.down', 'Down {0}% compared with the previous 12 months ({1}).', [percent, previous]);
+      default: return GX.t('statistics.catalogKpi.trend.same', 'No change compared with the previous 12 months ({0}).', [previous]);
+    }
+  }
+
+  function fillTrend(node, trend, percent, current, previous) {
+    var visible = document.createElement('span');
+    visible.setAttribute('aria-hidden', 'true');
+    if (trend === 'NEW') visible.textContent = GX.t('statistics.catalogKpi.trend.newShort', 'new');
+    else if (trend === 'UP') visible.textContent = '\u25B2 ' + percent + '%';
+    else if (trend === 'DOWN') visible.textContent = '\u25BC ' + percent + '%';
+    else visible.textContent = '\u25B6 0%';
+    var spoken = document.createElement('span');
+    spoken.className = 'gx-sr-only';
+    spoken.textContent = trendText(trend, percent, current, previous);
+    node.appendChild(visible);
+    node.appendChild(spoken);
+    if (trend === 'UP' || trend === 'NEW') node.classList.add('gx-catkpi__trend--up');
+    if (trend === 'DOWN') node.classList.add('gx-catkpi__trend--down');
+  }
+
+  function drawMiniChart(chart) {
+    if (typeof Chart === 'undefined') return;
+    var colors = tokens();
+    chartDefaults(colors);
+    var existing = Chart.getChart(chart.canvas);
+    if (existing) existing.destroy();
+    new Chart(chart.canvas, {
+      type: 'bar',
+      data: {
+        labels: chart.labels,
+        datasets: [
+          { label: chart.createdLabel, data: chart.created, backgroundColor: colors.brand, borderRadius: 3, maxBarThickness: 14 },
+          { label: chart.finishedLabel, data: chart.finished, backgroundColor: colors.success, borderRadius: 3, maxBarThickness: 14 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: reducedMotion() ? false : undefined,
+        scales: {
+          x: { grid: { display: false }, ticks: { autoSkip: true, maxRotation: 0 } },
+          y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: colors.grid } }
+        },
+        plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } }
+      }
+    });
+  }
+
+  function sum(values) { return values.reduce(function (a, b) { return a + b; }, 0); }
+
+  function catalogCard(template, entry, name, months, labels, isTotal) {
+    var card = template.content.firstElementChild.cloneNode(true);
+    if (isTotal) card.classList.add('gx-catkpi--total');
+    field(card, 'name').textContent = name;
+    field(card, 'created').textContent = String(entry.created);
+    field(card, 'finished').textContent = String(entry.finished);
+    fillTrend(field(card, 'createdTrend'), entry.createdTrend, entry.createdChangePercent, entry.created, entry.previousCreated);
+    fillTrend(field(card, 'finishedTrend'), entry.finishedTrend, entry.finishedChangePercent, entry.finished, entry.previousFinished);
+
+    var rate = field(card, 'rate');
+    if (entry.finishRatePercent == null) {
+      var dash = document.createElement('span');
+      dash.setAttribute('aria-hidden', 'true');
+      dash.textContent = '\u2013';
+      var none = document.createElement('span');
+      none.className = 'gx-sr-only';
+      none.textContent = GX.t('statistics.catalogKpi.rateNone', 'No assessments were created, so there is no finish rate.');
+      rate.appendChild(dash);
+      rate.appendChild(none);
+    } else {
+      rate.textContent = entry.finishRatePercent + '%';
+    }
+
+    var numLabels = card.querySelectorAll('.gx-catkpi__num .gx-kpi__label');
+    var createdLabel = numLabels[0].textContent;
+    var finishedLabel = numLabels[1].textContent;
+    var canvas = field(card, 'chart');
+    canvas.setAttribute('aria-label', GX.t('statistics.catalogKpi.chart.aria',
+      'Bar chart of assessments created and finished per month for {0}. Created: {1}, finished: {2}.', [name, entry.created, entry.finished]));
+    field(card, 'caption').textContent = GX.t('statistics.catalogKpi.table.caption', 'Assessments created and finished per month: {0}', [name]);
+
+    var rows = field(card, 'rows');
+    labels.forEach(function (label, i) {
+      var tr = document.createElement('tr');
+      tr.appendChild(cell(label));
+      tr.appendChild(cell(String(entry.monthlyCreated[i]), 'gx-table__num'));
+      tr.appendChild(cell(String(entry.monthlyFinished[i]), 'gx-table__num'));
+      rows.appendChild(tr);
+    });
+
+    miniCharts.push({
+      canvas: canvas,
+      labels: labels.map(function (label) { return String(label).split(' ')[0]; }),
+      created: entry.monthlyCreated,
+      finished: entry.monthlyFinished,
+      createdLabel: createdLabel,
+      finishedLabel: finishedLabel
+    });
+    return card;
+  }
+
+  function renderCatalogKpis(kpis) {
+    var section = el('catalogKpiSection');
+    if (!kpis || !kpis.total) {
+      section.classList.add('gx-hidden');
+      return;
+    }
+    var grid = el('catalogKpiGrid');
+    var template = el('catalogKpiTemplate');
+    clear(grid);
+    miniCharts = [];
+    el('catalogKpiPeriod').textContent = GX.t('statistics.catalogKpi.period', '{0} to {1}, compared with the previous 12 months.',
+      [kpis.monthLabels[0], kpis.monthLabels[kpis.monthLabels.length - 1]]);
+
+    grid.appendChild(catalogCard(template, kpis.total, GX.t('statistics.catalogKpi.total', 'All catalogs'), kpis.months, kpis.monthLabels, true));
+    (kpis.catalogs || []).forEach(function (entry) {
+      var name = entry.catalogName || GX.t('statistics.catalogFallback', 'Catalog #{0}', [entry.catalogId || '']);
+      grid.appendChild(catalogCard(template, entry, name, kpis.months, kpis.monthLabels, false));
+    });
+    miniCharts.forEach(drawMiniChart);
+
+    var inactive = kpis.inactiveCatalogs || [];
+    var box = el('catalogKpiInactive');
+    var list = el('catalogKpiInactiveList');
+    clear(list);
+    if (inactive.length) {
+      el('catalogKpiInactiveTitle').textContent = GX.t('statistics.catalogKpi.inactive.title', 'Catalogs without activity ({0})', [inactive.length]);
+      inactive.forEach(function (c) {
+        var li = document.createElement('li');
+        li.textContent = c.catalogName || GX.t('statistics.catalogFallback', 'Catalog #{0}', [c.catalogId || '']);
+        list.appendChild(li);
+      });
+      box.classList.remove('gx-hidden');
+    } else {
+      box.classList.add('gx-hidden');
+    }
+  }
+
+  document.addEventListener('gx:themechange', function () { miniCharts.forEach(drawMiniChart); });
+
   function render(data) {
     el('assessmentsCount').textContent = data.assessmentsCount != null ? data.assessmentsCount : '0';
     el('maturityAnswers').textContent = data.maturityAnswers != null ? data.maturityAnswers : '0';
@@ -225,6 +376,7 @@
     var latest = data.recentAssessments && data.recentAssessments.length ? data.recentAssessments[0].creationDate : null;
     el('recentSummary').textContent = latest ? formatDate(latest) : '—';
 
+    renderCatalogKpis(data.catalogKpis);
     renderMonthly(data.monthlyCreatedAssessments);
     renderDistribution(data.distribution);
     renderRecent(data.recentAssessments);
@@ -249,6 +401,7 @@
         messageRow(rows, id === 'recentTable' ? 4 : 2, noData());
       });
       el('distributionWrap').classList.add('gx-hidden');
+      el('catalogKpiSection').classList.add('gx-hidden');
       el('monthlyChart').parentNode.classList.add('gx-hidden');
       GX.toast(GX.t('statistics.error.loadFailed', 'Statistics could not be loaded.'), 'danger');
     });

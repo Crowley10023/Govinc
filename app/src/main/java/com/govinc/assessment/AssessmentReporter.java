@@ -6,9 +6,7 @@ import com.govinc.maturity.MaturityAnswer;
 import com.govinc.user.User;
 import com.govinc.organization.OrgUnit;
 
-import com.govinc.entity.OpenAIConfiguration;
 import com.govinc.i18n.Messages;
-import com.govinc.repository.OpenAIConfigurationRepository;
 import com.govinc.util.OpenAIUtil;
 import org.springframework.context.i18n.LocaleContextHolder;
 
@@ -27,19 +25,18 @@ import org.springframework.stereotype.Component;
 @Component
 public class AssessmentReporter {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AssessmentReporter.class);
+
     private final com.govinc.organization.OrgServiceAssessmentService orgServiceAssessmentService;
-    private final OpenAIConfigurationRepository openAIConfigurationRepository;
     private final OpenAIUtil openAIUtil;
     private final Messages msg;
 
     @Autowired
     public AssessmentReporter(
             com.govinc.organization.OrgServiceAssessmentService orgServiceAssessmentService,
-            OpenAIConfigurationRepository openAIConfigurationRepository,
             OpenAIUtil openAIUtil,
             Messages msg) {
         this.orgServiceAssessmentService = orgServiceAssessmentService;
-        this.openAIConfigurationRepository = openAIConfigurationRepository;
         this.openAIUtil = openAIUtil;
         this.msg = msg;
     }
@@ -183,24 +180,15 @@ public class AssessmentReporter {
             doc.add(summarySection);
             doc.add(Chunk.NEWLINE);
 
-            // --- AI-Generated Summary ---
-            OpenAIConfiguration config = openAIConfigurationRepository.findAll().stream().findFirst().orElse(null);
-            if (config != null && config.getSummaryPrompt() != null && !config.getSummaryPrompt().isBlank()) {
-                List<String> answerTexts = answers.stream()
-                        .map(a -> {
-                            MaturityAnswer ma = a.getMaturityAnswer();
-                            return ma != null ? ma.getAnswer() : null;
-                        })
-                        .filter(s -> s != null && !s.isBlank())
-                        .collect(Collectors.toList());
-                String prompt = config.getSummaryPrompt() + "\n---\n" + String.join("\n", answerTexts);
+            // --- AI-Generated Summary (whenever an AI provider is configured; instruction from the catalog) ---
+            if (openAIUtil.isConfigured()) {
+                String prompt = AiSummaryPromptBuilder.build(assessment, answers, AiSummaryPromptBuilder.Format.PLAIN_TEXT);
                 String summary;
                 try {
-                    summary = OpenAIUtil.requireUsable(openAIUtil.askAI(prompt));
-                    System.out.println("[OpenAI AssessmentReporter] API result: " + summary);
+                    summary = OpenAIUtil.requireUsable(openAIUtil.askAI(prompt, false));
                 } catch (Exception ex) {
                     summary = t("report.pdf.aiUnavailable", "AI-generated summary: Not available (OpenAI API not reachable)");
-                    System.err.println("[OpenAI AssessmentReporter] OpenAI API call failed: " + ex.getMessage());
+                    log.warn("AI summary for the PDF report is not available: {}", ex.getClass().getSimpleName());
                 }
                 Paragraph summaryAI = new Paragraph(t("report.pdf.aiSummaryHeading", "Assessment AI-generated summary:"), subHeaderFont);
                 summaryAI.setSpacingAfter(7);

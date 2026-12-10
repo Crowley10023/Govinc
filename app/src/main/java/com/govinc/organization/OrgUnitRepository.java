@@ -18,6 +18,8 @@ public interface OrgUnitRepository extends JpaRepository<OrgUnit, Long> {
     // Get all direct children for a given parent org unit ID
     List<OrgUnit> findByParentId(Long parentId);
 
+    List<OrgUnit> findByLeaderId(Long leaderId);
+
     // Top-level org units (no parent) are the roots for the organization chart.
     List<OrgUnit> findByParentIsNullOrderByNameAsc();
 

@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { THEME_KEY, directUrlPath, login, settle } from './helpers';
+import { THEME_KEY, deleteMacros, devSeedMacro, directUrlPath, login, open, settle, uniqueName } from './helpers';
 import { KEY_PAGES } from './pages';
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -64,4 +64,54 @@ test.describe('9 - axe WCAG 2.2 AA', () => {
     const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     expect(serious.map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
   });
+});
+
+/** CR-007 point 1: the macro pages (also part of KEY_PAGES), the landing section, the customise dialog and the wizard pages. */
+test.describe('9b - axe WCAG 2.2 AA: macros', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`landing section, customise dialog, editor and wizard (question, summary, result) have no serious violations (${theme} theme)`, async ({ page }) => {
+      test.setTimeout(180_000);
+      await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [THEME_KEY, theme]);
+      await login(page);
+      const id = await devSeedMacro(page, uniqueName('E2E Macro A11y'));
+      const scan = async (what: string) => {
+        const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+        const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+        expect(serious.map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`), `${what} [${theme}]`).toEqual([]);
+      };
+      const wizard = page.locator('dialog.gx-wizard[open]');
+      try {
+        await open(page, `/macros/${id}`);
+        await expect(page.locator('#macroSteps > li').first()).toBeVisible();
+        await scan('macro editor with steps');
+
+        await open(page, '/');
+        await expect(page.locator('#gxMacros')).toBeVisible();
+        await scan('landing page with the macro section');
+        await page.locator('#gxMacrosCustomise').click();
+        await expect(page.locator('dialog[aria-labelledby="gxMacroCustomiseTitle"]')).toBeVisible();
+        await scan('customise dialog');
+        await page.keyboard.press('Escape');
+
+        await page.locator(`#gxMacroTiles .gx-tile[data-macro-id="${id}"]`).click();
+        await expect(wizard.locator('.gx-wizard__progress')).toContainText('Step 1 of 4');
+        await scan('wizard question (picker)');
+        await wizard.getByRole('button', { name: 'Select org unit' }).click();
+        await page.locator('dialog#macroOrgUnitModal .gx-orgpicker__select', { hasText: 'Dev Seed Org Unit' }).click();
+        await wizard.locator('.gx-modal__foot .gx-btn--primary').click();
+        await expect(wizard.locator('.gx-wizard__progress')).toContainText('Step 2 of 4');
+        await scan('wizard question (text)');
+        await wizard.locator('.gx-modal__foot .gx-btn--primary').click();
+        await wizard.locator('.gx-modal__foot .gx-btn--primary').click();
+        await expect(wizard.locator('.gx-wizard__progress')).toContainText('Summary');
+        await expect(wizard).toContainText('Dev Seed Catalog');
+        await scan('wizard summary');
+        await wizard.locator('.gx-modal__foot .gx-btn--primary', { hasText: 'Create' }).click();
+        await expect(wizard.getByRole('heading', { name: 'The macro has finished' })).toBeVisible();
+        await scan('wizard result');
+      } finally {
+        await deleteMacros(page, [id]);
+      }
+    });
+  }
 });

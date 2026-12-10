@@ -3,12 +3,12 @@
 Date: 2026-12-05. The feature is **on by default** (product owner decision, 2026-12-05). `app.process.enabled=false` switches it off completely: no menu entry, the pages and the API answer 404, and no listener, scheduler or recovery does any work.
 
 ## What is new for users (feature on)
-- **Security Framework > Security processes** (administrators and information security managers): a graphical editor for processes that react to events (assessment or task status changed, assessment created, qualified feedback created, started manually) and then send e-mails, create tasks, change statuses or ask an AI.
+- **Security Framework > Security processes** (administrators and information security managers): a graphical editor for processes that react to events (assessment or task status changed, assessment created, qualified feedback created, started manually - the manual start was removed by CR-007) and then send e-mails, create tasks, change statuses or ask an AI.
 - Steps: trigger, condition (true / false branch), action, AI decision, approval, end. Texts use placeholders such as `{assessment.name}`.
 - Safe by default: actions and AI decisions need an **approval**; the AI can only pick one of the outcomes you allow and can write free text, never recipients, targets or links. AI texts are marked as such and shown in full to the approver.
 - Versions: edit a draft, validate, **simulate** on an existing assessment or task (nothing is sent or changed), activate, deactivate, start a new draft.
 - Keyboard and screen reader operation through an outline with "next step" selects; WCAG 2.2 AA checked in the light and dark theme.
-- **Run log** with step details and approve / reject / cancel; a **Processes** panel on the assessment details page (runs and manual start).
+- **Run log** with step details and approve / reject / cancel; a **Processes** panel on the assessment details page (runs and manual start; since CR-007 the panel is the "Process log" and has no manual start).
 - **Kill switch** in Administration > General stops all new, queued and resumed runs at once.
 - Five languages for all new texts (Czech and Spanish machine translated like CR-005, not reviewed by native speakers).
 

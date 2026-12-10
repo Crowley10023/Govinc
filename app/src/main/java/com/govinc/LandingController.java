@@ -12,6 +12,8 @@ import com.govinc.organization.OrgServiceAssessmentControl;
 import com.govinc.organization.OrgServiceAssessmentRepository;
 import com.govinc.governance.GovernanceTask;
 import com.govinc.governance.GovernanceTaskRepository;
+import com.govinc.macro.model.Macro;
+import com.govinc.macro.service.LandingMacroService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -48,6 +50,9 @@ public class LandingController {
 
     @Autowired
     private GovernanceTaskRepository governanceTaskRepository;
+
+    @Autowired
+    private LandingMacroService landingMacroService;
 
     @GetMapping("/")
     public String home(Model model) {
@@ -241,7 +246,26 @@ public class LandingController {
             model.addAttribute("myTasks", new ArrayList<>());
             model.addAttribute("currentUserName", "");
         }
+        addLandingMacros(model);
         return "landing";
+    }
+
+    /** The "Macros" section: shown when the user may run at least one macro; the tiles are the personal selection. */
+    private void addLandingMacros(Model model) {
+        List<Macro> tiles = new ArrayList<>();
+        boolean any = false;
+        try {
+            com.govinc.user.User currentUser = authorizationService.getCurrentUser();
+            if (currentUser != null) {
+                LandingMacroService.Landing landing = landingMacroService.get(currentUser);
+                tiles.addAll(landing.landing());
+                any = !landing.dialog().isEmpty();
+            }
+        } catch (Exception ignored) {
+            // the landing page must work without the macros section
+        }
+        model.addAttribute("landingMacros", tiles);
+        model.addAttribute("hasMacros", any);
     }
 
     @GetMapping("/create-assessment")

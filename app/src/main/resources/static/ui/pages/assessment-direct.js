@@ -568,7 +568,9 @@
     GX.confirm({
       title: t('assessmentDirect.finalize.title', 'Ready for review'),
       message: t('assessmentDirect.finalize.message',
-        'Mark this assessment as ready for review? The IS Manager will be notified and take over. You will no longer be able to edit the assessment once it is in review.'),
+        'You are about to submit this form. The issuer will be informed and will start the evaluation.'),
+      hint: t('assessmentDirect.finalize.hint',
+        'After submitting you can no longer edit the form, unless the issuer sends it back to you.'),
       confirmLabel: t('assessmentDirect.finalize.title', 'Ready for review')
     }).then(function (yes) {
       if (!yes) return;

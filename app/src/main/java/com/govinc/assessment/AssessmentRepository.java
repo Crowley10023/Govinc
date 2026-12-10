@@ -39,6 +39,30 @@ public interface AssessmentRepository extends JpaRepository<Assessment, Long> {
 
     List<Assessment> findBySecurityCatalogIdAndOrgUnitId(Long catalogId, Long orgUnitId);
 
+    /** One row of a "per catalog and month" count (catalogId is null for assessments without a catalog). */
+    interface CatalogMonthCount {
+        Long getCatalogId();
+        Integer getYr();
+        Integer getMo();
+        long getCnt();
+    }
+
+    /** Assessments created in [from, to), grouped in the database by catalog, year and month (CR-007 point 4). */
+    @Query("SELECT a.securityCatalog.id AS catalogId, YEAR(a.creationDate) AS yr, MONTH(a.creationDate) AS mo, COUNT(a) AS cnt "
+            + "FROM Assessment a WHERE a.creationDate >= :from AND a.creationDate < :to "
+            + "GROUP BY a.securityCatalog.id, YEAR(a.creationDate), MONTH(a.creationDate)")
+    List<CatalogMonthCount> countCreatedPerCatalogAndMonth(@Param("from") java.time.LocalDate from, @Param("to") java.time.LocalDate to);
+
+    /**
+     * CLOSED assessments whose close date lies in [from, to), grouped in the database by catalog, year and month
+     * (CR-007 decision D6). Reopening clears the close date and the status, so reopened assessments are not counted.
+     */
+    @Query("SELECT a.securityCatalog.id AS catalogId, YEAR(a.closeDate) AS yr, MONTH(a.closeDate) AS mo, COUNT(a) AS cnt "
+            + "FROM Assessment a WHERE a.status = com.govinc.assessment.AssessmentStatus.CLOSED "
+            + "AND a.closeDate >= :from AND a.closeDate < :to "
+            + "GROUP BY a.securityCatalog.id, YEAR(a.closeDate), MONTH(a.closeDate)")
+    List<CatalogMonthCount> countFinishedPerCatalogAndMonth(@Param("from") java.time.LocalDate from, @Param("to") java.time.LocalDate to);
+
     @Query("SELECT DISTINCT a FROM Assessment a JOIN a.orgServices s WHERE s.id = :orgServiceId AND a.status = com.govinc.assessment.AssessmentStatus.OPEN")
     List<Assessment> findOpenByOrgServiceId(@Param("orgServiceId") Long orgServiceId);
 }

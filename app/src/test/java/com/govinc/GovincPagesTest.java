@@ -175,6 +175,16 @@ class GovincPagesTest {
     }
 
     @Test
+    @Order(4015)
+    @WithMockUser(username = "admin", roles = {"ADMIN"})
+    void landing_page_hasNoWorkspaceSection_butTheNavigationStaysIntact() throws Exception {
+        // CR-007 C7-14: the "Workspace - Jump straight into an area" tiles were removed; the menu is unchanged
+        String html = mockMvc.perform(get("/")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(html).doesNotContain("gxAreasTitle").doesNotContain("class=\"gx-tiles\"").doesNotContain("Jump straight into an area");
+        assertThat(html).contains("aria-label=\"Main navigation\"");
+    }
+
+    @Test
     @Order(4011)
     @WithMockUser(username = "admin", roles = {"ADMIN"})
     void statistics_page_returnsOk() throws Exception {

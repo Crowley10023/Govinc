@@ -388,8 +388,7 @@
     var button = $('saveGeneralBtn');
     setBusy(button, true);
     request('POST', BASE, {
-      activeProviderId: $('activeProviderSelect').value,
-      summaryPrompt: $('summaryPrompt').value
+      activeProviderId: $('activeProviderSelect').value
     }, 'openaiConfig.error.saveFailed', 'Failed to save settings')
       .then(function () {
         GX.toast(t('openaiConfig.toast.generalSaved', 'General settings saved successfully.'), 'success');

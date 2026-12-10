@@ -103,7 +103,7 @@
             <div class="gx-card__head">
                 <div>
                     <h2 class="gx-card__title" id="generalTitle" th:text="#{openaiConfig.general.title}">General AI settings</h2>
-                    <p class="gx-card__subtitle" th:text="#{openaiConfig.general.subtitle}">The active provider and the prompt template for assessment report summaries.</p>
+                    <p class="gx-card__subtitle" th:text="#{openaiConfig.general.subtitle}">The active AI provider.</p>
                 </div>
             </div>
             <form id="generalSettingsForm" class="gx-form gx-card__body gx-card__body--pad" method="post">
@@ -117,13 +117,7 @@
                     </select>
                 </div>
 
-                <div class="gx-field">
-                    <label class="gx-label" for="summaryPrompt" th:text="#{openaiConfig.general.summaryPrompt}">Summary prompt for assessment reports</label>
-                    <textarea class="gx-textarea" id="summaryPrompt" name="summaryPrompt" rows="6" aria-describedby="summaryPromptHint"
-                              th:placeholder="#{openaiConfig.general.summaryPrompt.placeholder}"
-                              th:text="${config.summaryPrompt}"></textarea>
-                    <span class="gx-hint" id="summaryPromptHint" th:text="#{openaiConfig.general.summaryPrompt.hint}">This prompt is combined with the assessment answers to generate summaries in reports.</span>
-                </div>
+                <p class="gx-hint" th:text="#{openaiConfig.general.summaryMoved}">The prompt for the AI summaries is configured per security catalog (Security Framework › Security catalogs).</p>
 
                 <div class="gx-form-actions">
                     <button type="submit" class="gx-btn gx-btn--secondary" id="saveGeneralBtn" th:text="#{openaiConfig.general.save}">Save general settings</button>

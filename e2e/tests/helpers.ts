@@ -109,3 +109,84 @@ export async function directUrlPath(page: Page, assessmentId = 1): Promise<strin
   await expect(link, `direct URL of assessment ${assessmentId} (dev seed)`).toBeVisible();
   return (await link.getAttribute('href'))!;
 }
+
+/* ------------------------------------------------------------------ macros (CR-007 point 1) */
+
+export type MacroField = { mode: 'FIXED' | 'DEFAULT' | 'ASK'; value?: unknown };
+
+export const macroAssessmentStep = (fields: Record<string, MacroField>) => ({
+  type: 'CREATE_ASSESSMENT',
+  presets: { schemaVersion: 1, fields },
+});
+
+export const macroUrlStep = (days?: number) => ({
+  type: 'CREATE_DIRECT_URL',
+  presets: { schemaVersion: 1, fields: { expiryDays: days ? { mode: 'FIXED', value: days } : { mode: 'ASK' } } },
+});
+
+/** Calls the application API with the session of the page and its CSRF token (read from the macro list page). */
+export async function apiCall(page: Page, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, data?: unknown) {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (method !== 'GET') {
+    const html = await (await page.request.get('/macros')).text();
+    const token = /<meta name="_csrf" content="([^"]+)"/.exec(html)?.[1];
+    const header = /<meta name="_csrf_header" content="([^"]+)"/.exec(html)?.[1];
+    if (token && header) headers[header] = token;
+  }
+  const response = await page.request.fetch(url, { method, headers, data: data as any });
+  const text = await response.text();
+  let body: any = null;
+  try { body = text ? JSON.parse(text) : null; } catch { body = text; }
+  return { status: response.status(), body };
+}
+
+/** Id of the first lookup entry whose label contains the text (catalogs, orgUnits, users, ...). */
+export async function lookupId(page: Page, kind: string, text: string): Promise<number> {
+  const result = await apiCall(page, 'GET', `/api/macros/lookups/${kind}?limit=50&q=${encodeURIComponent(text)}`);
+  expect(result.status, `lookup ${kind}`).toBe(200);
+  const hit = (result.body as Array<{ id: number; label: string }>).find((o) => o.label.includes(text));
+  expect(hit, `${kind} "${text}" in the dev seed`).toBeTruthy();
+  return hit!.id;
+}
+
+/** Creates a macro through the API (as the signed-in manager) and returns its id. */
+export async function createMacro(page: Page, name: string, steps: unknown[], extra: Record<string, unknown> = {}): Promise<number> {
+  const result = await apiCall(page, 'POST', '/api/macros', { name, description: `Description of ${name}`, icon: 'shield', active: true, steps, ...extra });
+  expect(result.status, `create macro ${name}: ${JSON.stringify(result.body)}`).toBe(201);
+  return result.body.id as number;
+}
+
+export async function deleteMacros(page: Page, ids: number[]): Promise<void> {
+  for (const id of ids.splice(0, ids.length)) await apiCall(page, 'DELETE', `/api/macros/${id}`);
+}
+
+/** Removes macros that an earlier, interrupted run of this suite left behind. */
+export async function deleteLeftoverMacros(page: Page): Promise<void> {
+  const list = await apiCall(page, 'GET', '/api/macros');
+  for (const macro of (list.body as Array<{ id: number; name: string }>) ?? []) {
+    if (macro.name.startsWith('E2E Macro')) await apiCall(page, 'DELETE', `/api/macros/${macro.id}`);
+  }
+}
+
+/** The optional fields of a "Create assessment" step that a macro does not preset: fixed to "none", so the wizard does not ask them. */
+export const NO_OPTIONALS: Record<string, MacroField> = {
+  complianceCheck: { mode: 'FIXED' },
+  predecessor: { mode: 'FIXED' },
+  orgServices: { mode: 'FIXED' },
+  users: { mode: 'FIXED' },
+};
+
+/** A macro of the dev seed: fixed catalog, ASK org unit, default name with placeholders, ASK flag and a fixed direct link (4 wizard pages). */
+export async function devSeedMacro(page: Page, name: string): Promise<number> {
+  const catalog = await lookupId(page, 'catalogs', 'Dev Seed Catalog');
+  return createMacro(page, name, [
+    macroAssessmentStep({
+      ...NO_OPTIONALS,
+      name: { mode: 'DEFAULT', value: `${name} {year} {orgUnit}` },
+      catalog: { mode: 'FIXED', value: catalog },
+      orgUnit: { mode: 'ASK' },
+      guideVisibleInDirect: { mode: 'ASK' },
+    }),
+    macroUrlStep(7),
+  ]);
+}

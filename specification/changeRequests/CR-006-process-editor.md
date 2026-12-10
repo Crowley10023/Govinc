@@ -72,7 +72,7 @@ Domain events are published **after commit** by central services, never by contr
 - `ASSESSMENT_CREATED`, `QUALIFIED_FEEDBACK_CREATED` – first release if cheap, otherwise phase 2. Delivered with PE-14: `AssessmentCreatedEvent` is published once for every created assessment (create form, and one per organisation unit of a campaign), `QualifiedFeedbackCreatedEvent` when a rating is stored for the first time (not when it is changed or removed).
 
 Status filters are **selections from the status list**, not free text (decision D7): the designer picks one or more "from" statuses (or "any") and one or more "to" statuses from `AssessmentStatus` (Open, Review, Completed, Closed) or `TaskStatus` (Identified, In progress, Ready for approval, Done), shown with their translated labels. The same pickers are used for conditions and for status-change actions. Lists are built from the enums, so a status added later appears automatically.
-- `MANUAL` – started by a user from the entity page ("Run process…") – first release
+- `MANUAL` – started by a user from the entity page ("Run process…") – first release; **removed by [CR-007](CR-007-macros-and-assessment-improvements.md) (point 8, C7-13)**: no manual start, no `MANUAL` trigger in the editor, old definitions are invalid / inactive
 - Changes to catalogs/controls/org units – later (event list is extensible)
 
 ### Entity references (point 5)
@@ -112,7 +112,7 @@ Activities and conditions refer to entities through a uniform `EntityRef(type, i
 | S7 | Validation before activation: exactly one trigger, all nodes reachable, no cycles, all referenced entities exist and belong to the assigned catalogs, templates parse, recipients resolvable. Invalid definitions cannot be activated. |
 | S8 | **Dry run / simulation** against a chosen existing entity: shows which steps would run and what mails/tasks would be produced, without side effects (AI call optional). |
 | S9 | Only ADMIN and ISM can create/edit/activate (server-side, `canAccessSecurityFramework()` plus a new `canManageProcesses()`); other roles see nothing. CSRF on all mutating endpoints; graph JSON size limit and schema validation on the server. |
-| S10 | Existing hard-coded behaviour (review task on REVIEW, task notification mail, finalize snapshot/org-service freeze) remains unchanged and is not moved into processes in this CR. |
+| S10 | Existing hard-coded behaviour (review task on REVIEW, task notification mail, finalize snapshot/org-service freeze) remains unchanged and is not moved into processes in this CR. (CR-007 point 2 later moved the review task into a seeded process.) |
 | S11 | Restart safety: runs that were `RUNNING` or `WAITING_APPROVAL` at shutdown are recovered or marked `ABORTED` on start, never silently re-executed. |
 
 ## Design decisions
@@ -228,7 +228,7 @@ Legend: `[ ]` open, `[~]` in progress, `[x]` done, `[!]` blocked (add reason), `
 
 - [x] **PE-50 Definition API.** CRUD, versioning (draft from active), validate, activate/deactivate, assign catalogs, dry run; `/api/process-definitions/**`; CSRF; authorization tests per role (ADMIN, ISM allowed; others 403). Deps: PE-21, PE-33, PE-34
 - [x] **PE-51 Lookup API for the editor.** Entity search per type (reuse `search` providers where possible), list of triggers/actions/fields with i18n labels, assessment and task status lists from the enums with translated labels (D7). Deps: PE-22
-- [x] **PE-52 Run log API + manual trigger.** List/filter runs, step details, cancel waiting run, "Run process…" for `MANUAL` trigger. Deps: PE-23, PE-32
+- [x] **PE-52 Run log API + manual trigger.** List/filter runs, step details, cancel waiting run, "Run process…" for `MANUAL` trigger (the manual start and the trigger were removed again by CR-007 C7-13). Deps: PE-23, PE-32
 
 ### Phase 6 – Process editor UI
 

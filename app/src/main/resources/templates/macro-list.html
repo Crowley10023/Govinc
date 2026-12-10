@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{macroUi.list.title}">Macros</title>
+    <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/macro.css(v=${appVersion})}">
+</head>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
+
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{macroUi.list.title}">Macros</h1>
+            <p class="gx-page-header__subtitle" th:text="#{macroUi.list.subtitle}">Reusable shortcuts with preset values, started from the landing page.</p>
+        </div>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--primary" th:href="@{/macros/new}" id="macroCreateBtn">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{macroUi.list.create}">New macro</span>
+            </a>
+        </div>
+    </header>
+
+    <section class="gx-card" aria-labelledby="macroListTitle">
+        <div class="gx-card__head">
+            <h2 class="gx-card__title" id="macroListTitle" th:text="#{macroUi.list.heading}">All macros</h2>
+            <span class="gx-toolbar__meta" id="macroCount" role="status" aria-live="polite"></span>
+        </div>
+        <div class="gx-toolbar" role="search" th:aria-label="#{macroUi.list.filter.label}">
+            <div class="gx-toolbar__row">
+                <div class="gx-field gx-field--grow">
+                    <label class="gx-label" for="macroFilter" th:text="#{macroUi.list.filter.search}">Search</label>
+                    <div class="gx-search">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-search"/></svg>
+                        <input type="search" id="macroFilter" class="gx-input" autocomplete="off" maxlength="100"
+                               th:placeholder="#{macroUi.list.filter.placeholder}">
+                    </div>
+                </div>
+                <div class="gx-field">
+                    <label class="gx-label" for="macroStateFilter" th:text="#{macroUi.list.filter.state}">State</label>
+                    <select id="macroStateFilter" class="gx-select">
+                        <option value="" th:text="#{macroUi.list.filter.all}">All</option>
+                        <option value="ACTIVE" th:text="#{macroUi.state.ACTIVE}">Active</option>
+                        <option value="INACTIVE" th:text="#{macroUi.state.INACTIVE}">Inactive</option>
+                        <option value="INVALID" th:text="#{macroUi.state.INVALID}">Invalid</option>
+                    </select>
+                </div>
+                <div class="gx-toolbar__actions">
+                    <button type="button" id="macroFilterClear" class="gx-btn gx-btn--ghost gx-btn--sm" hidden>
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-x"/></svg>
+                        <span th:text="#{macroUi.list.filter.clear}">Clear filter</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <p id="macroLoading" class="gx-status-text gx-card__body--pad" role="status" th:text="#{common.loading}">Loading…</p>
+
+        <div id="macroEmpty" class="gx-empty" hidden>
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-sparkles"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{macroUi.list.empty.title}">No macros yet</h3>
+            <p th:text="#{macroUi.list.empty.text}">Create a macro to start frequent tasks with a few keystrokes.</p>
+            <a class="gx-btn gx-btn--primary" th:href="@{/macros/new}" th:text="#{macroUi.list.empty.action}">Create the first macro</a>
+        </div>
+
+        <div id="macroNoMatch" class="gx-empty gx-empty--compact" hidden>
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-search"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{macroUi.list.noMatch.title}">No macros match</h3>
+            <p th:text="#{macroUi.list.noMatch.text}">Try a different search term or reset the filter.</p>
+            <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="macroNoMatchReset" th:text="#{macroUi.list.noMatch.reset}">Reset filter</button>
+        </div>
+
+        <div class="gx-table-wrap" id="macroTableWrap" hidden>
+            <table class="gx-table" id="macroTable" data-gx-sortable>
+                <caption class="gx-sr-only" th:text="#{macroUi.list.heading}">All macros</caption>
+                <thead>
+                <tr>
+                    <th scope="col" data-sort="text" th:text="#{macroUi.col.name}">Name</th>
+                    <th scope="col" data-sort="number" class="gx-table__num" th:text="#{macroUi.col.steps}">Steps</th>
+                    <th scope="col" data-sort="text" th:text="#{macroUi.col.state}">State</th>
+                    <th scope="col" data-sort="text" th:text="#{macroUi.col.validity}">Validity</th>
+                    <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                </tr>
+                </thead>
+                <tbody id="macroRows"></tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<th:block th:replace="~{fragments/macro-pickers :: pickers}"></th:block>
+<script th:src="@{/org-unit-wizard.js(v=${appVersion})}"></script>
+<script th:src="@{/ui/user-picker.js(v=${appVersion})}"></script>
+<script th:src="@{/ui/macro-fields.js(v=${appVersion})}"></script>
+<script th:src="@{/ui/macro-wizard.js(v=${appVersion})}"></script>
+<script th:src="@{/ui/pages/macro-list.js(v=${appVersion})}"></script>
+</body>
+</html>

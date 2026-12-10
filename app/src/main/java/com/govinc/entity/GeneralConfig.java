@@ -29,6 +29,14 @@ public class GeneralConfig {
     @Column(name = "process_kill_switch", nullable = false, columnDefinition = "BOOLEAN NOT NULL DEFAULT FALSE")
     private boolean processKillSwitch = false;
 
+    /** CR-007 point 2: set once the built-in "Assessment ready for review" process was seeded; never seeded again. */
+    @Column(name = "review_process_seeded", nullable = false, columnDefinition = "BOOLEAN NOT NULL DEFAULT FALSE")
+    private boolean reviewProcessSeeded = false;
+
+    /** CR-007 point 3: set once the former global AI summary prompt was copied to the security catalogs. */
+    @Column(name = "summary_prompt_migrated", nullable = false, columnDefinition = "BOOLEAN NOT NULL DEFAULT FALSE")
+    private boolean summaryPromptMigrated = false;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -49,4 +57,10 @@ public class GeneralConfig {
 
     public boolean isProcessKillSwitch() { return processKillSwitch; }
     public void setProcessKillSwitch(boolean processKillSwitch) { this.processKillSwitch = processKillSwitch; }
+
+    public boolean isReviewProcessSeeded() { return reviewProcessSeeded; }
+    public void setReviewProcessSeeded(boolean reviewProcessSeeded) { this.reviewProcessSeeded = reviewProcessSeeded; }
+
+    public boolean isSummaryPromptMigrated() { return summaryPromptMigrated; }
+    public void setSummaryPromptMigrated(boolean summaryPromptMigrated) { this.summaryPromptMigrated = summaryPromptMigrated; }
 }

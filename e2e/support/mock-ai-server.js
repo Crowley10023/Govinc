@@ -159,8 +159,13 @@ function classify(prompt) {
     return { kind: 'email-draft', reply: JSON.stringify({ subject, body }) };
   }
 
-  if (/management summary covering/i.test(p)) {
+  // CR-007 point 3: the instruction is the catalog prompt (or the built-in one), the output rules are fixed
+  if (/Return the response as HTML using only <p>, <strong>, <ul>, <li> tags/i.test(p) && /Instruction:/.test(p)) {
     return { kind: 'management-summary', reply: '<p><strong>Mock management summary.</strong> The overall security posture is moderate.</p><ul><li>Key finding: mock finding</li><li>Recommendation: mock recommendation</li></ul>' };
+  }
+
+  if (/Return the response as plain text only/i.test(p) && /Instruction:/.test(p)) {
+    return { kind: 'report-summary', reply: 'Mock report summary. The overall security posture is moderate.' };
   }
 
   if (/UI color theme|bright theme/i.test(p)) {

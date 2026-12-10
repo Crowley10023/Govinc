@@ -2,8 +2,9 @@ package com.govinc;
 
 import com.govinc.assessment.*;
 import com.govinc.catalog.SecurityControl;
-import com.govinc.governance.GovernanceTaskService;
 import com.govinc.maturity.MaturityAnswer;
+import com.govinc.process.event.AssessmentStatusChangedEvent;
+import com.govinc.process.event.StatusChangeOrigin;
 import com.govinc.user.User;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -21,16 +22,19 @@ class AssessmentDirectReviewTaskTest {
     @Mock AssessmentUrlsService urlsService;
     @Mock AssessmentDetailsService detailsService;
     @Mock AssessmentRepository assessmentRepository;
-    @Mock GovernanceTaskService taskService;
     @Mock org.springframework.context.ApplicationEventPublisher eventPublisher;
 
+    /**
+     * CR-007 C7-31 (was: creates one creator task only on a successful review transition): the transition no longer
+     * creates the task itself; it publishes exactly one OPEN to REVIEW event (origin DIRECT), which the seeded process
+     * "Assessment ready for review" turns into the task (see {@code ReviewProcessIntegrationTest}).
+     */
     @Test
-    void createsOneCreatorTaskOnlyOnSuccessfulReviewTransition() {
+    void publishesOneReviewEventOnlyOnSuccessfulReviewTransition() {
         // CR-006 PE-10: the controller now delegates the status change to the central transition service,
         // so the controller gets a real service (with the same mocked collaborators) instead of the mocks.
         AssessmentStatusTransitionService transitions = new AssessmentStatusTransitionService();
         ReflectionTestUtils.setField(transitions, "assessmentRepository", assessmentRepository);
-        ReflectionTestUtils.setField(transitions, "governanceTaskService", taskService);
         ReflectionTestUtils.setField(transitions, "eventPublisher", eventPublisher);
         AssessmentDirectController controller = new AssessmentDirectController();
         ReflectionTestUtils.setField(controller, "assessmentUrlsService", urlsService);
@@ -54,6 +58,11 @@ class AssessmentDirectReviewTaskTest {
 
         assertThat(controller.finalizeAssessmentDirect("link", new MockHttpSession()).getStatusCode().value()).isEqualTo(200);
         assertThat(controller.finalizeAssessmentDirect("link", new MockHttpSession()).getStatusCode().value()).isEqualTo(409);
-        verify(taskService).createAssessmentReviewTask(assessment);
+        verify(eventPublisher, times(1)).publishEvent(argThat((Object event) ->
+                event instanceof AssessmentStatusChangedEvent changed
+                        && changed.assessmentId().equals(1L)
+                        && changed.from() == AssessmentStatus.OPEN
+                        && changed.to() == AssessmentStatus.REVIEW
+                        && changed.origin() == StatusChangeOrigin.DIRECT));
     }
 }

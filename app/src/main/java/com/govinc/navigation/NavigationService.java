@@ -36,7 +36,8 @@ public class NavigationService {
         COMPLIANCE(AuthorizationService::canAccessCompliance),
         STATISTICS(AuthorizationService::canAccessStatistics),
         GOVERNANCE(AuthorizationService::canAccessGovernance),
-        PROCESSES(AuthorizationService::canAccessProcesses);
+        PROCESSES(AuthorizationService::canAccessProcesses),
+        MACROS(AuthorizationService::canManageMacros);
 
         private final Predicate<AuthorizationService> check;
 
@@ -67,7 +68,7 @@ public class NavigationService {
                             new Entry("assessments.urls", "/assessment-urls-list", "link", null, Capability.ASSESSMENT_URLS))),
             new SectionDef("framework", "shield",
                     List.of("/security-control", "/security-catalog", "/security-capability", "/maturitymodel",
-                            "/maturityanswer", "/assessment-stereotype", "/security-process"),
+                            "/maturityanswer", "/assessment-stereotype", "/security-process", "/macros"),
                     List.of(
                             new Entry("framework.controls", "/security-control/list", "shield", "catalog", Capability.SECURITY_FRAMEWORK),
                             new Entry("framework.catalogs", "/security-catalog/list", "book", "catalog", Capability.SECURITY_FRAMEWORK),
@@ -76,7 +77,8 @@ public class NavigationService {
                             new Entry("framework.maturityModels", "/maturitymodel/list", "gauge", "maturity", Capability.SECURITY_FRAMEWORK),
                             new Entry("framework.maturityAnswers", "/maturityanswer/list", "list", "maturity", Capability.SECURITY_FRAMEWORK),
                             new Entry("framework.stereotypes", "/assessment-stereotype/list", "template", "maturity", Capability.SECURITY_FRAMEWORK),
-                            new Entry("framework.processes", "/security-process", "sitemap", "processes", Capability.PROCESSES))),
+                            new Entry("framework.processes", "/security-process", "sitemap", "processes", Capability.PROCESSES),
+                            new Entry("framework.macros", "/macros", "sparkles", "processes", Capability.MACROS))),
             new SectionDef("organization", "building",
                     List.of("/orgunits", "/orgservices", "/orgservice-assessment", "/security-control/orgservice-mapping"),
                     List.of(

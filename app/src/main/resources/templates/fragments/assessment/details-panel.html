@@ -102,12 +102,39 @@
                     </td>
                 </tr>
                 <tr>
-                    <th scope="row" th:text="#{assessmentDetails.field.url}">Assessment URL</th>
-                    <td id="assessment-url-cell" th:with="hasUrl=${assessment.assessmentUrls != null and assessment.assessmentUrls.url != null}">
-                        <a id="assessment-url-link" class="gx-link" target="_blank" rel="noopener" th:hidden="${!hasUrl}"
-                           th:href="${hasUrl} ? @{'/assessment-direct/' + ${assessment.assessmentUrls.url}} : '#'"
-                           th:text="${assessment.name}"></a>
+                    <th scope="row" th:text="#{assessmentDetails.field.internalUrl}">Internal link</th>
+                    <td id="assessment-internal-url-cell" class="gx-ad-urlcell">
+                        <div class="gx-ad-urlrow">
+                            <a id="assessment-internal-url-link" class="gx-link gx-ad-url" th:href="${assessmentInternalUrl}"
+                               th:title="${assessmentInternalUrl}" th:text="${assessmentInternalUrl}"></a>
+                            <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-ad-copy="#assessment-internal-url-link"
+                                    th:title="#{assessmentDetails.url.copyInternal}" th:aria-label="#{assessmentDetails.url.copyInternal}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-copy"/></svg>
+                            </button>
+                            <span class="gx-hint" role="status" aria-live="polite" data-ad-copy-status></span>
+                        </div>
+                        <p class="gx-hint gx-ad-urlhint" th:text="#{assessmentDetails.url.internal.hint}">For registered users; login required.</p>
+                    </td>
+                    <td class="gx-table__actions"></td>
+                </tr>
+                <tr th:if="${isAdminOrISM}">
+                    <th scope="row" th:text="#{assessmentDetails.field.externalUrl}">External link (direct access)</th>
+                    <td id="assessment-external-url-cell" class="gx-ad-urlcell" th:with="hasUrl=${assessmentExternalUrl != null and !#strings.isEmpty(assessmentExternalUrl)}">
+                        <div class="gx-ad-urlrow" id="assessment-external-url-row" th:hidden="${!hasUrl}">
+                            <a id="assessment-url-link" class="gx-link gx-ad-url" target="_blank" rel="noopener"
+                               th:href="${hasUrl} ? ${assessmentExternalUrl} : '#'" th:title="${hasUrl} ? ${assessmentExternalUrl} : null"
+                               th:text="${hasUrl} ? ${assessmentExternalUrl} : ''"></a>
+                            <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-ad-copy="#assessment-url-link"
+                                    th:title="#{assessmentDetails.url.copyExternal}" th:aria-label="#{assessmentDetails.url.copyExternal}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-copy"/></svg>
+                            </button>
+                            <span class="gx-hint" role="status" aria-live="polite" data-ad-copy-status></span>
+                        </div>
+                        <p id="assessment-url-expiry" class="gx-hint" th:hidden="${!hasUrl or #strings.isEmpty(assessmentExternalUrlExpiry)}">
+                            <span th:text="#{assessmentDetails.url.expires}">Expiration date</span>: <span id="assessment-url-expiry-value" th:text="${assessmentExternalUrlExpiry}"></span>
+                        </p>
                         <span id="assessment-url-none" class="gx-hint" th:hidden="${hasUrl}" th:text="#{assessmentDetails.value.notSet}">Not set</span>
+                        <p class="gx-hint gx-ad-urlhint" th:text="#{assessmentDetails.url.external.hint}">For interviewees without an account; anyone with the link can open it until it expires.</p>
                     </td>
                     <td class="gx-table__actions"></td>
                 </tr>

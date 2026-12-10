@@ -132,7 +132,7 @@ Behaviour
 * Sections without any permitted item are not rendered (role-based navigation without template logic).
 * Active state: longest item `href` that equals or prefixes the current path wins; otherwise the longest
   matching section prefix. Result is cached per request.
-* The same model feeds the app bar, the mobile drawer, the command palette and the landing "Workspace" tiles.
+* The same model feeds the app bar, the mobile drawer and the command palette (the landing "Workspace" tiles were removed by CR-007; the landing page now shows the macro tiles).
 * Template access: `${@navigation.sections()}`, `${@navigation.items()}`, `${@navigation.isHome()}`,
   `${@navigation.currentRole()}`.
 

@@ -379,6 +379,14 @@ test.describe('11 - AI flows (mock AI provider)', () => {
       await expect(page.locator('#management-summary-status')).not.toBeEmpty();
       await expectAccessible(page, '#management-summary-text', `management summary (${lang})`);
     }
+    // CR-007 point 3: instruction (catalog prompt or the built-in one) and the delimited data are sent, the output rules stay fixed
+    const summaryPrompts = (await mockLog()).filter((entry) => entry.kind === 'management-summary').map((entry) => entry.prompt || '');
+    expect(summaryPrompts.length).toBeGreaterThan(0);
+    for (const prompt of summaryPrompts) {
+      expect(prompt).toMatch(/Instruction:\n.+/);
+      expect(prompt).toMatch(/BEGIN DATA [0-9a-f]{8}\n[\s\S]*END DATA [0-9a-f]{8}\n$/);
+      expect(prompt).toContain('Return the response as HTML using only <p>, <strong>, <ul>, <li> tags.');
+    }
     await mockMode('http500');
     await open(page, '/assessment/1?lang=en');
     await page.getByRole('tab', { name: 'Results' }).click();

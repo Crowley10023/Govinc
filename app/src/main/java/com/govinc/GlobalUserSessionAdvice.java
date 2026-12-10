@@ -113,6 +113,15 @@ public class GlobalUserSessionAdvice {
         }
     }
     
+    @ModelAttribute("canManageMacros")
+    public boolean canManageMacros() {
+        try {
+            return authorizationService != null && authorizationService.canManageMacros();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     @ModelAttribute("canViewAssessmentList")
     public boolean canViewAssessmentList() {
         try {

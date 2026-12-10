@@ -39,6 +39,12 @@ public class AssessmentUrlsService {
      */
     @Transactional
     public AssessmentUrls createOrReplaceUrl(Long assessmentId) {
+        return createOrReplaceUrl(assessmentId, null);
+    }
+
+    /** As {@link #createOrReplaceUrl(Long)}; {@code lifetimeDays} (null = configured default) sets the expiry. */
+    @Transactional
+    public AssessmentUrls createOrReplaceUrl(Long assessmentId, Integer lifetimeDays) {
         // Verify assessment exists before the delete
         if (!assessmentRepository.existsById(assessmentId)) {
             throw new IllegalArgumentException(msg.getOrDefault("srv.assessment.notFound", "Assessment not found"));
@@ -59,7 +65,8 @@ public class AssessmentUrlsService {
         newUrl.setAssessment(assessment);
         assessment.setAssessmentUrls(newUrl);
         // Set the absolute expiration date on the assessment entity
-        assessment.setUrlExpirationDate(LocalDate.now().plusDays(generalConfigService.getAssessmentUrlLifetimeDays()));
+        assessment.setUrlExpirationDate(LocalDate.now().plusDays(
+                lifetimeDays != null ? lifetimeDays : generalConfigService.getAssessmentUrlLifetimeDays()));
         // Only save the parent (Assessment); CascadeType.ALL on assessmentUrls will persist the child as well
         assessmentRepository.save(assessment);
         // Do NOT save newUrl directly to prevent duplicate entries

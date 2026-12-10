@@ -12,7 +12,6 @@ import com.govinc.process.definition.ProcessDefinitionRepository;
 import com.govinc.process.definition.ProcessDefinitionVersionRepository;
 import com.govinc.process.definition.ProcessState;
 import com.govinc.process.engine.ProcessEngine;
-import com.govinc.process.engine.ProcessRun;
 import com.govinc.process.engine.ProcessRunRepository;
 import com.govinc.process.engine.RunStatus;
 import com.govinc.process.engine.TriggerInfo;
@@ -329,12 +328,12 @@ class ProcessApiTest {
         assertThat(entry.get("latestVersion").asInt()).isEqualTo(1);
     }
 
-    // ---------------------------------------------------------------- dry run and manual run
+    // ---------------------------------------------------------------- dry run, no manual run (CR-007 C7-13)
 
     @Test
     void theDryRunSimulatesWithoutSideEffects() throws Exception {
         long id = createProcess("GENERAL", "[]").get("id").asLong();
-        saveGraph(id, simpleGraph("MANUAL", null, "APPROVAL_REQUIRED", "Simulated"), 200);
+        saveGraph(id, simpleGraph("ASSESSMENT_STATUS_CHANGED", null, "APPROVAL_REQUIRED", "Simulated"), 200);
         long tasksBefore = tasks.count();
         long runsBefore = runs.count();
 
@@ -356,43 +355,28 @@ class ProcessApiTest {
     }
 
     @Test
-    void aManualRunStartsAnActiveProcessOnAnEntityOfItsCatalogs() throws Exception {
-        long id = createProcess("SECURITY_CATALOG", "[" + catalogA.getId() + "]").get("id").asLong();
-        saveGraph(id, simpleGraph("MANUAL", null, "AUTOMATIC", "Manual " + id), 200);
-        String body = "{\"entityType\":\"ASSESSMENT\",\"entityId\":" + inA.getId() + "}";
-        assertThat(call(asJson(post(BASE + "/{id}/run", id).with(asIsm()).with(csrf()), body), 409).get("key").asText()).isEqualTo("process.error.notActive");
-        call(post(BASE + "/{id}/activate", id).with(asIsm()).with(csrf()), 200);
-
-        JsonNode started = call(asJson(post(BASE + "/{id}/run", id).with(asIsm()).with(csrf()), body), 202);
-        long runId = started.get("runId").asLong();
-        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(runs.findById(runId).orElseThrow().getStatus()).isEqualTo(RunStatus.SUCCEEDED));
-        ProcessRun run = runs.findById(runId).orElseThrow();
-        assertThat(run.getTriggerEvent()).isEqualTo("MANUAL");
-        assertThat(run.getTriggerActorId()).isEqualTo(ism.getId());
-        assertThat(tasks.findAll().stream().filter(t -> ("Manual " + id).equals(t.getTitle()))).hasSize(1);
-
-        assertThat(call(asJson(post(BASE + "/{id}/run", id).with(asIsm()).with(csrf()),
-                "{\"entityType\":\"ASSESSMENT\",\"entityId\":" + inB.getId() + "}"), 409).get("key").asText()).isEqualTo("process.error.entityCatalog");
-        assertThat(call(asJson(post(BASE + "/{id}/run", id).with(asIsm()).with(csrf()), "{\"entityType\":\"ASSESSMENT\",\"entityId\":987654}"), 404)
-                .get("key").asText()).isEqualTo("process.error.entityNotFound");
-
-        feature.setKillSwitch(true);
-        assertThat(call(asJson(post(BASE + "/{id}/run", id).with(asIsm()).with(csrf()), body), 409).get("key").asText()).isEqualTo("process.error.stopped");
-        feature.setKillSwitch(false);
-
-        // the per-entity rate limit (3 per hour in this test) applies to manual runs, too
-        call(asJson(post(BASE + "/{id}/run", id).with(asIsm()).with(csrf()), body), 202);
-        call(asJson(post(BASE + "/{id}/run", id).with(asIsm()).with(csrf()), body), 202);
-        assertThat(call(asJson(post(BASE + "/{id}/run", id).with(asIsm()).with(csrf()), body), 409).get("key").asText()).isEqualTo("process.error.rateLimit");
-    }
-
-    @Test
-    void aProcessWithoutAManualTriggerCannotBeRunByHand() throws Exception {
+    void theManualRunEndpointIsGone() throws Exception {
         long id = createProcess("GENERAL", "[]").get("id").asLong();
         saveGraph(id, simpleGraph("ASSESSMENT_STATUS_CHANGED", "REVIEW", "AUTOMATIC", "Event only"), 200);
         call(post(BASE + "/{id}/activate", id).with(asIsm()).with(csrf()), 200);
-        assertThat(call(asJson(post(BASE + "/{id}/run", id).with(asIsm()).with(csrf()),
-                "{\"entityType\":\"ASSESSMENT\",\"entityId\":" + inA.getId() + "}"), 409).get("key").asText()).isEqualTo("process.error.notManual");
+        long runsBefore = runs.count();
+        var request = asJson(post(BASE + "/{id}/run", id).with(asIsm()).with(csrf()),
+                "{\"entityType\":\"ASSESSMENT\",\"entityId\":" + inA.getId() + "}");
+        var response = mockMvc.perform(request).andReturn().getResponse();
+        // the global exception handler renders unknown paths as an error page, so the proof is: no handler, no run, no 202
+        assertThat(response.getStatus()).isNotEqualTo(202);
+        assertThat(response.getContentAsString()).doesNotContain("runId");
+        assertThat(runs.count()).isEqualTo(runsBefore);
+    }
+
+    @Test
+    void aManualTriggerIsReportedAsUnsupportedAndCannotBeActivated() throws Exception {
+        long id = createProcess("GENERAL", "[]").get("id").asLong();
+        JsonNode saved = saveGraph(id, simpleGraph("MANUAL", null, "AUTOMATIC", "Manual " + id), 200);
+        assertThat(saved.get("issues").findValuesAsText("key")).contains("process.validation.triggerUnsupported");
+        JsonNode rejected = call(post(BASE + "/{id}/activate", id).with(asIsm()).with(csrf()), 422);
+        assertThat(rejected.get("issues").findValuesAsText("key")).contains("process.validation.triggerUnsupported");
+        assertThat(call(get(BASE + "/{id}", id).with(asIsm()), 200).get("state").asText()).isEqualTo("DRAFT");
     }
 
     // ---------------------------------------------------------------- lookups (PE-51)
@@ -406,7 +390,8 @@ class ProcessApiTest {
                 java.util.Arrays.stream(com.govinc.governance.TaskStatus.values()).map(Enum::name).toList());
         assertThat(meta.get("assessmentStatuses").findValuesAsText("label")).allSatisfy(label -> assertThat(label).isNotBlank());
         assertThat(meta.get("assessmentStatuses").get(0).get("label").asText()).isNotEqualTo("OPEN");
-        assertThat(meta.get("triggers").findValuesAsText("id")).contains("ASSESSMENT_STATUS_CHANGED", "GOVERNANCE_TASK_STATUS_CHANGED", "MANUAL");
+        assertThat(meta.get("triggers").findValuesAsText("id")).containsExactly("ASSESSMENT_STATUS_CHANGED", "GOVERNANCE_TASK_STATUS_CHANGED",
+                "ASSESSMENT_CREATED", "QUALIFIED_FEEDBACK_CREATED");
         assertThat(meta.get("triggers").get(0).get("statusType").asText()).isEqualTo("ASSESSMENT");
         assertThat(meta.get("actions").findValuesAsText("id")).containsExactly("SEND_EMAIL", "CREATE_TASK", "CHANGE_ASSESSMENT_STATUS", "CHANGE_TASK_STATUS");
         assertThat(meta.get("executionModes").findValuesAsText("id")).containsExactly("APPROVAL_REQUIRED", "AUTOMATIC");

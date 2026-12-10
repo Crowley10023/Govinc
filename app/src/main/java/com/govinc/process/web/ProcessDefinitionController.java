@@ -3,7 +3,6 @@ package com.govinc.process.web;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.govinc.catalog.SecurityCatalog;
-import com.govinc.process.ProcessFeatureService;
 import com.govinc.process.ProcessRequestException;
 import com.govinc.process.ProcessRequestException.Kind;
 import com.govinc.process.definition.ProcessDefinition;
@@ -14,12 +13,8 @@ import com.govinc.process.definition.ProcessDefinitionVersionRepository;
 import com.govinc.process.definition.ProcessState;
 import com.govinc.process.definition.ProcessType;
 import com.govinc.process.definition.graph.ProcessGraphCodec;
-import com.govinc.process.engine.ProcessEngine;
-import com.govinc.process.engine.ProcessExecutor;
-import com.govinc.process.engine.ProcessRun;
 import com.govinc.process.engine.ProcessRunRepository;
 import com.govinc.process.engine.ProcessSimulator;
-import com.govinc.process.engine.ProcessTriggerService;
 import com.govinc.process.engine.TriggerInfo;
 import com.govinc.user.User;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,7 +38,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * {@code /api/process-definitions}: create, edit, version, validate, simulate, activate and run security processes.
+ * {@code /api/process-definitions}: create, edit, version, validate, simulate and activate security processes.
  * ADMIN and ISM only (URL security plus {@link ProcessApiSupport#requireManager()}); CSRF applies to every mutation.
  */
 @RestController
@@ -64,14 +59,6 @@ public class ProcessDefinitionController {
     private ProcessGraphCodec codec;
     @Autowired
     private ProcessSimulator simulator;
-    @Autowired
-    private ProcessTriggerService triggerService;
-    @Autowired
-    private ProcessEngine engine;
-    @Autowired
-    private ProcessExecutor executor;
-    @Autowired
-    private ProcessFeatureService feature;
     @Autowired
     private ObjectMapper mapper;
 
@@ -159,7 +146,7 @@ public class ProcessDefinitionController {
         return detail(service.find(id));
     }
 
-    // ---------------------------------------------------------------- dry run and manual run
+    // ---------------------------------------------------------------- dry run
 
     /** S8: simulates the working version on an existing assessment or task; nothing is written, sent or created. */
     @PostMapping(value = "/{id}/dry-run", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
@@ -186,22 +173,6 @@ public class ProcessDefinitionController {
             return json;
         }).toList());
         return result;
-    }
-
-    /** "Run process...": starts an ACTIVE process with a MANUAL trigger on an entity; the run executes in the background. */
-    @PostMapping(value = "/{id}/run", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Map<String, Object>> run(@PathVariable Long id, @RequestBody Map<String, Object> body) {
-        User user = support.requireManager();
-        service.find(id);
-        if (!feature.isAcceptingRuns()) {
-            throw new ProcessRequestException(Kind.CONFLICT, "process.error.stopped");
-        }
-        ProcessDefinitionVersion version = versions.findFirstByDefinitionIdAndStateOrderByVersionNumberDesc(id, ProcessState.ACTIVE)
-                .orElseThrow(() -> new ProcessRequestException(Kind.CONFLICT, "process.error.notActive"));
-        ProcessRun run = triggerService.createManualRun(version, entityType(body), requiredId(body), user.getId());
-        Long runId = run.getId();
-        executor.execute(() -> engine.execute(runId));
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of("runId", runId));
     }
 
     // ---------------------------------------------------------------- JSON shapes
@@ -309,14 +280,6 @@ public class ProcessDefinitionController {
             }
         }
         return null;
-    }
-
-    private static Long requiredId(Map<String, Object> body) {
-        Long id = longValue(body.get("entityId"));
-        if (id == null) {
-            throw new ProcessRequestException(Kind.NOT_FOUND, "process.error.entityNotFound");
-        }
-        return id;
     }
 
     private static String entityType(Map<String, Object> body) {

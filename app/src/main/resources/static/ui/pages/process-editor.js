@@ -220,7 +220,7 @@
 
   function nodeSubtitle(n) {
     var c = n.config || {};
-    if (n.kind === 'TRIGGER' && c.event) return labelOf(meta.triggers, c.event);
+    if (n.kind === 'TRIGGER' && c.event) return labelOf(triggerOptions(c.event), c.event);
     if (n.kind === 'ACTION' && c.action) return labelOf(meta.actions, c.action);
     return labelOf(meta.nodeKinds, n.kind);
   }
@@ -777,8 +777,13 @@
     host.appendChild(form);
   }
 
+  function triggerOptions(current) {
+    if (!current || meta.triggers.some(function (x) { return x.id === current; })) return meta.triggers;
+    return [{ id: current, label: t('processUi.editor.triggerUnsupported', 'Trigger no longer supported') }].concat(meta.triggers);
+  }
+
   function triggerProps(form, n, c) {
-    var eventSelect = selectInput(meta.triggers, c.event, function (v) {
+    var eventSelect = selectInput(triggerOptions(c.event), c.event, function (v) {
       c.event = v; c.from = []; c.to = [];
       touch(true); renderCanvas(); renderOutline(); renderProperties();
       var again = $('peTriggerEvent');
@@ -978,9 +983,10 @@
   }
 
   function taskParams(form, params) {
-    form.appendChild(templateField(t('processUi.editor.taskTitle', 'Title'), params.title, 255, false, function (v) { params.title = v; touch(); }));
-    form.appendChild(templateField(t('processUi.editor.taskDescription', 'Description'), params.description, 5000, true, function (v) { if (v) params.description = v; else delete params.description; touch(); }));
+    form.appendChild(templateField(t('processUi.editor.taskTitle', 'Title'), params.title, 255, false, function (v) { params.title = v; delete params.titleKey; touch(); }));
+    form.appendChild(templateField(t('processUi.editor.taskDescription', 'Description'), params.description, 5000, true, function (v) { if (v) params.description = v; else delete params.description; delete params.descriptionKey; touch(); }));
     optionalRef(form, params, 'assignee', ['USER'], t('processUi.editor.assignee', 'Assignee'));
+    optionalRef(form, params, 'createdBy', ['USER'], t('processUi.editor.createdBy', 'Creator of the task (default: the process owner)'));
     optionalRef(form, params, 'catalog', ['SECURITY_CATALOG'], t('processUi.editor.catalog', 'Security catalog'));
     optionalRef(form, params, 'control', ['SECURITY_CONTROL'], t('processUi.editor.control', 'Security control'));
     optionalRef(form, params, 'domain', ['SECURITY_CONTROL_DOMAIN'], t('processUi.editor.domain', 'Control domain'));

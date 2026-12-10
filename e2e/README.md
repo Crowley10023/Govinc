@@ -23,6 +23,10 @@ Nothing in `app/` or the Gradle files references this folder.
 | `aria-snapshots.spec.ts` | screen reader proxy: accessibility-tree assertions (`ariaSnapshot()`, `getByRole`) on login, landing, assessment details, org tree, security controls, dialogs, command palette and mega menu - landmarks, heading outline, accessible names of every control, live regions, table captions / headers (see "Screen readers" below) |
 | `appbar-contrast.spec.ts` | WCAG contrast of the app bar text (links, labels, chip, user, avatar) against the gradient and the hover / active / open layers for the default and 12 brand colours in light and dark theme (sets `--primary-blue` on `:root`) |
 | `forms-dialogs-layout.spec.ts` | every `<dialog>` of ~35 pages force-opened at 1440 / 1024 / 768 / 390 px (inside the viewport, no horizontal scroll); catalog editor switches (visual state + persistence) and control filters; single-card edit pages are centred |
+| `catalog-ai-prompt.spec.ts` | CR-007 point 3: AI summary prompt of the catalog editor (saved, built-in prompt toggle, length limit); the AI settings have no global summary prompt any more |
+| `statistics-catalog-kpis.spec.ts` | CR-007 point 4: "Assessments per security catalog (last 12 months)" on `/statistics`: placed above the charts, "All catalogs" first, numbers match `/api/dashboard`, mini charts with table alternative, collapsed catalogs without activity, axe scan in light and dark theme, reduced motion, 320 px reflow |
+| `users-team-leader.spec.ts` | CR-007 point 9: lead organisation units are editable when creating and editing a team leader; a unit of another leader is taken over after the confirmation list |
+| `macros.spec.ts` | CR-007 point 1 (macros): editor (two steps, server validation, ordering rules, save / reload, try, delete with confirmation), list (filter, state, sort, `?q=`), landing section (above "My tasks", hidden without macros, tiles), customise dialog (selection, order, "new macros" hint, reset), keyboard-only wizard run (Enter through all steps, Shift+Enter back, Esc asks before discarding, result page with copy button), per-step validation with the server message, a refused / failed run creates nothing, invalid macro (deleted catalog), rights of a non-manager (needs an extra local user, see "Macros" below), full-page wizard at 320 px. `a11y.spec.ts` additionally scans the macro pages, the landing section, the customise dialog and every wizard page type (also `/macros` and `/macros/new` are in `pages.ts`) |
 | `ai-flows.spec.ts` | every AI dependent flow against a local mock AI provider (see "AI flows" below): provider setup, answering guide, wizard, e-mail drafts in the sender language, management summary, CSV import (language detection, translation, similarity), theme proposal failures, deviation analysis, public direct guide, org service e-mail + guide, the "no AI configured" behaviour, and the assessment import from a document (long document, background job with progress, result report, confidence tiers, review filters, apply, cancel, provider failure) |
 
 Tests are independent and repeatable on the same instance: records created by a test get a timestamped unique name,
@@ -108,6 +112,25 @@ npx playwright test tests/ai-flows.spec.ts --output=test-results-ai
   8 of them. For many repeated runs raise it, e.g. `--govinc.direct-guide.rate-limit.max-calls=200` (or restart the instance).
   The AI Word-template hints and the Anthropic provider (the application has no Anthropic client yet) are not covered either.
 * Other agents/people may run Playwright in the same folder: `--output=test-results-ai` keeps the artefacts of this spec apart.
+
+## Macros (`tests/macros.spec.ts`)
+
+The spec runs against the dev seed (catalog "Dev Seed Catalog", org unit "Dev Seed Org Unit") and cleans up the macros it creates;
+the assessments created by the wizard runs stay (they have unique names). Two tests skip themselves when the instance already has
+visible macros ("hidden without macros", "invalid macro").
+
+The rights test needs a second login with a role that may not manage macros. The dev instance only knows `admin`, so start it with one more
+local user (property `users`, here as environment variable) and give the same name to the spec; the spec creates the application user
+`<name>@local` with the role Assessor itself:
+
+```powershell
+$env:USERS = "{admin:'admin,admin@example.com', e2eassessor:'e2epass'}"   # before .\gradlew.bat :app:bootRun
+$env:E2E_ASSESSOR_USER = 'e2eassessor'
+$env:E2E_ASSESSOR_PASSWORD = 'e2epass'
+npx playwright test tests/macros.spec.ts
+```
+
+Without `E2E_ASSESSOR_USER` / `E2E_ASSESSOR_PASSWORD` that one test is skipped (the role matrix of the API is covered by `MacroApiTest`).
 
 ## Lighthouse (opt-in, `npm run lighthouse`)
 

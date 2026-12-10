@@ -7,6 +7,7 @@
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <title th:text="#{landing.pageTitle}">Home</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:if="${hasMacros}" th:href="@{/ui/macro.css(v=${appVersion})}">
 </head>
 
 <body class="gx-body">
@@ -77,6 +78,40 @@
                 </span>
             </div>
         </div>
+
+        <!-- Macros (CR-007): shown when the user may run at least one macro -->
+        <section class="gx-card gx-section" id="gxMacros" aria-labelledby="gxMacrosTitle" th:if="${hasMacros}">
+            <div class="gx-card__head">
+                <div>
+                    <h2 class="gx-card__title" id="gxMacrosTitle" th:text="#{landing.macros.title}">Macros</h2>
+                    <p class="gx-card__subtitle" th:text="#{landing.macros.subtitle}"></p>
+                </div>
+                <div class="gx-toolbar__actions">
+                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="gxMacrosCustomise">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-sliders"/></svg>
+                        <span th:text="#{landing.macros.customise}">Customise</span>
+                    </button>
+                    <a th:if="${canManageMacros}" class="gx-btn gx-btn--ghost gx-btn--sm" href="/macros" id="gxMacrosManage">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>
+                        <span th:text="#{landing.macros.manage}">Manage macros</span>
+                    </a>
+                </div>
+            </div>
+            <div class="gx-card__body--pad">
+                <ul class="gx-tiles mc-tiles" id="gxMacroTiles" th:hidden="${#lists.isEmpty(landingMacros)}">
+                    <li th:each="macro : ${landingMacros}">
+                        <button type="button" class="gx-tile" th:attr="data-macro-id=${macro.id}">
+                            <span class="gx-tile__icon"><svg class="gx-icon" aria-hidden="true"><use th:href="'#gx-i-' + ${macro.icon != null ? macro.icon : 'sparkles'}"/></svg></span>
+                            <span class="gx-tile__text">
+                                <span class="gx-tile__title" th:text="${macro.name}"></span>
+                                <span class="gx-tile__desc" th:if="${!#strings.isEmpty(macro.description)}" th:text="${macro.description}"></span>
+                            </span>
+                        </button>
+                    </li>
+                </ul>
+                <p class="gx-hint" id="gxMacrosEmpty" th:hidden="${not #lists.isEmpty(landingMacros)}" th:text="#{landing.macros.empty}">No macros selected.</p>
+            </div>
+        </section>
 
         <div class="gx-grid gx-grid--main gx-section">
 
@@ -263,29 +298,16 @@
                 </section>
             </div>
         </div>
-
-        <!-- Workspace areas (generated from the navigation model) -->
-        <section class="gx-card gx-section" aria-labelledby="gxAreasTitle" th:if="${!#lists.isEmpty(@navigation.sections())}">
-            <div class="gx-card__head">
-                <div>
-                    <h2 class="gx-card__title" id="gxAreasTitle" th:text="#{landing.areas.title}">Workspace</h2>
-                    <p class="gx-card__subtitle" th:text="#{landing.areas.subtitle}"></p>
-                </div>
-            </div>
-            <div class="gx-card__body">
-                <div class="gx-tiles">
-                    <a th:each="section : ${@navigation.sections()}" class="gx-tile" th:href="@{${section.href}}">
-                        <span class="gx-menu__icon"><svg class="gx-icon gx-icon--sm" aria-hidden="true"><use th:href="'#gx-i-' + ${section.icon}"/></svg></span>
-                        <span>
-                            <span class="gx-tile__title" th:text="#{${section.labelKey}}"></span>
-                            <span class="gx-tile__desc" th:text="#{${section.descriptionKey}}"></span>
-                        </span>
-                    </a>
-                </div>
-            </div>
-        </section>
     </main>
 
+    <th:block th:if="${hasMacros}">
+        <th:block th:replace="~{fragments/macro-pickers :: pickers}"></th:block>
+        <script th:src="@{/org-unit-wizard.js(v=${appVersion})}"></script>
+        <script th:src="@{/ui/user-picker.js(v=${appVersion})}"></script>
+        <script th:src="@{/ui/macro-fields.js(v=${appVersion})}"></script>
+        <script th:src="@{/ui/macro-wizard.js(v=${appVersion})}"></script>
+        <script th:src="@{/ui/landing-macros.js(v=${appVersion})}"></script>
+    </th:block>
     <script th:src="@{/ui/gx-landing.js(v=${appVersion})}"></script>
 </body>
 

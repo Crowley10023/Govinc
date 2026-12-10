@@ -62,6 +62,7 @@ class AssessmentSnapshotIntegrationTest {
     // â”€â”€ Spring-injected beans â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     @Autowired private MockMvc mockMvc;
+    @Autowired private org.springframework.context.ApplicationContext context;
     @Autowired private PlatformTransactionManager transactionManager;
 
     // Repositories
@@ -151,6 +152,8 @@ class AssessmentSnapshotIntegrationTest {
         @WithMockUser(username = "admin", roles = {"ADMIN"})
         void directReviewCreatesCreatorTaskOnce() throws Exception {
                 Long creatorId = userRepository.findByEmail("admin@example.com").orElseThrow().getId();
+                // CR-007 C7-31: the task is created by the seeded process "Assessment ready for review"
+                ReviewProcessTestSupport.activateSeededProcess(context, creatorId);
                 Long newAssessmentId = writeInTx(() -> {
                         Assessment created = new Assessment(catalogRepository.findById(catalogId).orElseThrow(),
                                         LocalDate.now(), "External review test", AssessmentStatus.OPEN);
@@ -168,6 +171,7 @@ class AssessmentSnapshotIntegrationTest {
                 long before = governanceTaskRepository.findByAssignedUserId(creatorId).size();
                 mockMvc.perform(post("/assessment-direct/{url}/finalize", url).with(csrf())).andExpect(status().isOk());
                 mockMvc.perform(post("/assessment-direct/{url}/finalize", url).with(csrf())).andExpect(status().isConflict());
+                ReviewProcessTestSupport.awaitFinishedRun(context, newAssessmentId);
                 assertThat(governanceTaskRepository.findByAssignedUserId(creatorId)).hasSize((int) before + 1)
                         .anyMatch(task -> task.getTitle().contains("External review test")
                                 && task.getAssessment() != null && newAssessmentId.equals(task.getAssessment().getId()));

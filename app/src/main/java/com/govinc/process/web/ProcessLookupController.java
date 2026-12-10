@@ -50,7 +50,7 @@ public class ProcessLookupController {
         support.requireManager();
         Map<String, Object> json = new LinkedHashMap<>();
         json.put("nodeKinds", Arrays.stream(NodeKind.values()).map(k -> option(k.name(), "process.node." + k.name())).toList());
-        json.put("triggers", Arrays.stream(TriggerEvent.values()).map(this::trigger).toList());
+        json.put("triggers", Arrays.stream(TriggerEvent.values()).filter(TriggerEvent::isSelectable).map(this::trigger).toList());
         json.put("actions", Arrays.stream(ActionType.values()).map(a -> option(a.name(), "process.action." + a.name())).toList());
         json.put("executionModes", Arrays.stream(ExecutionMode.values()).map(m -> option(m.name(), "process.mode." + m.name())).toList());
         json.put("assessmentStatuses", Arrays.stream(AssessmentStatus.values()).map(s -> option(s.name(), "assessment.status." + s.name())).toList());
