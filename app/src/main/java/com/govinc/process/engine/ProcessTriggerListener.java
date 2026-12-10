@@ -3,6 +3,8 @@ package com.govinc.process.engine;
 import com.govinc.process.ProcessFeatureService;
 import com.govinc.process.definition.graph.TriggerEvent;
 import com.govinc.process.event.AssessmentStatusChangedEvent;
+import com.govinc.process.event.AssessmentCreatedEvent;
+import com.govinc.process.event.QualifiedFeedbackCreatedEvent;
 import com.govinc.process.event.GovernanceTaskStatusChangedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,6 +44,18 @@ public class ProcessTriggerListener {
     public void onTaskStatusChanged(GovernanceTaskStatusChangedEvent event) {
         submit(new TriggerInfo(TriggerEvent.GOVERNANCE_TASK_STATUS_CHANGED, TriggerInfo.GOVERNANCE_TASK, event.taskId(),
                 event.eventId().toString(), event.from().name(), event.to().name(), event.actorId(), event.processRunId()));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onAssessmentCreated(AssessmentCreatedEvent event) {
+        submit(new TriggerInfo(TriggerEvent.ASSESSMENT_CREATED, TriggerInfo.ASSESSMENT, event.assessmentId(),
+                event.eventId().toString(), null, null, event.actorId(), null));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onQualifiedFeedbackCreated(QualifiedFeedbackCreatedEvent event) {
+        submit(new TriggerInfo(TriggerEvent.QUALIFIED_FEEDBACK_CREATED, TriggerInfo.ASSESSMENT, event.assessmentId(),
+                event.eventId().toString(), null, null, event.actorId(), null));
     }
 
     private void submit(TriggerInfo info) {

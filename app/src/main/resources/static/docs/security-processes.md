@@ -18,8 +18,8 @@ and information security managers under **Security Framework > Security processe
 
 - **Trigger** - the event that starts the process: assessment status changed, task status changed, assessment created, qualified
   feedback created, or started manually. For status changes you can restrict *from* and *to* statuses (empty = every change).
-  *Assessment created* and *qualified feedback created* can be selected, but no such event is published yet, so these processes never
-  start; use *assessment status changed* or *manual* instead.
+  *Assessment created* fires once for every new assessment (create form, or one per organisation unit of a campaign); *qualified
+  feedback created* fires when a rating is stored for the first time, not when it is changed or removed.
 - **Condition** - up to 20 rules (status, catalog, organisation unit, answered share, task due in days) combined with AND / OR.
   Connect the **true** and the **false** branch to the next steps. There is no free-form expression.
 - **Action** - send an e-mail, create a task, change the status of an assessment, change the status of a task. Texts can use

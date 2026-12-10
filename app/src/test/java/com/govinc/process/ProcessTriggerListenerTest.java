@@ -6,7 +6,9 @@ import com.govinc.process.engine.ProcessEngine;
 import com.govinc.process.engine.ProcessExecutor;
 import com.govinc.process.engine.ProcessTriggerListener;
 import com.govinc.process.engine.TriggerInfo;
+import com.govinc.process.event.AssessmentCreatedEvent;
 import com.govinc.process.event.AssessmentStatusChangedEvent;
+import com.govinc.process.event.QualifiedFeedbackCreatedEvent;
 import com.govinc.process.event.GovernanceTaskStatusChangedEvent;
 import com.govinc.process.event.StatusChangeOrigin;
 import com.govinc.governance.TaskStatus;
@@ -91,6 +93,23 @@ class ProcessTriggerListenerTest {
         assertThat(info.getValue().from()).isEqualTo("IN_PROGRESS");
         assertThat(info.getValue().to()).isEqualTo("DONE");
         assertThat(info.getValue().processRunId()).isNull();
+    }
+
+    @Test
+    void createdEventsCarryTheAssessmentAsTriggerEntity() {
+        when(feature.isAcceptingRuns()).thenReturn(true);
+        listener.onAssessmentCreated(new AssessmentCreatedEvent(UUID.randomUUID(), 11L, 7L));
+        listener.onQualifiedFeedbackCreated(new QualifiedFeedbackCreatedEvent(UUID.randomUUID(), 12L, 3L, "YES", 7L));
+        ArgumentCaptor<Runnable> tasks = ArgumentCaptor.forClass(Runnable.class);
+        verify(executor, org.mockito.Mockito.times(2)).execute(tasks.capture());
+        tasks.getAllValues().forEach(Runnable::run);
+        ArgumentCaptor<TriggerInfo> infos = ArgumentCaptor.forClass(TriggerInfo.class);
+        verify(engine, org.mockito.Mockito.times(2)).handle(infos.capture());
+        assertThat(infos.getAllValues()).extracting(TriggerInfo::event)
+                .containsExactly(TriggerEvent.ASSESSMENT_CREATED, TriggerEvent.QUALIFIED_FEEDBACK_CREATED);
+        assertThat(infos.getAllValues()).extracting(TriggerInfo::entityType).containsOnly(TriggerInfo.ASSESSMENT);
+        assertThat(infos.getAllValues()).extracting(TriggerInfo::entityId).containsExactly(11L, 12L);
+        assertThat(infos.getAllValues()).extracting(TriggerInfo::actorId).containsOnly(7L);
     }
 
     @Test

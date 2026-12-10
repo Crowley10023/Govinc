@@ -27,4 +27,3 @@ All assessment and task status changes now go through `AssessmentStatusTransitio
 ## Known limits
 - E-mail texts are not translated per recipient.
 - No e2e test for the AI approval path (covered by `ProcessAiIntegrationTest`).
-- The triggers *assessment created* and *qualified feedback created* can be selected and activated, but no such event is published yet, so these processes never start (CR-006 PE-14, moved to CR-007 QS-25). Use *assessment status changed* or *manual* until then.

@@ -1,7 +1,7 @@
 # CR-006: Process editor – security process definitions
 
 - Date: 2026-12-05
-- Status: Done (2026-12-05) – all required todos are done. The optional PE-14 (events "assessment created" and "qualified feedback created") was not implemented and is moved to [CR-007](CR-007-my-processes-quick-start.md) as QS-25. Release notes: [release-notes-CR-006.md](release-notes-CR-006.md)
+- Status: Done (2026-12-05) – all required todos are done. The optional PE-14 (events "assessment created" and "qualified feedback created") was implemented afterwards (2026-12-10). Release notes: [release-notes-CR-006.md](release-notes-CR-006.md)
 - Related: [CR-002](CR-002-ai-document-import.md) (AI job/safety patterns), [qualified-feedback.md](../assessment/qualified-feedback.md), [external-review-notification.md](../assessment/external-review-notification.md)
 
 General rules: follow the GX design system ([ui-ux-style-guide.md](../ui-modernization/ui-ux-style-guide.md)); every new text is externalised in all five bundles (`messages.properties`, `_de`, `_fr`, `_es`, `_cs`; `MessageBundleConsistencyTest` must stay green); authorization is enforced on the server; no new external CDN or script sources.
@@ -69,7 +69,7 @@ Domain events are published **after commit** by central services, never by contr
 
 - `ASSESSMENT_STATUS_CHANGED` (from, to, actor) – first release, the main use case
 - `GOVERNANCE_TASK_STATUS_CHANGED` (from, to, actor; filter on project/type/linked entity) – first release
-- `ASSESSMENT_CREATED`, `QUALIFIED_FEEDBACK_CREATED` – first release if cheap, otherwise phase 2. **Not delivered in CR-006** (PE-14, moved to CR-007 QS-25): the trigger types exist and can be selected, but no event is published yet, so such a process never starts.
+- `ASSESSMENT_CREATED`, `QUALIFIED_FEEDBACK_CREATED` – first release if cheap, otherwise phase 2. Delivered with PE-14: `AssessmentCreatedEvent` is published once for every created assessment (create form, and one per organisation unit of a campaign), `QualifiedFeedbackCreatedEvent` when a rating is stored for the first time (not when it is changed or removed).
 
 Status filters are **selections from the status list**, not free text (decision D7): the designer picks one or more "from" statuses (or "any") and one or more "to" statuses from `AssessmentStatus` (Open, Review, Completed, Closed) or `TaskStatus` (Identified, In progress, Ready for approval, Done), shown with their translated labels. The same pickers are used for conditions and for status-change actions. Lists are built from the enums, so a status added later appears automatically.
 - `MANUAL` – started by a user from the entity page ("Run process…") – first release
@@ -192,9 +192,9 @@ Legend: `[ ]` open, `[~]` in progress, `[x]` done, `[!]` blocked (add reason), `
   Published by the service (from, to, actor, origin `UI|DIRECT|PROCESS|API`, optional `processRunId`, unique event id). No listener yet except a test listener. Unit test: exactly one event per real change, none when status is unchanged or the request is rejected. Deps: PE-10
 - [x] **PE-12 `GovernanceTaskStatusChangedEvent` (required).**
   Route all task status changes through one `GovernanceTaskService.changeStatus(taskId, status, actor, origin, processRunId)` that publishes the event (from, to, actor, origin, event id). Controllers keep URLs, permissions and responses. Done when: PE-05 green without modification; one event per real change. Deps: PE-11
-- [>] **PE-14 Further events (optional for release 1) – moved to [CR-007](CR-007-my-processes-quick-start.md) QS-25.**
+- [x] **PE-14 Further events (optional for release 1).**
   `AssessmentCreatedEvent`, `QualifiedFeedbackCreatedEvent`, with characterization tests first for any touched method. Deps: PE-11
-  Why not done and why moved: it was optional and not needed for the main use case (status change → review). Publishing "assessment created" needs one central place where assessments are created; today this is done inline in `AssessmentController.createAssessment` and, in a second copy, in `createCampaign`. CR-007 extracts exactly this code into an `AssessmentCreationService` (QS-10) and adds a third creator (the *Start assessment* activity), so the event is best added there, once, for all three ways. "Qualified feedback created" needs `QualifiedFeedbackService.save` to publish only for a new rating (not for a changed or removed one). Current effect: the trigger types `ASSESSMENT_CREATED` and `QUALIFIED_FEEDBACK_CREATED` can be selected in the editor and a process with them can be activated, but it never starts.
+  Implemented: `AssessmentCreatedPublisher` (called by `AssessmentController.createAssessment` and `createCampaign` after the assessment is saved, so a campaign publishes one event per organisation unit) and `QualifiedFeedbackService.save` (only for a new rating) publish the events inside a transaction; `ProcessTriggerListener` turns them into process runs after commit, like the status events. Tests: `ProcessCreatedEventsTest`, `ProcessTriggerListenerTest`.
 - [x] **PE-13 Release gate phase 1.**
   Full Java + e2e suite equals baseline (PE-04). Deps: PE-10, PE-11, PE-12
 
@@ -289,7 +289,7 @@ State: 764 Java tests pass (546 baseline + 218 new). All backend todos are done;
 
 ### Notes from phase 6-7 (UI, i18n, e2e, docs, final gate)
 
-State: all todos are done except the optional PE-14, which is moved to CR-007 (QS-25). 773 Java tests pass (546 baseline + 227 new). e2e with the feature on: 143 passed, 2 skipped; with the feature off (default) the 9 tests of `process-editor.spec.ts` are skipped and all others pass (baseline was 134 passed, 2 skipped). Update 2026-12-05: on the product owner's request the feature is now on by default (`app.process.enabled=true`); `false` still switches it off completely.
+State: all todos are done, including the optional PE-14 (2026-12-10). 773 Java tests pass (546 baseline + 227 new). e2e with the feature on: 143 passed, 2 skipped; with the feature off (default) the 9 tests of `process-editor.spec.ts` are skipped and all others pass (baseline was 134 passed, 2 skipped). Update 2026-12-05: on the product owner's request the feature is now on by default (`app.process.enabled=true`); `false` still switches it off completely.
 
 - **Pages:** `/security-process` (list, create), `/security-process/{id}` (editor), `/security-process/runs` (run log with approve / reject / cancel), the `Processes` panel on the assessment details page (ADMIN/ISM, feature on) and the kill switch in Administration > General. Scripts `process-list.js`, `process-editor.js`, `process-runs.js`, `assessment-processes.js`; styles `process.css`. All text from the server or the graph is inserted with `textContent` / `value`.
 - **i18n (PE-70):** template keys `processUi.*`, script keys `js.processUi.*` and the label families `process.node/trigger/action/mode/operator/field/path/aiContext/entity.*` exist in the five bundles (Czech and Spanish machine translated). `MessageBundleConsistencyTest` and `i18n-keys` style checks (in `process-editor.spec.ts`, five languages) are green.

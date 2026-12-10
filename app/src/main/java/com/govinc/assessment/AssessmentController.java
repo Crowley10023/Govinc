@@ -58,6 +58,8 @@ public class AssessmentController {
     @Autowired
     private AssessmentStatusTransitionService statusTransitionService;
     @Autowired
+    private AssessmentCreatedPublisher assessmentCreatedPublisher;
+    @Autowired
     private OrgServiceInheritanceCollector orgServiceInheritanceCollector;
     private static final DateTimeFormatter FRIENDLY_DATE_FORMATTER = DateTimeFormatter.ofPattern("dd MMM yyyy");
 
@@ -225,6 +227,7 @@ public class AssessmentController {
             if (!orgServices.isEmpty()) a.setOrgServices(new HashSet<>(orgServices));
             if (!users.isEmpty()) a.setUsers(new HashSet<>(users));
             assessmentRepository.save(a);
+            assessmentCreatedPublisher.created(a);
         }
         return "redirect:/assessment/list";
     }
@@ -374,6 +377,7 @@ public class AssessmentController {
             }
         }
 
+        assessmentCreatedPublisher.created(assessment);
         return "redirect:/assessment/" + assessment.getId();
     }
 
