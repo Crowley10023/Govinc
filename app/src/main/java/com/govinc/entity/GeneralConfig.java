@@ -25,6 +25,10 @@ public class GeneralConfig {
     @Column(name = "default_language", length = 10)
     private String defaultLanguage;
 
+    /** CR-006 S1: when true no new process run is started; set by an administrator at runtime. */
+    @Column(name = "process_kill_switch", nullable = false, columnDefinition = "BOOLEAN NOT NULL DEFAULT FALSE")
+    private boolean processKillSwitch = false;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -42,4 +46,7 @@ public class GeneralConfig {
 
     public String getDefaultLanguage() { return defaultLanguage; }
     public void setDefaultLanguage(String defaultLanguage) { this.defaultLanguage = defaultLanguage; }
+
+    public boolean isProcessKillSwitch() { return processKillSwitch; }
+    public void setProcessKillSwitch(boolean processKillSwitch) { this.processKillSwitch = processKillSwitch; }
 }

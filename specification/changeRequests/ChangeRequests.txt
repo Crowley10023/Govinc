@@ -3,3 +3,4 @@ CR-002  Assessment details, import from document (AI) - improve coverage and com
 CR-003  Organization unit list - quick filter and sorting by name
 CR-004  Navigation search shows assessments, org units and more
 CR-005  Add Czech and Spanish user interface languages
+CR-006  Process editor - security process definitions

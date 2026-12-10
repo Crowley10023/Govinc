@@ -6,14 +6,18 @@ import com.govinc.catalog.SecurityControl;
 import com.govinc.catalog.SecurityControlRepository;
 import com.govinc.catalog.SecurityControlDomain;
 import com.govinc.catalog.SecurityControlDomainRepository;
+import com.govinc.process.event.GovernanceTaskStatusChangedEvent;
+import com.govinc.process.event.StatusChangeOrigin;
 import com.govinc.user.User;
 import com.govinc.user.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class GovernanceTaskService {
@@ -116,11 +120,34 @@ public class GovernanceTaskService {
         return saved;
     }
 
-    public void updateStatus(Long taskId, TaskStatus status) {
+    /**
+     * The single place that changes a task's status by id. Publishes a {@link GovernanceTaskStatusChangedEvent}
+     * inside the transaction when the status really changes. An unknown task id is a silent no-op.
+     */
+    @Transactional
+    public void changeStatus(Long taskId, TaskStatus status, User actor, StatusChangeOrigin origin, Long processRunId) {
         taskRepository.findById(taskId).ifPresent(task -> {
+            TaskStatus from = task.getStatus();
             task.setStatus(status);
             taskRepository.save(task);
+            publishStatusChange(task, from, actor, origin, processRunId);
         });
+    }
+
+    /** Saves a task whose fields (possibly including the status) were edited; publishes the event on a status change. */
+    @Transactional
+    public GovernanceTask update(GovernanceTask task, TaskStatus previousStatus, User actor, StatusChangeOrigin origin) {
+        GovernanceTask saved = taskRepository.save(task);
+        publishStatusChange(saved, previousStatus, actor, origin, null);
+        return saved;
+    }
+
+    private void publishStatusChange(GovernanceTask task, TaskStatus from, User actor, StatusChangeOrigin origin, Long processRunId) {
+        if (from == task.getStatus()) {
+            return;
+        }
+        eventPublisher.publishEvent(new GovernanceTaskStatusChangedEvent(UUID.randomUUID(), task.getId(), from,
+                task.getStatus(), actor != null ? actor.getId() : null, origin, processRunId));
     }
 
     public void delete(Long id) {

@@ -6,6 +6,7 @@ import com.govinc.assessment.AssessmentRepository;
 import com.govinc.catalog.SecurityCatalogRepository;
 import com.govinc.catalog.SecurityControlDomainRepository;
 import com.govinc.catalog.SecurityControlRepository;
+import com.govinc.process.event.StatusChangeOrigin;
 import com.govinc.user.User;
 import com.govinc.user.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -99,7 +100,7 @@ public class GovernanceTaskController {
     public ResponseEntity<?> updateStatus(@PathVariable Long id, @RequestBody Map<String, String> payload) {
         String statusStr = payload.get("status");
         TaskStatus status = TaskStatus.valueOf(statusStr);
-        taskService.updateStatus(id, status);
+        taskService.changeStatus(id, status, authorizationService.getCurrentUser(), StatusChangeOrigin.UI, null);
         return ResponseEntity.ok(Map.of("status", "updated"));
     }
 
@@ -111,6 +112,7 @@ public class GovernanceTaskController {
             return ResponseEntity.notFound().build();
         }
         GovernanceTask task = taskOpt.get();
+        TaskStatus previousStatus = task.getStatus();
 
         Assessment assessment = null;
         if (payload.containsKey("assessmentId") && payload.get("assessmentId") != null) {
@@ -145,7 +147,7 @@ public class GovernanceTaskController {
             task.setDueDate(dd != null && !dd.isBlank() ? java.time.LocalDate.parse(dd) : null);
         }
 
-        taskService.save(task);
+        taskService.update(task, previousStatus, authorizationService.getCurrentUser(), StatusChangeOrigin.UI);
         return ResponseEntity.ok(Map.of("status", "updated"));
     }
 

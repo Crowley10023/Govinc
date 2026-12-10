@@ -54,7 +54,7 @@ public class AssessmentDirectController {
     private GeneralConfigService generalConfigService;
 
     @Autowired
-    private com.govinc.governance.GovernanceTaskService governanceTaskService;
+    private AssessmentStatusTransitionService statusTransitionService;
 
     @Autowired
     private QualifiedFeedbackService qualifiedFeedbackService;
@@ -754,12 +754,7 @@ public class AssessmentDirectController {
         }
 
         // Move assessment to REVIEW state so the IS Manager can review before closing
-        assessment.setStatus(AssessmentStatus.REVIEW);
-        assessmentRepository.save(assessment);
-
-        if (assessment.getCreatedBy() != null) {
-            governanceTaskService.createAssessmentReviewTask(assessment);
-        }
+        statusTransitionService.submitFromDirect(assessment);
 
         return org.springframework.http.ResponseEntity.ok(Map.of("success", true));
     }

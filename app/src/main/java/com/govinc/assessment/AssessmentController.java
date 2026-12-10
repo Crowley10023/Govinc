@@ -56,7 +56,9 @@ public class AssessmentController {
     @Autowired
     private com.govinc.governance.GovernanceTaskRepository governanceTaskRepository;
     @Autowired
-    private com.govinc.governance.GovernanceTaskService governanceTaskService;
+    private AssessmentStatusTransitionService statusTransitionService;
+    @Autowired
+    private OrgServiceInheritanceCollector orgServiceInheritanceCollector;
     private static final DateTimeFormatter FRIENDLY_DATE_FORMATTER = DateTimeFormatter.ofPattern("dd MMM yyyy");
 
     @Autowired
@@ -491,82 +493,8 @@ public class AssessmentController {
         return "redirect:/assessment/" + id;
     }
 
-    private MaturityAnswer findClosestMaturityAnswer(com.govinc.maturity.MaturityModel maturityModel,
-            int percent) {
-        if (maturityModel == null || maturityModel.getMaturityAnswers() == null
-                || maturityModel.getMaturityAnswers().isEmpty()) {
-            throw new IllegalArgumentException(msg.getOrDefault("srv.assessment.noMaturityAnswers", "No maturity answers provided"));
-        }
-        List<MaturityAnswer> answers = new ArrayList<>(maturityModel.getMaturityAnswers());
-        MaturityAnswer closest = answers.get(0);
-        int minDiff = Math.abs(closest.getRating() - percent);
-        for (MaturityAnswer ans : answers) {
-            int diff = Math.abs(ans.getRating() - percent);
-            if (diff < minDiff) {
-                minDiff = diff;
-                closest = ans;
-            }
-        }
-        return closest;
-    }
-
-    private static class OrgServiceInheritance {
-        private final MaturityAnswer answer;
-        private final int percent;
-        private final String orgServiceName;
-        private final String comment;
-
-        private OrgServiceInheritance(MaturityAnswer answer, int percent, String orgServiceName, String comment) {
-            this.answer = answer;
-            this.percent = percent;
-            this.orgServiceName = orgServiceName;
-            this.comment = comment;
-        }
-    }
-
     private Map<Long, OrgServiceInheritance> collectOrgServiceInheritance(Assessment assessment) {
-        Map<Long, OrgServiceInheritance> inheritanceByControl = new HashMap<>();
-        if (assessment == null || assessment.getOrgServices() == null || assessment.getOrgServices().isEmpty()) {
-            return inheritanceByControl;
-        }
-        if (assessment.getSecurityCatalog() == null || assessment.getSecurityCatalog().getMaturityModel() == null) {
-            return inheritanceByControl;
-        }
-
-        List<Long> orgServiceIds = assessment.getOrgServices().stream()
-                .map(OrgService::getId)
-                .filter(Objects::nonNull)
-                .toList();
-        if (orgServiceIds.isEmpty()) {
-            return inheritanceByControl;
-        }
-
-        List<OrgServiceAssessment> allAssessments = orgServiceAssessmentRepository.findByOrgServiceIdIn(orgServiceIds);
-        for (OrgServiceAssessment osa : allAssessments) {
-            if (osa.getControls() == null || osa.getControls().isEmpty()) {
-                continue;
-            }
-            String orgServiceName = osa.getOrgService() != null ? osa.getOrgService().getName() : null;
-            for (OrgServiceAssessmentControl osac : osa.getControls()) {
-                if (!osac.isApplicable() || osac.getPercent() < 0 || osac.getSecurityControl() == null
-                        || osac.getSecurityControl().getId() == null) {
-                    continue;
-                }
-                Long ctrlId = osac.getSecurityControl().getId();
-                if (inheritanceByControl.containsKey(ctrlId)) {
-                    continue;
-                }
-                MaturityAnswer closest = findClosestMaturityAnswer(
-                        assessment.getSecurityCatalog().getMaturityModel(),
-                        osac.getPercent());
-                if (closest == null) {
-                    continue;
-                }
-                inheritanceByControl.put(ctrlId,
-                        new OrgServiceInheritance(closest, osac.getPercent(), orgServiceName, osac.getComment()));
-            }
-        }
-        return inheritanceByControl;
+        return orgServiceInheritanceCollector.collect(assessment);
     }
 
     @GetMapping("/{id}")
@@ -1135,78 +1063,20 @@ public class AssessmentController {
 
         Optional<Assessment> assessmentOpt = assessmentRepository.findById(id);
         if (assessmentOpt.isPresent()) {
-            doFinalizeAssessment(assessmentOpt.get(), id);
+            doFinalizeAssessment(assessmentOpt.get());
         }
         return "redirect:/assessment/" + id;
     }
 
     // Shared finalize logic: CLOSED state, snapshot, org-service freeze
-    private void doFinalizeAssessment(Assessment assessment, Long id) {
-        assessment.setStatus(AssessmentStatus.CLOSED);
-        assessment.setCloseDate(LocalDate.now());
-        try { assessment.setClosedBy(authorizationService.getCurrentUser()); } catch (Exception ignored) {}
-        if (assessment.getSecurityCatalog() != null) {
-            assessment.setSnapshotControls(
-                new java.util.HashSet<>(assessment.getSecurityCatalog().getSecurityControls()));
-        }
-        Map<Long, OrgServiceInheritance> inheritedAtClose = collectOrgServiceInheritance(assessment);
-        if (!inheritedAtClose.isEmpty()) {
-            Optional<AssessmentDetails> closeDetailsOpt = assessmentDetailsService.findByAssessmentId(id);
-            AssessmentDetails closeDetails;
-            if (closeDetailsOpt.isPresent()) {
-                closeDetails = closeDetailsOpt.get();
-            } else {
-                closeDetails = new AssessmentDetails();
-                Set<Assessment> aSet = new HashSet<>();
-                aSet.add(assessment);
-                closeDetails.setAssessments(aSet);
-                closeDetails.setDate(LocalDate.now());
-            }
-            Map<Long, AssessmentControlAnswer> closeAnswersMap = new HashMap<>();
-            for (AssessmentControlAnswer aca : closeDetails.getControlAnswers()) {
-                if (aca.getSecurityControl() != null) {
-                    closeAnswersMap.put(aca.getSecurityControl().getId(), aca);
-                }
-            }
-            boolean closeChanged = false;
-            for (Map.Entry<Long, OrgServiceInheritance> entry : inheritedAtClose.entrySet()) {
-                Long ctrlId = entry.getKey();
-                OrgServiceInheritance inh = entry.getValue();
-                AssessmentControlAnswer existing = closeAnswersMap.get(ctrlId);
-                if (existing != null && Boolean.TRUE.equals(existing.getIsOverride())) {
-                    continue;
-                }
-                if (existing != null && Boolean.TRUE.equals(existing.getIsNotApplicable())) {
-                    continue;
-                }
-                if (existing != null) {
-                    Long existingAnswerId = existing.getMaturityAnswer() != null ? existing.getMaturityAnswer().getId() : null;
-                    Long inheritedAnswerId = inh.answer != null ? inh.answer.getId() : null;
-                    if (!Objects.equals(existingAnswerId, inheritedAnswerId)) {
-                        existing.setMaturityAnswer(inh.answer);
-                        closeChanged = true;
-                    }
-                } else {
-                    SecurityControl ctrl = securityControlRepository.findById(ctrlId).orElse(null);
-                    if (ctrl != null) {
-                        AssessmentControlAnswer newAca = new AssessmentControlAnswer(ctrl, inh.answer, inh.comment);
-                        newAca = assessmentControlAnswerRepository.save(newAca);
-                        closeDetails.getControlAnswers().add(newAca);
-                        closeChanged = true;
-                    }
-                }
-            }
-            if (closeChanged || !closeDetailsOpt.isPresent()) {
-                assessmentDetailsService.save(closeDetails);
-            }
-        }
-        assessmentRepository.save(assessment);
-        Optional<AssessmentDetails> detailsOpt = assessmentDetailsService.findByAssessmentId(id);
-        if (detailsOpt.isPresent()) {
-            AssessmentDetails details = detailsOpt.get();
-            details.setCompletedDate(LocalDate.now());
-            assessmentDetailsService.save(details);
-        }
+    private void doFinalizeAssessment(Assessment assessment) {
+        statusTransitionService.finalize(assessment, transitionContext());
+    }
+
+    private AssessmentStatusTransitionService.Context transitionContext() {
+        User actor = null;
+        try { actor = authorizationService.getCurrentUser(); } catch (Exception ignored) {}
+        return AssessmentStatusTransitionService.Context.ui(actor);
     }
 
 
@@ -1238,7 +1108,7 @@ public class AssessmentController {
             if (assessment.isOpen()) {
                 moveToReview(assessment);
             } else if (assessment.isReview()) {
-                doFinalizeAssessment(assessment, id);
+                doFinalizeAssessment(assessment);
             }
             return "redirect:/assessment/" + id;
         }
@@ -1254,31 +1124,13 @@ public class AssessmentController {
             return "redirect:/assessment/" + id;
         }
 
-        if (targetStatus == AssessmentStatus.CLOSED) {
-            doFinalizeAssessment(assessment, id);
-        } else {
-            // Reverting away from CLOSED: clear close date and closedBy
-            if (assessment.getStatus() == AssessmentStatus.CLOSED) {
-                assessment.setCloseDate(null);
-                assessment.setClosedBy(null);
-            }
-            if (targetStatus == AssessmentStatus.REVIEW) {
-                moveToReview(assessment);
-            } else {
-                assessment.setStatus(targetStatus);
-                assessmentRepository.save(assessment);
-            }
-        }
+        statusTransitionService.changeStatus(assessment, targetStatus, transitionContext());
         return "redirect:/assessment/" + id;
     }
 
     // Sets REVIEW and creates a review task for the assessment creator
     private void moveToReview(Assessment assessment) {
-        assessment.setStatus(AssessmentStatus.REVIEW);
-        assessmentRepository.save(assessment);
-        if (assessment.getCreatedBy() != null) {
-            governanceTaskService.createAssessmentReviewTask(assessment);
-        }
+        statusTransitionService.moveToReview(assessment, transitionContext());
     }
 
     // Ready for Review: interviewee-initiated OPENâ†’REVIEW
@@ -1315,12 +1167,7 @@ public class AssessmentController {
 
         Optional<Assessment> assessmentOpt = assessmentRepository.findById(id);
         if (assessmentOpt.isPresent()) {
-            Assessment assessment = assessmentOpt.get();
-            assessment.setStatus(AssessmentStatus.OPEN);
-            assessment.setCloseDate(null);
-            // Clear the frozen snapshot so the assessment uses live catalog controls again
-            assessment.getSnapshotControls().clear();
-            assessmentRepository.save(assessment);
+            statusTransitionService.reopen(assessmentOpt.get(), transitionContext());
         }
         return ResponseEntity.ok().build();
     }

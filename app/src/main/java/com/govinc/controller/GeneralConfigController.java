@@ -2,6 +2,7 @@ package com.govinc.controller;
 
 import com.govinc.entity.GeneralConfig;
 import com.govinc.i18n.I18nService;
+import com.govinc.process.ProcessFeatureService;
 import com.govinc.repository.GeneralConfigRepository;
 import com.govinc.service.GeneralConfigService;
 import jakarta.servlet.http.HttpSession;
@@ -26,9 +27,14 @@ public class GeneralConfigController {
     @Autowired
     private I18nService i18nService;
 
+    @Autowired
+    private ProcessFeatureService processFeature;
+
     @GetMapping("/config/general")
     public String getConfigPage(Model model) {
         model.addAttribute("config", generalConfigService.getOrCreate());
+        model.addAttribute("processFeatureEnabled", processFeature.isEnabled());
+        model.addAttribute("processKillSwitch", processFeature.isKillSwitchOn());
         return "general-config";
     }
 
@@ -66,6 +72,10 @@ public class GeneralConfigController {
                 }
             }
 
+            if (processFeature.isEnabled() && data.get("processKillSwitch") instanceof Boolean on) {
+                config.setProcessKillSwitch(on);
+            }
+
             generalConfigRepository.save(config);
 
             // Refresh in-memory cache so subsequent requests see new value
@@ -77,6 +87,7 @@ public class GeneralConfigController {
             return ResponseEntity.ok(Map.of("success", true,
                     "sessionTimeoutMinutes", config.getSessionTimeoutMinutes(),
                     "assessmentUrlLifetimeDays", config.getAssessmentUrlLifetimeDays(),
+                    "processKillSwitch", processFeature.isKillSwitchOn(),
                     "defaultLanguage", i18nService.getDefaultLocale().toLanguageTag()));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));

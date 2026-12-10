@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{processUi.list.title}">Security processes</title>
+    <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/pages/process.css(v=${appVersion})}">
+</head>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
+
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{processUi.list.title}">Security processes</h1>
+            <p class="gx-page-header__subtitle" th:text="#{processUi.list.subtitle}">Processes react to events and run e-mails, tasks, status changes or AI decisions.</p>
+        </div>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--secondary" th:href="@{/security-process/runs}" th:text="#{processUi.list.runLog}">Run log</a>
+            <button type="button" class="gx-btn gx-btn--primary" id="processCreateBtn">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{processUi.list.create}">New process</span>
+            </button>
+        </div>
+    </header>
+
+    <div id="processKillBanner" class="gx-alert gx-alert--warning" role="status" hidden>
+        <span class="gx-alert__body" th:text="#{processUi.list.killSwitchOn}">An administrator stopped all security processes.</span>
+    </div>
+
+    <section class="gx-card" aria-labelledby="processListTitle">
+        <div class="gx-card__head">
+            <h2 class="gx-card__title" id="processListTitle" th:text="#{processUi.list.heading}">Processes</h2>
+            <span class="gx-toolbar__meta" id="processCount" role="status" aria-live="polite"></span>
+        </div>
+        <div class="gx-toolbar">
+            <div class="gx-toolbar__row">
+                <div class="gx-field gx-field--grow">
+                    <label class="gx-label" for="processFilter" th:text="#{processUi.list.filter.search}">Search</label>
+                    <input type="search" id="processFilter" class="gx-input" autocomplete="off">
+                </div>
+                <div class="gx-field">
+                    <label class="gx-label" for="processStateFilter" th:text="#{processUi.list.filter.state}">State</label>
+                    <select id="processStateFilter" class="gx-select">
+                        <option value="" th:text="#{processUi.list.filter.all}">All</option>
+                        <option value="DRAFT" th:text="#{processUi.state.DRAFT}">Draft</option>
+                        <option value="ACTIVE" th:text="#{processUi.state.ACTIVE}">Active</option>
+                        <option value="INACTIVE" th:text="#{processUi.state.INACTIVE}">Inactive</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div id="processEmpty" class="gx-empty" hidden>
+            <h3 class="gx-empty__title" th:text="#{processUi.list.empty.title}">No processes yet</h3>
+            <p th:text="#{processUi.list.empty.text}">Create a process to automate follow-ups.</p>
+        </div>
+        <div class="gx-table-wrap">
+            <table class="gx-table" id="processTable" data-gx-sortable>
+                <caption class="gx-sr-only" th:text="#{processUi.list.heading}">Processes</caption>
+                <thead>
+                <tr>
+                    <th scope="col" data-sort="text" th:text="#{processUi.col.name}">Name</th>
+                    <th scope="col" data-sort="text" th:text="#{processUi.col.type}">Type</th>
+                    <th scope="col" data-sort="text" th:text="#{processUi.col.catalogs}">Catalogs</th>
+                    <th scope="col" data-sort="text" th:text="#{processUi.col.state}">State</th>
+                    <th scope="col" data-sort="number" class="gx-table__num" th:text="#{processUi.col.version}">Version</th>
+                    <th scope="col" data-sort="text" th:text="#{processUi.col.lastRun}">Last run</th>
+                    <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                </tr>
+                </thead>
+                <tbody id="processRows"></tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<dialog id="processDialog" class="gx gx-modal gx-modal--lg" aria-labelledby="processDialogTitle">
+    <form id="processForm" novalidate>
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="processDialogTitle" th:text="#{processUi.create.title}">New process</h2>
+            <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+        </div>
+        <div class="gx-modal__body">
+            <div id="processFormError" class="gx-alert gx-alert--danger" role="alert" hidden></div>
+            <fieldset class="gx-gp-fieldset">
+                <legend class="gx-label" th:text="#{processUi.field.type}">Type</legend>
+                <label class="gx-check-row"><input type="radio" name="processType" value="GENERAL" checked>
+                    <span><span th:text="#{processUi.type.GENERAL}">General</span> - <span class="gx-hint" th:text="#{processUi.type.GENERAL.desc}">Applies to all matching events.</span></span></label>
+                <label class="gx-check-row"><input type="radio" name="processType" value="SECURITY_CATALOG">
+                    <span><span th:text="#{processUi.type.SECURITY_CATALOG}">Security catalog</span> - <span class="gx-hint" th:text="#{processUi.type.SECURITY_CATALOG.desc}">Applies only to events of the assigned catalogs.</span></span></label>
+            </fieldset>
+            <div class="gx-field">
+                <label class="gx-label" for="processName"><span th:text="#{processUi.field.name}">Name</span><span class="gx-required" aria-hidden="true">*</span></label>
+                <input type="text" id="processName" class="gx-input" maxlength="200" required>
+            </div>
+            <div class="gx-field">
+                <label class="gx-label" for="processDescription" th:text="#{processUi.field.description}">Description</label>
+                <textarea id="processDescription" class="gx-textarea" rows="3" maxlength="2000"></textarea>
+            </div>
+            <fieldset id="processCatalogsRow" class="gx-gp-fieldset" hidden>
+                <legend class="gx-label" th:text="#{processUi.field.catalogs}">Catalogs</legend>
+                <div id="processCatalogs" class="pe-checks"></div>
+            </fieldset>
+        </div>
+        <div class="gx-modal__foot">
+            <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+            <button type="submit" class="gx-btn gx-btn--primary" id="processSubmit" th:text="#{common.create}">Create</button>
+        </div>
+    </form>
+</dialog>
+
+<script th:src="@{/ui/pages/process-list.js(v=${appVersion})}"></script>
+</body>
+</html>

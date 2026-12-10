@@ -10,6 +10,7 @@
   var lifetimeInput = document.getElementById('assessmentUrlLifetimeDays');
   var languageSelect = document.getElementById('defaultLanguage');
   var saveButton = document.getElementById('saveGeneralConfigBtn');
+  var killSwitch = document.getElementById('processKillSwitch');
 
   function t(key, fallback, params) { return GX.t(key, fallback, params); }
 
@@ -38,15 +39,21 @@
     if (!lifetimeOk) { lifetimeInput.focus(); return; }
 
     saveButton.disabled = true;
+    var payload = { sessionTimeoutMinutes: minutes, assessmentUrlLifetimeDays: lifetime, defaultLanguage: languageSelect.value };
+    if (killSwitch) payload.processKillSwitch = killSwitch.checked;
     GX.fetch('/config/general', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionTimeoutMinutes: minutes, assessmentUrlLifetimeDays: lifetime, defaultLanguage: languageSelect.value })
+      body: JSON.stringify(payload)
     })
       .then(function (response) { return response.json(); })
       .then(function (data) {
         if (!data.success) throw new Error(data.error || t('generalConfig.error.unknown', 'Unknown error'));
         if (data.defaultLanguage) languageSelect.value = data.defaultLanguage;
+        if (killSwitch && typeof data.processKillSwitch === 'boolean') {
+          killSwitch.checked = data.processKillSwitch;
+          document.getElementById('processKillState').hidden = !data.processKillSwitch;
+        }
         document.getElementById('timeoutCurrent').textContent =
           t('generalConfig.timeout.current', 'Currently active: {0} minutes.', [data.sessionTimeoutMinutes]);
         GX.toast(t('generalConfig.toast.saved', 'Configuration saved. New timeout: {0} minutes.', [data.sessionTimeoutMinutes]), 'success');

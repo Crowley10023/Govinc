@@ -1,0 +1,73 @@
+# Security processes - user help
+
+Security processes let you describe in a graphical editor what should happen after an event, for example *when an assessment is
+closed, send an e-mail to the team leader and create a follow-up task*. The feature is on by default and available to administrators
+and information security managers under **Security Framework > Security processes**. It can be switched off completely with
+`app.process.enabled=false`.
+
+## Concepts
+
+| Term | Meaning |
+| --- | --- |
+| Process | A named definition with a type (*General* or *Security catalog*, the latter only reacts to events of the assigned catalogs). |
+| Version | Every change goes into a draft. Activating a draft makes it the active version; an active version cannot be edited, start a *New draft* instead. |
+| Step | A box in the editor. Kinds: **Trigger**, **Condition**, **Action**, **AI decision**, **Approval**, **End**. |
+| Run | One execution of a process for one assessment or task. The run log shows every step. |
+
+### Steps
+
+- **Trigger** - the event that starts the process: assessment status changed, task status changed, assessment created, qualified
+  feedback created, or started manually. For status changes you can restrict *from* and *to* statuses (empty = every change).
+  *Assessment created* and *qualified feedback created* can be selected, but no such event is published yet, so these processes never
+  start; use *assessment status changed* or *manual* instead.
+- **Condition** - up to 20 rules (status, catalog, organisation unit, answered share, task due in days) combined with AND / OR.
+  Connect the **true** and the **false** branch to the next steps. There is no free-form expression.
+- **Action** - send an e-mail, create a task, change the status of an assessment, change the status of a task. Texts can use
+  placeholders such as `{assessment.name}` or `{task.link}`; the placeholder picker inserts them. Recipients, assignees and targets
+  are chosen from lists or taken from the event ("creator of the assessment", "team leader of the organisation unit" ...).
+- **AI decision** - the AI receives the data you select and one instruction, and may only choose one of the outcomes you allow. It
+  can write the free text of an e-mail or task. It can never change recipients, targets or links. The selected data is sent to the
+  AI provider.
+- **Approval** - the run waits until the approver agrees or declines.
+- **End** - the run finishes.
+
+### Execution mode
+
+Actions and AI decisions are set to **Needs approval** by default: the run creates an approval task for the approver (default: the
+owner of the process) and waits. Choose **Automatic** only for harmless steps; the editor warns about it. Closing an assessment
+always needs an approval. Texts written by the AI are marked as AI generated in the e-mail or task and shown in full to the approver.
+
+## Designing a process
+
+1. **New process**: choose the type, enter a name (and catalogs for the catalog type). The editor opens.
+2. Add steps with the buttons above the canvas. Drag a step to move it; drag from the dot on the right of a step onto another step to
+   connect them. Click a connection to remove it. Mouse wheel with Ctrl zooms, dragging the background pans, *Auto-layout* arranges
+   the steps, *Fit* shows everything.
+3. Select a step to edit its properties on the right.
+4. **Save** (Ctrl+S), **Validate** to see findings (click a finding to jump to its step), **Simulate** to run the draft on an existing
+   assessment or task without sending, creating or changing anything (the AI is only asked when you tick the box).
+5. **Activate** after confirming. **Deactivate** stops the process from reacting; runs in progress are not affected.
+
+### Keyboard and screen readers
+
+The *Outline* lists all steps; every step has "next step" selects (for a condition one for true and one for false), so a process can be
+built without a mouse. On the canvas, Tab focuses a step, Alt + arrow keys move it (Shift for larger steps), Enter opens its
+properties, Delete removes it (after a confirmation). Changes are announced in a live region.
+
+## Run log
+
+**Security processes > Run log** lists the runs with filters for process and status. *Details* shows each step with its input, result,
+AI rationale and errors. A run waiting for approval can be approved or rejected by its approver, and cancelled by an administrator or
+information security manager. The assessment details page has a **Processes** panel with the runs for this assessment and a button to
+run an active process manually.
+
+## Safety nets
+
+- **Kill switch:** Administration > General > *Stop all security processes* stops new runs, queued runs and resumed approvals at once.
+- **Loop protection:** a status change made by a process does not start the same process again; chains are limited in depth and the
+  number of runs per process, entity and hour is limited (`app.process.max-runs-per-entity-hour`).
+- **Limits:** a process has at most 200 steps and 400 connections, 50 recipients per e-mail; a run ends as FAILED after
+  `app.process.run-timeout-seconds`.
+- **Retention:** runs older than `app.process.run-retention-days` are deleted nightly.
+- E-mails go only to the users, roles and external interviewees named in the process and respect the allowed recipient domain of the e-mail settings.
+  E-mail texts are not translated per recipient; the text you write is sent as written.

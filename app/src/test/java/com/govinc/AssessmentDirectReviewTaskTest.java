@@ -22,14 +22,21 @@ class AssessmentDirectReviewTaskTest {
     @Mock AssessmentDetailsService detailsService;
     @Mock AssessmentRepository assessmentRepository;
     @Mock GovernanceTaskService taskService;
+    @Mock org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     @Test
     void createsOneCreatorTaskOnlyOnSuccessfulReviewTransition() {
+        // CR-006 PE-10: the controller now delegates the status change to the central transition service,
+        // so the controller gets a real service (with the same mocked collaborators) instead of the mocks.
+        AssessmentStatusTransitionService transitions = new AssessmentStatusTransitionService();
+        ReflectionTestUtils.setField(transitions, "assessmentRepository", assessmentRepository);
+        ReflectionTestUtils.setField(transitions, "governanceTaskService", taskService);
+        ReflectionTestUtils.setField(transitions, "eventPublisher", eventPublisher);
         AssessmentDirectController controller = new AssessmentDirectController();
         ReflectionTestUtils.setField(controller, "assessmentUrlsService", urlsService);
         ReflectionTestUtils.setField(controller, "assessmentDetailsService", detailsService);
         ReflectionTestUtils.setField(controller, "assessmentRepository", assessmentRepository);
-        ReflectionTestUtils.setField(controller, "governanceTaskService", taskService);
+        ReflectionTestUtils.setField(controller, "statusTransitionService", transitions);
         User creator = new User();
         creator.setId(7L);
         Assessment assessment = new Assessment();

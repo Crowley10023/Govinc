@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{processUi.editor.pageTitle}">Process editor</title>
+    <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/pages/process.css(v=${appVersion})}">
+</head>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
+
+<main id="gx-main" class="gx gx-page pe-page" th:data-process-id="${processId}">
+    <header class="gx-page-header">
+        <div>
+            <p class="gx-page-header__eyebrow"><a class="gx-link" th:href="@{/security-process}" th:text="#{processUi.editor.back}">Security processes</a></p>
+            <h1 class="gx-page-header__title" id="peTitle" th:text="#{processUi.editor.pageTitle}">Process editor</h1>
+            <p class="gx-page-header__subtitle" id="peSubtitle"></p>
+        </div>
+        <div class="gx-page-header__actions" role="toolbar" th:aria-label="#{processUi.editor.toolbar}">
+            <button type="button" class="gx-btn gx-btn--secondary" id="peUndo" th:text="#{processUi.editor.undo}">Undo</button>
+            <button type="button" class="gx-btn gx-btn--secondary" id="peRedo" th:text="#{processUi.editor.redo}">Redo</button>
+            <button type="button" class="gx-btn gx-btn--secondary" id="peSave" th:text="#{common.save}">Save</button>
+            <button type="button" class="gx-btn gx-btn--secondary" id="peValidate" th:text="#{processUi.editor.validate}">Validate</button>
+            <button type="button" class="gx-btn gx-btn--secondary" id="peSimulate" th:text="#{processUi.editor.simulate}">Simulate</button>
+            <button type="button" class="gx-btn gx-btn--secondary" id="peDraft" hidden th:text="#{processUi.editor.newDraft}">New draft</button>
+            <button type="button" class="gx-btn gx-btn--primary" id="peActivate" th:text="#{processUi.editor.activate}">Activate</button>
+            <button type="button" class="gx-btn gx-btn--danger-ghost" id="peDeactivate" hidden th:text="#{processUi.editor.deactivate}">Deactivate</button>
+        </div>
+    </header>
+
+    <div id="peNotice" class="gx-alert gx-alert--info" role="status" hidden></div>
+    <div id="peStatus" class="gx-sr-only" role="status" aria-live="polite"></div>
+
+    <div class="pe-layout">
+        <section class="gx-card pe-canvas-card" aria-labelledby="peCanvasTitle">
+            <div class="gx-card__head">
+                <h2 class="gx-card__title" id="peCanvasTitle" th:text="#{processUi.editor.canvas}">Process</h2>
+                <div class="pe-tools" role="toolbar" th:aria-label="#{processUi.editor.palette}">
+                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-add="TRIGGER" th:text="#{processUi.editor.add.TRIGGER}">+ Trigger</button>
+                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-add="CONDITION" th:text="#{processUi.editor.add.CONDITION}">+ Condition</button>
+                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-add="ACTION" th:text="#{processUi.editor.add.ACTION}">+ Action</button>
+                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-add="AI_DECISION" th:text="#{processUi.editor.add.AI_DECISION}">+ AI decision</button>
+                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-add="APPROVAL" th:text="#{processUi.editor.add.APPROVAL}">+ Approval</button>
+                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-add="END" th:text="#{processUi.editor.add.END}">+ End</button>
+                    <span class="pe-sep" aria-hidden="true"></span>
+                    <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" id="peLayout" th:text="#{processUi.editor.autoLayout}">Auto-layout</button>
+                    <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" id="peZoomOut" th:aria-label="#{processUi.editor.zoomOut}">&minus;</button>
+                    <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" id="peZoomIn" th:aria-label="#{processUi.editor.zoomIn}">+</button>
+                    <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" id="peFit" th:text="#{processUi.editor.fit}">Fit</button>
+                </div>
+            </div>
+            <p class="gx-hint pe-help" id="peCanvasHelp" th:text="#{processUi.editor.canvasHelp}">Drag steps to move them, drag from the dot on the right of a step to another step to connect them. The outline below offers the same without a mouse.</p>
+            <div class="pe-canvas-wrap">
+                <svg id="peCanvas" class="pe-canvas" role="group" aria-labelledby="peCanvasTitle" aria-describedby="peCanvasHelp" tabindex="-1">
+                    <defs>
+                        <marker id="peArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                            <path d="M0,0 L10,5 L0,10 z" class="pe-arrow"/>
+                        </marker>
+                    </defs>
+                    <g id="peViewport"></g>
+                </svg>
+            </div>
+        </section>
+
+        <aside class="pe-side">
+            <section class="gx-card" aria-labelledby="peProps">
+                <div class="gx-card__head"><h2 class="gx-card__title" id="peProps" th:text="#{processUi.editor.props}">Step properties</h2></div>
+                <div class="gx-card__body" id="peProperties" tabindex="-1"></div>
+            </section>
+            <section class="gx-card" aria-labelledby="peOutlineTitle">
+                <div class="gx-card__head"><h2 class="gx-card__title" id="peOutlineTitle" th:text="#{processUi.editor.outline}">Outline</h2></div>
+                <div class="gx-card__body"><ol id="peOutline" class="pe-outline"></ol></div>
+            </section>
+            <section class="gx-card" aria-labelledby="peFindingsTitle">
+                <div class="gx-card__head"><h2 class="gx-card__title" id="peFindingsTitle" th:text="#{processUi.editor.findings}">Findings</h2></div>
+                <div class="gx-card__body"><ul id="peFindings" class="pe-findings"></ul></div>
+            </section>
+            <section class="gx-card" aria-labelledby="peVersionsTitle">
+                <div class="gx-card__head"><h2 class="gx-card__title" id="peVersionsTitle" th:text="#{processUi.editor.versions}">Versions</h2></div>
+                <div class="gx-card__body"><ul id="peVersions" class="pe-findings"></ul></div>
+            </section>
+        </aside>
+    </div>
+</main>
+
+<dialog id="peSimDialog" class="gx gx-modal gx-modal--lg" aria-labelledby="peSimTitle">
+    <form id="peSimForm" novalidate>
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="peSimTitle" th:text="#{processUi.sim.title}">Simulate</h2>
+            <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+        </div>
+        <div class="gx-modal__body">
+            <p class="gx-hint" th:text="#{processUi.sim.help}">Runs the process on an existing assessment or task without sending, creating or changing anything.</p>
+            <div id="peSimError" class="gx-alert gx-alert--danger" role="alert" hidden></div>
+            <div class="gx-field">
+                <label class="gx-label" for="peSimType" th:text="#{processUi.sim.entityType}">Run it on</label>
+                <select id="peSimType" class="gx-select">
+                    <option value="ASSESSMENT" th:text="#{processUi.sim.assessment}">Assessment</option>
+                    <option value="GOVERNANCE_TASK" th:text="#{processUi.sim.task}">Task</option>
+                </select>
+            </div>
+            <div class="gx-field">
+                <label class="gx-label" for="peSimSearch" th:text="#{processUi.sim.search}">Search</label>
+                <input type="search" id="peSimSearch" class="gx-input" autocomplete="off">
+            </div>
+            <div class="gx-field">
+                <label class="gx-label" for="peSimEntity" th:text="#{processUi.sim.entity}">Choose</label>
+                <select id="peSimEntity" class="gx-select"></select>
+            </div>
+            <label class="gx-check-row"><input type="checkbox" id="peSimAi"><span th:text="#{processUi.sim.callAi}">Also ask the AI (sends the selected data to the AI provider)</span></label>
+            <div id="peSimResult" aria-live="polite"></div>
+        </div>
+        <div class="gx-modal__foot">
+            <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.close}">Close</button>
+            <button type="submit" class="gx-btn gx-btn--primary" id="peSimRun" th:text="#{processUi.sim.run}">Simulate</button>
+        </div>
+    </form>
+</dialog>
+
+<script th:src="@{/ui/pages/process-editor.js(v=${appVersion})}"></script>
+</body>
+</html>

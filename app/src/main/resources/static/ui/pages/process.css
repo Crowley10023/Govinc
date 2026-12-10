@@ -1,0 +1,65 @@
+/* Security process pages: list, editor and run log. Colours come from the gx tokens (light and dark theme). */
+
+.pe-checks { border: 0; margin: 0 0 var(--gx-space-3); padding: 0; display: grid; gap: var(--gx-space-1); }
+.pe-layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--gx-space-4); align-items: start; }
+.pe-side { display: grid; gap: var(--gx-space-4); min-width: 0; }
+.pe-tools { display: flex; flex-wrap: wrap; gap: var(--gx-space-1); align-items: center; }
+.pe-sep { width: 1px; height: 20px; background: var(--gx-border-strong); margin: 0 var(--gx-space-1); }
+.pe-help { margin: 0 var(--gx-space-4) var(--gx-space-2); }
+
+.pe-canvas-wrap { overflow: hidden; border-top: 1px solid var(--gx-border); background: var(--gx-bg); }
+.pe-canvas { display: block; width: 100%; height: 520px; touch-action: none; cursor: grab; }
+.pe-canvas:active { cursor: grabbing; }
+
+.pe-node { cursor: move; outline: none; }
+.pe-node-box { fill: var(--gx-surface); stroke: var(--gx-control-border); stroke-width: 1.5; }
+.pe-node--TRIGGER .pe-node-box { stroke: var(--gx-brand); stroke-width: 2.5; }
+.pe-node--CONDITION .pe-node-box { stroke: var(--gx-warning); }
+.pe-node--ACTION .pe-node-box { stroke: var(--gx-success); }
+.pe-node--AI_DECISION .pe-node-box { stroke: var(--gx-brand-strong); stroke-dasharray: 5 3; }
+.pe-node--APPROVAL .pe-node-box { stroke: var(--gx-warning); stroke-dasharray: 2 3; }
+.pe-node--END .pe-node-box { stroke: var(--gx-text); }
+.pe-node--selected .pe-node-box, .pe-node:focus .pe-node-box { stroke-width: 4; filter: drop-shadow(0 0 3px var(--gx-brand-ring)); }
+.pe-node--issue .pe-node-box { stroke: var(--gx-danger); }
+.pe-node-title { fill: var(--gx-text); font-size: 14px; font-weight: 600; pointer-events: none; }
+.pe-node-sub { fill: var(--gx-text); opacity: .75; font-size: 12px; pointer-events: none; }
+.pe-node-mark { fill: var(--gx-danger); font-size: 16px; font-weight: 700; pointer-events: none; }
+.pe-port { fill: var(--gx-surface); stroke: var(--gx-text); stroke-width: 1.5; }
+.pe-port--out { cursor: crosshair; fill: var(--gx-brand); stroke: var(--gx-surface); }
+.pe-edge { fill: none; stroke: var(--gx-text); stroke-width: 2; opacity: .8; }
+.pe-edge--temp { stroke-dasharray: 4 3; stroke: var(--gx-brand); }
+.pe-edge-hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
+.pe-edge-label { fill: var(--gx-text); font-size: 12px; font-weight: 600; text-anchor: middle; }
+.pe-arrow { fill: var(--gx-text); }
+
+.pe-form { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: var(--gx-space-3); }
+.pe-rule { border: 1px solid var(--gx-border); border-radius: var(--gx-radius-sm); padding: var(--gx-space-3); margin: 0; display: grid; gap: var(--gx-space-2); }
+.pe-ref { display: grid; gap: var(--gx-space-1); }
+.pe-ref-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--gx-space-2); align-items: start; }
+.pe-placeholder { margin-top: var(--gx-space-1); }
+.pe-readonly .pe-canvas { cursor: default; }
+.pe-readonly .pe-node { cursor: pointer; }
+
+.pe-outline, .pe-findings { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gx-space-2); }
+.pe-outline-item { border: 1px solid var(--gx-border); border-radius: var(--gx-radius-sm); padding: var(--gx-space-2); display: grid; gap: var(--gx-space-1); }
+.pe-outline-item.is-selected { border-color: var(--gx-brand); background: var(--gx-brand-soft); }
+.pe-outline-head { justify-content: flex-start; text-align: left; white-space: normal; }
+.pe-next { display: grid; grid-template-columns: 1fr; gap: 2px; }
+.pe-next-label { font-size: 12px; }
+.pe-finding { text-align: left; white-space: normal; height: auto; justify-content: flex-start; }
+
+.pe-sim-steps { display: grid; gap: var(--gx-space-3); padding-left: var(--gx-space-5); }
+.pe-pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: var(--gx-space-1) 0 0; }
+
+.pr-detail { display: grid; gap: var(--gx-space-3); }
+.pr-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gx-space-2); }
+.pr-step { border: 1px solid var(--gx-border); border-radius: var(--gx-radius-sm); padding: var(--gx-space-3); }
+
+@media (max-width: 1100px) {
+  .pe-layout { grid-template-columns: minmax(0, 1fr); }
+  .pe-canvas { height: 380px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pe-node-box { filter: none; }
+}

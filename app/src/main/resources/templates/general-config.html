@@ -75,6 +75,26 @@
             </div>
         </section>
 
+        <section class="gx-card gx-card--narrow" aria-labelledby="processSettingsTitle" th:if="${processFeatureEnabled}">
+            <div class="gx-card__head">
+                <div>
+                    <h2 class="gx-card__title" id="processSettingsTitle">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-sitemap"/></svg>
+                        <span th:text="#{generalConfig.process.title}">Security processes</span>
+                    </h2>
+                    <p class="gx-card__subtitle" th:text="#{generalConfig.process.subtitle}">Emergency stop for all security processes.</p>
+                </div>
+            </div>
+            <div class="gx-form gx-card__body gx-card__body--pad">
+                <label class="gx-check-row" for="processKillSwitch">
+                    <input type="checkbox" id="processKillSwitch" name="processKillSwitch" aria-describedby="processKillHint" th:checked="${processKillSwitch}">
+                    <span th:text="#{generalConfig.process.killSwitch}">Stop all security processes</span>
+                </label>
+                <span class="gx-hint" id="processKillHint" th:text="#{generalConfig.process.killHint}">While this is on, no process starts, runs continue nowhere and waiting approvals cannot be carried out. Switch it off to resume.</span>
+                <div class="gx-alert gx-alert--warning" id="processKillState" role="status" th:hidden="${!processKillSwitch}" th:text="#{generalConfig.process.stopped}">All security processes are stopped.</div>
+            </div>
+        </section>
+
         <div class="gx-form-actions">
             <button type="submit" class="gx-btn gx-btn--primary" id="saveGeneralConfigBtn" th:text="#{generalConfig.save}">Save configuration</button>
         </div>

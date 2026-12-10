@@ -347,6 +347,8 @@ test.describe('10 - dialogs: Escape, focus return, focus trap', () => {
     await activate(page, page.locator('#email-pick-btn'));
     const tabs = page.locator('dialog#email-picker [role="tab"]');
     expect(await tabs.count()).toBeGreaterThanOrEqual(2);
+    // the picker moves the focus to its search field shortly after opening; wait for it before using the tabs
+    await expect(page.locator('dialog#email-picker input:focus')).toHaveCount(1);
     const first = tabs.first();
     await first.focus();
     await page.keyboard.press('ArrowRight');

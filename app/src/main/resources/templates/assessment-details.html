@@ -147,6 +147,26 @@
         <div id="panel-results" class="gx-tabpanel" role="tabpanel" aria-labelledby="tab-results" hidden>
             <div th:replace="~{fragments/assessment/results-panel :: resultsPanel}"></div>
         </div>
+
+        <section id="assessmentProcesses" class="gx-card" aria-labelledby="assessmentProcessesTitle"
+                 th:if="${isAdminOrISM and @processFeatureService.enabled}" th:data-assessment-id="${assessment.id}">
+            <link rel="stylesheet" th:href="@{/ui/pages/process.css(v=${appVersion})}">
+            <div class="gx-card__head">
+                <h2 class="gx-card__title" id="assessmentProcessesTitle" th:text="#{processUi.panel.title}">Processes</h2>
+                <a class="gx-link" th:href="@{/security-process/runs}" th:text="#{processUi.list.runLog}">Run log</a>
+            </div>
+            <div class="gx-card__body gx-card__body--pad">
+                <div class="gx-toolbar__row">
+                    <div class="gx-field gx-field--grow">
+                        <label class="gx-label" for="assessmentProcessSelect" th:text="#{processUi.panel.run}">Run a process on this assessment</label>
+                        <select id="assessmentProcessSelect" class="gx-select"></select>
+                    </div>
+                    <button type="button" class="gx-btn gx-btn--secondary" id="assessmentProcessRun" th:text="#{processUi.panel.runButton}">Run process</button>
+                </div>
+                <p class="gx-hint" id="assessmentProcessEmpty" hidden th:text="#{processUi.panel.empty}">No process has run on this assessment yet.</p>
+                <ul id="assessmentProcessRuns" class="pr-steps"></ul>
+            </div>
+        </section>
     </main>
 
     <!-- Active users presence strip (fixed overlay, filled by assessment-actions.js) -->
@@ -184,6 +204,7 @@
     <script th:src="@{/ui/pages/assessment-actions.js(v=${appVersion})}"></script>
     <script th:src="@{/ui/user-picker.js(v=${appVersion})}"></script>
     <script th:src="@{/ui/pages/assessment-email.js(v=${appVersion})}"></script>
+    <script th:if="${isAdminOrISM and @processFeatureService.enabled}" th:src="@{/ui/pages/assessment-processes.js(v=${appVersion})}"></script>
 </body>
 
 </html>

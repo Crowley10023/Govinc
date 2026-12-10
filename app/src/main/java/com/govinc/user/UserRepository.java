@@ -26,4 +26,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query("SELECT u.id AS id, u.firstName AS firstName, u.lastName AS lastName, u.email AS email, u.role AS role FROM User u")
     List<SearchRow> findSearchRows();
+
+    List<User> findByRoleOrderByIdAsc(Role role);
 }
