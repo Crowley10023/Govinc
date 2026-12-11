@@ -694,7 +694,7 @@ test.describe('11 - AI flows (mock AI provider)', () => {
     }
   });
 
-  test('assessment import from a document: background job with progress, result report, review, apply and cancel (CR-002)', async ({ page, browser }) => {
+  test('assessment update from a document: background job with progress, result list, undo and cancel (CR-002, CR-008)', async ({ page, browser }) => {
     test.setTimeout(180_000);
     const errors = watchErrors(page);
     await useProvider(page, OPENAI);
@@ -707,7 +707,7 @@ test.describe('11 - AI flows (mock AI provider)', () => {
     const dialog = page.locator('dialog#assessment-import-dialog');
     await page.locator('#assessment-import-btn').click();
     await expect(dialog).toHaveJSProperty('open', true);
-    await expect(dialog).toContainText(/reads the full text/);
+    await expect(dialog).toContainText(/updates the answers and comments/);
 
     // a long document: the sentence at the end lies far beyond the former 14,000 character limit
     const filler = 'The organisation describes its offices, suppliers and general management principles in this chapter. ';
@@ -724,59 +724,55 @@ test.describe('11 - AI flows (mock AI provider)', () => {
     await expect(dialog.locator('#import-progress-track')).toHaveAttribute('role', 'progressbar');
     await expect(dialog.locator('#import-cancel-btn')).toBeEnabled();
 
-    // result report and review
+    // result list (CR-008: the run writes directly, the review table is gone) - the progress was shown while the slow provider worked
     await expect(dialog.locator('#import-step-review')).toBeVisible({ timeout: 60_000 });
     await mockMode('ok');
     const prompts = (await mockLog()).filter((e) => e.kind === 'import-match' && e.prompt);
     expect(prompts.length).toBeGreaterThan(requestsBefore);
     expect(prompts.some((e) => e.prompt!.includes(tail)), 'text beyond the former 14,000 characters reached the AI').toBeTruthy();
     expect(prompts.every((e) => e.prompt!.includes('written in English')), 'comments requested in the UI language').toBeTruthy();
+    // the compile stage sends the current answer and comment of the controls the document covers
+    const compiles = (await mockLog()).filter((e) => e.kind === 'update-compile' && e.prompt);
+    expect(compiles.length).toBeGreaterThan(0);
+    expect(compiles.every((e) => e.prompt!.includes('CURRENT ANSWER:') && e.prompt!.includes('CURRENT COMMENT:'))).toBeTruthy();
 
     const report = dialog.locator('#import-report');
-    await expect(report).toContainText('Answered, high confidence');
-    const high = Number(await dialog.locator('#import-rep-high').innerText());
-    const low = Number(await dialog.locator('#import-rep-low').innerText());
-    const commentOnly = Number(await dialog.locator('#import-rep-comment').innerText());
-    const notCovered = Number(await dialog.locator('#import-rep-notcovered').innerText());
-    expect(high + low + commentOnly + notCovered + Number(await dialog.locator('#import-rep-failed').innerText())).toBe(totalControls);
-    expect(high).toBeGreaterThan(0);
-    expect(notCovered).toBeGreaterThan(0);
-    await expect(dialog.locator('#import-rep-analysed')).toContainText('100%');
-    await expect(dialog.locator('#import-rep-withresult')).toContainText('%');
+    await expect(report).toContainText('Answer changed');
+    const count = async (id: string) => Number(await dialog.locator(id).innerText());
+    const failed = await count('#import-rep-failed');
+    const sum = (await count('#import-rep-answer')) + (await count('#import-rep-comment')) + (await count('#import-rep-conflict')) + (await count('#import-rep-unchanged'))
+      + (await count('#import-rep-skipped')) + (await count('#import-rep-meanwhile')) + (await count('#import-rep-rejected')) + failed;
+    expect(sum).toBe(totalControls);
+    expect(await count('#import-rep-total')).toBe(totalControls);
+    expect(failed).toBe(0);
+    expect(await count('#import-rep-unchanged')).toBeGreaterThan(0);
+    await expect(dialog.locator('#import-rep-sources')).toHaveText('1');
 
-    const rows = dialog.locator('#import-proposals-body tr');
+    const rows = dialog.locator('#import-results-body tr');
     await expect(rows).toHaveCount(totalControls);
-    // every row has a comment; only high confidence rows are pre-selected
-    for (let i = 0; i < totalControls; i++) {
-      await expect(rows.nth(i).locator('.import-row-comment')).not.toHaveValue('');
-    }
-    expect(await dialog.locator('tr[data-status="ANSWERED_HIGH"] .import-row-check:checked').count()).toBe(high);
-    expect(await dialog.locator('tr:not([data-status="ANSWERED_HIGH"]) .import-row-check:checked').count()).toBe(0);
-    await expect(rows.locator('xpath=self::tr[@data-status="NOT_COVERED"]/td[5]//textarea').first()).toHaveValue('Not addressed in the document.');
-    await expect(rows.locator('xpath=self::tr[@data-status="ANSWERED_LOW"]').first()).toContainText('Low confidence');
-    // the quote of the low confidence row is not in the document: flagged and removed
-    await expect(rows.locator('xpath=self::tr[@data-quote="UNVERIFIED"]').first()).toContainText(/was not found in the document/);
+    await expect(rows.locator('xpath=self::tr[@data-status="UNCHANGED"]').filter({ hasText: 'Not covered by the sources' }).first()).toBeVisible();
+    // the document-based comment ends with the dated log note
+    const written = rows.locator('xpath=self::tr[@data-written="1"]');
+    expect(await written.count()).toBeGreaterThan(0);
+    await expect(written.first()).toContainText(/Mock log note for control \d+\./);
 
-    // filter and group selection
-    await dialog.locator('#import-filter').selectOption('notCovered');
-    await expect(rows.locator('xpath=self::tr[not(@hidden)]')).toHaveCount(notCovered);
-    await dialog.locator('#import-filter').selectOption('review');
-    expect(await rows.locator('xpath=self::tr[not(@hidden)]').count()).toBeGreaterThan(0);
+    // filter
+    await dialog.locator('#import-filter').selectOption('unchanged');
+    await expect(rows.locator('xpath=self::tr[not(@hidden)]')).toHaveCount(await count('#import-rep-unchanged') + (await count('#import-rep-skipped')));
+    await dialog.locator('#import-filter').selectOption('changed');
+    expect(await rows.locator('xpath=self::tr[not(@hidden)]').count()).toBe(await written.count());
     await dialog.locator('#import-filter').selectOption('all');
-    await dialog.locator('[data-import-select="low"]').click();
-    await expect(rows.locator('xpath=self::tr[@data-status="ANSWERED_LOW"]/td[1]/input').first()).toBeChecked();
-    await dialog.locator('[data-import-select="none"]').click();
-    expect(await dialog.locator('.import-row-check:checked').count()).toBe(0);
-    await dialog.locator('[data-import-select="high"]').click();
-    await expectAccessible(page, '#assessment-import-dialog', 'import review');
+    await expectAccessible(page, '#assessment-import-dialog', 'import result list');
 
-    // apply the high confidence rows (existing answers of the dev seed are kept by default)
-    const applied = page.waitForResponse((r) => r.url().includes('/import/apply'));
-    await dialog.locator('#import-apply-btn').click();
-    const body = await (await applied).json();
-    expect(body.ok).toBeTruthy();
-    expect(body.written + body.kept + body.skipped + body.comments).toBeGreaterThanOrEqual(1);
+    // "Undo this run" restores the dev seed (the run wrote into assessment 1)
+    await expect(dialog.locator('#import-undo-btn')).toBeVisible();
+    await dialog.locator('#import-undo-btn').click();
+    await page.locator('dialog[aria-labelledby="gxConfirmTitle"] .gx-btn--danger').click();
+    await expect(dialog.locator('#import-status')).toContainText(/Restored \d+ control/);
+    await expect(dialog.locator('#import-undo-btn')).toBeHidden();
+    await dialog.locator('[data-gx-close]').first().click();
     await page.waitForLoadState('load');
+    await page.waitForTimeout(1000); // closing the dialog after a run reloads the page; do not race that navigation
 
     // a second upload that is cancelled: nothing is applied and the dialog returns to the upload step
     await open(page, '/assessment/1?lang=en');

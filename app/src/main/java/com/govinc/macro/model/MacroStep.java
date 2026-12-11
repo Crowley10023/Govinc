@@ -20,7 +20,7 @@ public class MacroStep {
     private int position;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 32)
+    @Column(nullable = false, length = 32, columnDefinition = "VARCHAR(32) NOT NULL")
     private MacroStepType type;
 
     @Column(nullable = false)

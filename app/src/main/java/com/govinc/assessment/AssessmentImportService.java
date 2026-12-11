@@ -33,10 +33,11 @@ import java.util.*;
  *   <li><b>Round-trip Govinc Excel re-import</b> - see {@link #tryParseExportFormat}. When the uploaded workbook matches
  *       the exact column layout produced by the assessment Excel export, answers and comments are read verbatim and written
  *       back without a review step.</li>
- *   <li><b>AI proposal</b> - every other document is read completely ({@link DocumentTextExtractor}) and interpreted by the
- *       AI ({@link DocumentAnalyzer}, run as a background job by
- *       {@link com.govinc.assessment.docimport.ImportJobService}). Persistence happens only after the user acknowledges the
- *       proposals via {@code AssessmentImportController#apply}.</li>
+ *   <li><b>AI update</b> - every other document is read completely ({@link DocumentTextExtractor}) and interpreted by the
+ *       AI ({@link DocumentAnalyzer}, stage A); the findings of all documents are compiled with the current answers and
+ *       comments and written back directly, with an "Undo this run" (CR-008, see
+ *       {@link com.govinc.assessment.docimport.SourceUpdateEngine} and
+ *       {@link com.govinc.assessment.docimport.ImportJobService}).</li>
  * </ol>
  */
 @Service
@@ -63,6 +64,9 @@ public class AssessmentImportService {
 
     @Autowired
     private com.govinc.i18n.I18nService reportI18n;
+
+    @Autowired
+    private com.govinc.translation.TranslatedCatalogIndex translatedIndex;
 
     /** One row of a re-imported Govinc export workbook, already resolved
      *  to catalog ids. Consumed by the controller to write back answers
@@ -102,6 +106,18 @@ public class AssessmentImportService {
     /** True when an Assessment with the given id exists. */
     public boolean assessmentExists(Long assessmentId) {
         return assessmentId != null && assessmentRepository.existsById(assessmentId);
+    }
+
+    /** The non-personal attributes of an assessment that "Check internet" can use as the search subject (null = not set). */
+    public record WebSubjectData(String orgUnit, String assessmentName) {
+    }
+
+    public WebSubjectData webSubjectOf(Long assessmentId) {
+        return assessmentRepository.findById(assessmentId)
+                .map(a -> new WebSubjectData(
+                        a.getOrgUnit() == null || a.getOrgUnit().getName() == null || a.getOrgUnit().getName().isBlank() ? null : a.getOrgUnit().getName().strip(),
+                        a.getName() == null || a.getName().isBlank() ? null : a.getName().strip()))
+                .orElse(new WebSubjectData(null, null));
     }
 
     /**
@@ -319,7 +335,8 @@ public class AssessmentImportService {
                 String k = normaliseKey(a.getAnswer());
                 if (!k.isEmpty()) ansByName.putIfAbsent(k, a);
             }
-
+            // CR-008 point 5: an export written in a content language carries translated texts; they are the fallback
+            com.govinc.translation.TranslatedCatalogIndex.Index translated = translatedIndex.build(catalog);
             int refCol  = colByLabel.getOrDefault("Reference", -1);
             int nameCol = colByLabel.getOrDefault("Control Name", -1);
             int descCol = colByLabel.getOrDefault("Description", -1);
@@ -384,9 +401,11 @@ public class AssessmentImportService {
                 //    in the catalog (ambiguous ones were purged above).
                 if (ctl == null && !kRef.isEmpty())  ctl = ctlByRef.get(kRef);
                 if (ctl == null && !kName.isEmpty()) ctl = ctlByName.get(kName);
+                if (ctl == null && !translated.isEmpty()) ctl = translated.resolveControl(ref, cn, desc);
                 if (ctl == null) continue;
 
                 MaturityAnswer ma = ansByName.get(normaliseKey(ans));
+                if (ma == null && !translated.isEmpty()) ma = translated.resolveAnswer(ans);
                 if (ma == null) continue;
 
                 if (!seenControlIds.add(ctl.getId())) {

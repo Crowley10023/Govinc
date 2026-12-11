@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{translations.pageTitle}">Translations</title>
+    <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/pages/catalog-translations.css(v=${appVersion})}">
+</head>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
+
+<main id="gx-main" class="gx gx-page" th:attr="data-catalog-id=${catalog.id},data-source-language=${catalog.sourceLanguage}">
+    <header class="gx-page-header">
+        <div>
+            <nav th:aria-label="#{common.breadcrumb}">
+                <ol class="gx-breadcrumb">
+                    <li><a href="/security-catalog/list" th:text="#{securityCatalogs.pageTitle}">Security catalogs</a></li>
+                    <li aria-current="page" th:text="#{translations.pageTitle}">Translations</li>
+                </ol>
+            </nav>
+            <h1 class="gx-page-header__title" th:text="#{translations.pageTitle}">Translations</h1>
+            <p class="gx-page-header__subtitle" th:text="#{translations.subtitle(${catalog.name})}">Content translations of the catalog.</p>
+        </div>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--secondary" th:href="@{/security-catalog/edit(id=${catalog.id})}" th:text="#{translations.action.editCatalog}">Edit catalog</a>
+        </div>
+    </header>
+
+    <div class="gx-alert gx-alert--info" role="note">
+        <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-info"/></svg>
+        <div class="gx-alert__body">
+            <span class="gx-alert__title" th:text="#{translations.privacy.title}">What is sent to the AI provider</span>
+            <span th:text="#{translations.privacy.text}">Only catalog content is sent.</span>
+        </div>
+    </div>
+
+    <!-- Progress of a running job -->
+    <section class="gx-card" id="trJob" aria-labelledby="trJobTitle" hidden>
+        <div class="gx-card__head">
+            <h2 class="gx-card__title" id="trJobTitle" th:text="#{translations.job.title}">Translation in progress</h2>
+            <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="trJobCancel" th:text="#{common.cancel}">Cancel</button>
+        </div>
+        <div class="gx-card__body gx-card__body--pad">
+            <div class="gx-progress">
+                <div class="gx-progress__track" id="trJobTrack" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+                     th:aria-label="#{translations.job.title}">
+                    <span class="gx-progress__bar" id="trJobBar"></span>
+                </div>
+                <span class="gx-progress__value" id="trJobPercent">0%</span>
+            </div>
+            <p class="gx-hint" id="trJobText" role="status" aria-live="polite"></p>
+        </div>
+    </section>
+
+    <!-- Source language -->
+    <section class="gx-card" aria-labelledby="trSourceTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="trSourceTitle" th:text="#{translations.source.title}">Language of the content</h2>
+                <p class="gx-card__subtitle" th:text="#{translations.source.subtitle}">Translations are made from this language. Nothing is translated while it is not set.</p>
+            </div>
+        </div>
+        <div class="gx-form gx-card__body gx-card__body--pad">
+            <div class="gx-field">
+                <label class="gx-label" for="trSourceSelect" th:text="#{translations.source.label}">Source language</label>
+                <select class="gx-select" id="trSourceSelect" aria-describedby="trSourceHint">
+                    <option value="" th:text="#{securityCatalogEdit.field.sourceLanguage.none}" th:selected="${catalog.sourceLanguage == null}">Not set</option>
+                    <option th:each="lang : ${contentLanguages}" th:value="${lang.code}" th:text="${lang.nativeName}" th:lang="${lang.code}"
+                            th:selected="${catalog.sourceLanguage == lang.code}">English</option>
+                </select>
+                <span class="gx-hint" id="trSourceHint" th:text="#{translations.source.hint}">Use "Detect" to let the AI suggest it from a sample of the catalog texts (a sample of catalog content is sent), then confirm with "Save".</span>
+            </div>
+            <div class="gx-form-actions">
+                <button type="button" class="gx-btn gx-btn--secondary" id="trDetect" th:text="#{translations.source.detect}">Detect</button>
+                <button type="button" class="gx-btn gx-btn--primary" id="trSourceSave" th:text="#{common.save}">Save</button>
+            </div>
+            <p class="gx-hint" id="trSourceStatus" role="status" aria-live="polite"></p>
+        </div>
+    </section>
+
+    <!-- Coverage per language -->
+    <section class="gx-card" aria-labelledby="trLanguagesTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="trLanguagesTitle" th:text="#{translations.languages.title}">Languages</h2>
+                <p class="gx-card__subtitle" th:text="#{translations.languages.subtitle}">Coverage of the catalog texts per language.</p>
+            </div>
+            <button type="button" class="gx-btn gx-btn--primary" id="trAddLanguage">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{translations.languages.add}">Add language</span>
+            </button>
+        </div>
+        <div class="gx-empty" id="trNoLanguages" hidden>
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-globe"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{translations.languages.empty.title}">No language added yet</h3>
+            <p th:text="#{translations.languages.empty.text}">Add a language to translate the catalog content with the AI.</p>
+        </div>
+        <div class="gx-table-wrap" id="trCoverageWrap" hidden>
+            <table class="gx-table gx-table--compact" id="trCoverage">
+                <caption class="gx-sr-only" th:text="#{translations.languages.title}">Languages</caption>
+                <thead>
+                <tr>
+                    <th scope="col" th:text="#{translations.col.language}">Language</th>
+                    <th scope="col" class="gx-table__num" th:text="#{translations.col.translated}">Translated</th>
+                    <th scope="col" class="gx-table__num" th:text="#{translations.col.stale}">Outdated</th>
+                    <th scope="col" class="gx-table__num" th:text="#{translations.col.failed}">Failed</th>
+                    <th scope="col" class="gx-table__num" th:text="#{translations.col.reviewed}">Reviewed</th>
+                    <th scope="col" class="gx-table__num" th:text="#{translations.col.manual}">Edited by hand</th>
+                    <th scope="col" class="gx-table__num" th:text="#{translations.col.missing}">Missing</th>
+                    <th scope="col" th:text="#{translations.col.coverage}">Coverage</th>
+                    <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                </tr>
+                </thead>
+                <tbody id="trCoverageBody"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Texts of one language -->
+    <section class="gx-card" id="trTexts" aria-labelledby="trTextsTitle" hidden>
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="trTextsTitle" th:text="#{translations.texts.title}">Texts</h2>
+                <p class="gx-card__subtitle" th:text="#{translations.texts.subtitle}">An edited text is kept as it is and never overwritten by a regeneration.</p>
+            </div>
+        </div>
+        <div class="gx-toolbar" role="search" th:aria-label="#{translations.texts.filter}">
+            <div class="gx-toolbar__row">
+                <div class="gx-field">
+                    <label class="gx-label" for="trFilterStatus" th:text="#{translations.texts.status}">Status</label>
+                    <select class="gx-select" id="trFilterStatus">
+                        <option value="ALL" th:text="#{common.all}">All</option>
+                        <option value="MISSING" th:text="#{translations.status.MISSING}">Missing</option>
+                        <option value="STALE" th:text="#{translations.status.STALE}">Outdated</option>
+                        <option value="FAILED" th:text="#{translations.status.FAILED}">Failed</option>
+                        <option value="MACHINE" th:text="#{translations.status.MACHINE}">Machine translated</option>
+                        <option value="REVIEWED" th:text="#{translations.status.REVIEWED}">Reviewed</option>
+                        <option value="MANUAL" th:text="#{translations.status.MANUAL}">Edited by hand</option>
+                    </select>
+                </div>
+                <div class="gx-field">
+                    <label class="gx-label" for="trFilterText" th:text="#{translations.texts.search}">Search</label>
+                    <input type="search" class="gx-input" id="trFilterText" autocomplete="off">
+                </div>
+            </div>
+        </div>
+        <div class="gx-table-wrap">
+            <table class="gx-table gx-tr-table">
+                <caption class="gx-sr-only" th:text="#{translations.texts.title}">Texts</caption>
+                <thead>
+                <tr>
+                    <th scope="col" th:text="#{translations.texts.col.text}">Text</th>
+                    <th scope="col" th:text="#{translations.texts.col.original}">Original</th>
+                    <th scope="col" th:text="#{translations.texts.col.translation}">Translation</th>
+                    <th scope="col" th:text="#{translations.texts.status}">Status</th>
+                    <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                </tr>
+                </thead>
+                <tbody id="trTextsBody"></tbody>
+            </table>
+        </div>
+        <div class="gx-card__body gx-card__body--pad gx-tr-pager">
+            <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="trPrev" th:text="#{translations.pager.previous}">Previous</button>
+            <span class="gx-hint" id="trPageInfo" role="status" aria-live="polite"></span>
+            <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="trNext" th:text="#{common.next}">Next</button>
+        </div>
+    </section>
+
+    <!-- Glossary -->
+    <section class="gx-card" aria-labelledby="trGlossaryTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="trGlossaryTitle" th:text="#{translations.glossary.title}">Glossary</h2>
+                <p class="gx-card__subtitle" th:text="#{translations.glossary.subtitle}">Optional term list given to the AI with every translation of this catalog.</p>
+            </div>
+        </div>
+        <div class="gx-form gx-card__body gx-card__body--pad">
+            <div class="gx-field">
+                <label class="gx-label" for="trGlossary" th:text="#{translations.glossary.label}">Terms</label>
+                <textarea class="gx-textarea" id="trGlossary" rows="6" th:maxlength="${glossaryMaxLength}" aria-describedby="trGlossaryHint"
+                          th:text="${catalog.translationGlossary}"></textarea>
+                <span class="gx-hint" id="trGlossaryHint" th:text="#{translations.glossary.hint}">One term per line. "de: Security control = Sicherheitsmaßnahme" sets a translation; a line with only a term (for example "ISMS") keeps it unchanged. Changes apply to texts translated afterwards.</span>
+            </div>
+            <div class="gx-form-actions">
+                <button type="button" class="gx-btn gx-btn--primary" id="trGlossarySave" th:text="#{common.save}">Save</button>
+            </div>
+        </div>
+    </section>
+</main>
+
+<!-- Add language / regenerate all -->
+<dialog id="trAddDialog" class="gx gx-modal" aria-labelledby="trAddTitle" aria-describedby="trAddPrivacy">
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" id="trAddTitle" th:text="#{translations.add.title}">Add language</h2>
+    </div>
+    <div class="gx-modal__body">
+        <div class="gx-field" id="trAddLanguageField">
+            <label class="gx-label" for="trAddSelect" th:text="#{translations.add.language}">Language</label>
+            <select class="gx-select" id="trAddSelect" aria-describedby="trAddEstimate">
+                <option th:each="lang : ${contentLanguages}" th:value="${lang.code}" th:text="${lang.nativeName}" th:lang="${lang.code}">English</option>
+            </select>
+        </div>
+        <p class="gx-modal__text" id="trAddEstimate" role="status" aria-live="polite"></p>
+        <div class="gx-alert gx-alert--warning" id="trAddPrivacy">
+            <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-info"/></svg>
+            <div class="gx-alert__body" th:text="#{translations.add.privacy}">The texts of this catalog (names, descriptions, answers) are sent to the configured AI provider. Assessment answers, comments and personal data are not sent.</div>
+        </div>
+        <div class="gx-alert gx-alert--danger" id="trAddError" role="alert" hidden>
+            <span class="gx-alert__body" id="trAddErrorText"></span>
+        </div>
+    </div>
+    <div class="gx-modal__foot">
+        <button type="button" class="gx-btn gx-btn--secondary" id="trAddCancel" th:text="#{common.cancel}">Cancel</button>
+        <button type="button" class="gx-btn gx-btn--primary" id="trAddStart" th:text="#{translations.add.start}">Start translation</button>
+    </div>
+</dialog>
+
+<!-- Edit one text -->
+<dialog id="trEditDialog" class="gx gx-modal gx-modal--lg" aria-labelledby="trEditTitle">
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" id="trEditTitle" th:text="#{translations.edit.title}">Edit translation</h2>
+    </div>
+    <div class="gx-modal__body">
+        <p class="gx-label" id="trEditOriginalLabel" th:text="#{translations.texts.col.original}">Original</p>
+        <p class="gx-tr-original" id="trEditOriginal" aria-labelledby="trEditOriginalLabel"></p>
+        <div class="gx-field">
+            <label class="gx-label" for="trEditText" th:text="#{translations.texts.col.translation}">Translation</label>
+            <textarea class="gx-textarea" id="trEditText" rows="6" aria-describedby="trEditHint"></textarea>
+            <span class="gx-hint" id="trEditHint" th:text="#{translations.edit.hint}">After saving, this text is kept as it is and never overwritten by a regeneration.</span>
+        </div>
+        <div class="gx-alert gx-alert--danger" id="trEditError" role="alert" hidden>
+            <span class="gx-alert__body" id="trEditErrorText"></span>
+        </div>
+    </div>
+    <div class="gx-modal__foot">
+        <button type="button" class="gx-btn gx-btn--secondary" id="trEditCancel" th:text="#{common.cancel}">Cancel</button>
+        <button type="button" class="gx-btn gx-btn--primary" id="trEditSave" th:text="#{common.save}">Save</button>
+    </div>
+</dialog>
+
+<script th:src="@{/ui/pages/catalog-translations.js(v=${appVersion})}"></script>
+</body>
+</html>

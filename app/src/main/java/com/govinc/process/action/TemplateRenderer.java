@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.HtmlUtils;
 
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -86,13 +87,31 @@ public class TemplateRenderer {
             values.put("assessment.catalog", assessment.getSecurityCatalog() == null ? "" : nullToEmpty(assessment.getSecurityCatalog().getName()));
             values.put("assessment.orgUnit", assessment.getOrgUnit() == null ? "" : nullToEmpty(assessment.getOrgUnit().getName()));
             values.put("assessment.link", baseUrl() + "/assessment/" + assessment.getId());
+            values.put("assessment.id", String.valueOf(assessment.getId()));
+            values.put("assessment.directLink", directLink(assessment));
         }
+        values.put("trigger.note", context.triggerNote() == null ? "" : context.triggerNote());
         if (task != null) {
             values.put("task.title", nullToEmpty(task.getTitle()));
             values.put("task.status", task.getStatus().name());
             values.put("task.link", baseUrl() + "/governance/tasks");
         }
         return values;
+    }
+
+    /**
+     * The absolute external (direct) link, only when the assessment has one that has not expired and the external access
+     * URL is configured (a background process has no request to derive a host from); otherwise empty.
+     */
+    private String directLink(Assessment assessment) {
+        if (assessment.getAssessmentUrls() == null || assessment.getAssessmentUrls().getUrl() == null) {
+            return "";
+        }
+        LocalDate expiry = assessment.getUrlExpirationDate();
+        if (expiry != null && !LocalDate.now().isBefore(expiry)) {
+            return "";
+        }
+        return generalConfigService.buildConfiguredExternalAssessmentDirectUrl(assessment.getAssessmentUrls().getUrl());
     }
 
     /** The configured external base URL without the direct-link suffix, or empty for a relative link. */

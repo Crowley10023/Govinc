@@ -32,10 +32,6 @@ public class Macro {
     @Column(nullable = false)
     private boolean active = true;
 
-    /** Optional interviewees (users and free addresses), JSON of {@code MacroRecipients}, at most about 20 KB. */
-    @Column(length = 8000)
-    private String intervieweesJson;
-
     @OneToMany(mappedBy = "macro", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @OrderBy("position ASC")
     private List<MacroStep> steps = new ArrayList<>();
@@ -64,9 +60,6 @@ public class Macro {
 
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
-
-    public String getIntervieweesJson() { return intervieweesJson; }
-    public void setIntervieweesJson(String intervieweesJson) { this.intervieweesJson = intervieweesJson; }
 
     public List<MacroStep> getSteps() { return steps; }
     public void setSteps(List<MacroStep> steps) { this.steps = steps; }

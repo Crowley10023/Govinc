@@ -38,7 +38,7 @@ import java.util.stream.Stream;
  */
 @Service
 public class DatabaseMigrationService {
-    public static final String CURRENT_SCHEMA_VERSION = "1.5";
+    public static final String CURRENT_SCHEMA_VERSION = "1.7";
 
     private static final Pattern VERSION_FROM_FILENAME_PATTERN = Pattern.compile("_v([A-Za-z0-9._-]+)_\\d{8}_\\d{6}\\.sql$");
     private static final Pattern BACKUP_TABLE_SECTION = Pattern.compile("^--\\s*Table:\\s*`([^`]+)`.*$");
@@ -367,6 +367,100 @@ public class DatabaseMigrationService {
     }
 
     /**
+     * Execute migration from 1.5 to 1.6: the comment column of assessment_control_answer grows from 4096 to 10 000
+     * characters (CR-008). {@code spring.jpa.hibernate.ddl-auto=update} never widens an existing column, so installations
+     * with a database created before CR-008 need this step (database page, or {@code app.database.auto-migrate=true}).
+     * New installations get VARCHAR(10000) from the entity mapping. A TEXT column is left alone.
+     */
+    @Transactional
+    public void migrateTo_1_6() throws Exception {
+        System.out.println("[DB Migration] Starting migration to version 1.6");
+        try {
+            String sql = "SELECT DATA_TYPE, CHARACTER_MAXIMUM_LENGTH " +
+                    "FROM INFORMATION_SCHEMA.COLUMNS " +
+                    "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'assessment_control_answer' AND COLUMN_NAME = 'comment'";
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql);
+
+            if (rows.isEmpty()) {
+                throw new Exception("Column assessment_control_answer.comment not found");
+            }
+
+            String dataType = rows.get(0).get("DATA_TYPE") != null
+                    ? rows.get(0).get("DATA_TYPE").toString().toLowerCase(Locale.ROOT)
+                    : "";
+            Number length = rows.get(0).get("CHARACTER_MAXIMUM_LENGTH") instanceof Number n ? n : null;
+
+            if (commentColumnNeedsWidening(dataType, length == null ? null : length.longValue())) {
+                jdbcTemplate.execute("ALTER TABLE assessment_control_answer MODIFY COLUMN `comment` VARCHAR(10000) NULL");
+                System.out.println("[DB Migration] Widened assessment_control_answer.comment to VARCHAR(10000)");
+            } else {
+                System.out.println("[DB Migration] assessment_control_answer.comment already wide enough (" + dataType + "), no ALTER needed");
+            }
+
+            DatabaseConfig config = getDatabaseConfig();
+            config.setCurrentVersion("1.6");
+            config.setDescription("Widened assessment_control_answer.comment to 10000 characters");
+            databaseConfigRepository.save(config);
+            System.out.println("[DB Migration] Successfully updated database config to version 1.6");
+        } catch (Exception e) {
+            System.out.println("[DB Migration] ERROR: Migration to 1.6 failed: " + e.getMessage());
+            e.printStackTrace();
+            throw new Exception("Migration to 1.6 failed: " + e.getMessage(), e);
+        }
+    }
+
+    /** True when macro_steps.type is a database ENUM, which rejects step types added after the table was created. */
+    static boolean macroStepTypeNeedsConversion(String dataType) {
+        return "enum".equals(dataType);
+    }
+
+    /**
+     * Execute migration from 1.6 to 1.7: macro_steps.type was created as a database ENUM, and
+     * {@code ddl-auto=update} never extends it, so a step type added later fails with "Data truncated for column 'type'".
+     * The column becomes VARCHAR(32), as the entity mapping now declares for new installations.
+     */
+    @Transactional
+    public void migrateTo_1_7() throws Exception {
+        System.out.println("[DB Migration] Starting migration to version 1.7");
+        try {
+            String sql = "SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS " +
+                    "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'macro_steps' AND COLUMN_NAME = 'type'";
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql);
+
+            // A missing table is fine: it is created with the right column type on the next start.
+            if (!rows.isEmpty()) {
+                String dataType = rows.get(0).get("DATA_TYPE") != null
+                        ? rows.get(0).get("DATA_TYPE").toString().toLowerCase(Locale.ROOT)
+                        : "";
+                if (macroStepTypeNeedsConversion(dataType)) {
+                    jdbcTemplate.execute("ALTER TABLE macro_steps MODIFY COLUMN `type` VARCHAR(32) NOT NULL");
+                    System.out.println("[DB Migration] Converted macro_steps.type from ENUM to VARCHAR(32)");
+                } else {
+                    System.out.println("[DB Migration] macro_steps.type already compatible (" + dataType + "), no ALTER needed");
+                }
+            }
+
+            DatabaseConfig config = getDatabaseConfig();
+            config.setCurrentVersion("1.7");
+            config.setDescription("Converted macro_steps.type from ENUM to VARCHAR(32) to support all macro step types");
+            databaseConfigRepository.save(config);
+            System.out.println("[DB Migration] Successfully updated database config to version 1.7");
+        } catch (Exception e) {
+            System.out.println("[DB Migration] ERROR: Migration to 1.7 failed: " + e.getMessage());
+            e.printStackTrace();
+            throw new Exception("Migration to 1.7 failed: " + e.getMessage(), e);
+        }
+    }
+
+    /** True when a comment column of this type and length cannot hold 10 000 characters. */
+    static boolean commentColumnNeedsWidening(String dataType, Long maxLength) {
+        if ("text".equals(dataType) || "mediumtext".equals(dataType) || "longtext".equals(dataType)) {
+            return false;
+        }
+        return maxLength == null || maxLength < 10_000;
+    }
+
+    /**
      * Execute a specific migration
      */
     @Transactional
@@ -399,7 +493,9 @@ public class DatabaseMigrationService {
                 new MigrationDefinition("1.0", "1.1", "Allow multiple organization units per leader - remove unique constraint on leader_id"),
                 new MigrationDefinition("1.1", "1.2", "Make maturity_answer_id column nullable in assessment_control_answer - allows saving comments without answers"),
                 new MigrationDefinition("1.3", "1.4", "Normalize user.role column for new roles (convert ENUM to VARCHAR)"),
-                new MigrationDefinition("1.4", "1.5", "Convert assessments.status column from ENUM to VARCHAR(20) to support new REVIEW status value")
+                new MigrationDefinition("1.4", "1.5", "Convert assessments.status column from ENUM to VARCHAR(20) to support new REVIEW status value"),
+                new MigrationDefinition("1.5", "1.6", "Widen assessment_control_answer.comment from 4096 to 10000 characters (AI update from documents and the internet)"),
+                new MigrationDefinition("1.6", "1.7", "Convert macro_steps.type from ENUM to VARCHAR(32) so that every macro step type can be saved")
         );
     }
 
@@ -443,7 +539,7 @@ public class DatabaseMigrationService {
     }
 
     private boolean hasMigrationHandler(String toVersion) {
-        return "1.0".equals(toVersion) || "1.1".equals(toVersion) || "1.2".equals(toVersion) || "1.4".equals(toVersion) || "1.5".equals(toVersion);
+        return "1.0".equals(toVersion) || "1.1".equals(toVersion) || "1.2".equals(toVersion) || "1.4".equals(toVersion) || "1.5".equals(toVersion) || "1.6".equals(toVersion) || "1.7".equals(toVersion);
     }
 
     private void executeSingleMigration(String toVersion) throws Exception {
@@ -457,6 +553,10 @@ public class DatabaseMigrationService {
             migrateTo_1_4();
         } else if ("1.5".equals(toVersion)) {
             migrateTo_1_5();
+        } else if ("1.6".equals(toVersion)) {
+            migrateTo_1_6();
+        } else if ("1.7".equals(toVersion)) {
+            migrateTo_1_7();
         } else {
             throw new Exception("Unknown migration target version: " + toVersion);
         }

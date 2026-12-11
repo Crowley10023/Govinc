@@ -1,7 +1,7 @@
 # CR-007: Macros, review process as a process definition and assessment improvements
 
 - Date: 2026-12-10
-- Status: Implemented (2026-12-10, see [release-notes-CR-007.md](release-notes-CR-007.md)); **amended 2026-12-10** – macro step "send e-mail", interviewees of a macro and explicitly empty optional fields (section 1a, phase 8)
+- Status: Implemented (2026-12-10, see [release-notes-CR-007.md](release-notes-CR-007.md)); **amended 2026-12-10** – macro step "send e-mail", interviewees of a macro and explicitly empty optional fields (section 1a, phase 8); **interviewees of a macro superseded 2026-12-11**: they are now a field of the step "Create assessment" (see the amendment at the end of [CR-008](CR-008-research-reference-cia-translation-review-tasks.md)); the macro-level list described in section 1a and D11 no longer exists
 - Related: [CR-006](CR-006-process-editor.md) (process definitions, `AssessmentStatusTransitionService`), [CR-003](CR-003-orgunit-list-filter-sort.md) (list filter/sort pattern), [external-review-notification.md](../assessment/external-review-notification.md) (replaced by point 2), [external-interviewees.md](../users/external-interviewees.md)
 
 General rules: follow the GX design system ([ui-ux-style-guide.md](../ui-modernization/ui-ux-style-guide.md)); every new or changed text is externalised in all five bundles (`messages.properties`, `_de`, `_fr`, `_es`, `_cs`; `MessageBundleConsistencyTest` must stay green); authorization is enforced on the server; no new external CDN or script sources; WCAG 2.1 AA (existing a11y e2e suite has no new violations).

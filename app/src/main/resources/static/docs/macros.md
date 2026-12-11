@@ -41,7 +41,7 @@ the API is refused. The rights are checked again when the macro is started. A ma
 invalid. Search, state filter and sortable columns work like in the organisation unit list. Delete removes the macro from all
 personal selections.
 
-The editor has name (unique), description, icon and the *Active* switch, the optional **Interviewees** (see below) and an ordered
+The editor has name (unique), description, icon and the *Active* switch and an ordered
 list of 1 to 10 steps (add, remove, move). For every field of a step you choose a mode:
 
 | Mode | In the wizard |
@@ -54,7 +54,12 @@ list of 1 to 10 steps (add, remove, move). For every field of a step you choose 
 Step types:
 
 - **Create assessment** - fields: name, security catalog, organisation unit, compliance check, predecessor, guide visible in the
-  direct view, organisational services, users. Name, catalog and organisation unit are required (fixed, default or ask). A fixed
+  direct view, organisational services, assigned users, **interviewees** (see below), and the CIA protection needs **confidentiality, integrity, availability** (*Not set*,
+  *Low*, *Medium*, *High*, *Critical*; fixed, default or ask like the other fields). The CIA values are only stored when the chosen
+  catalog has CIA enabled; for other catalogs they are ignored (the wizard still asks them when the mode is *Ask*, answer *Not set*).
+  Macros saved before these fields existed neither ask nor set them (the fields show as *Empty* in the editor).
+  Name, catalog and organisation unit are required (fixed, default or ask). When the organisation unit is asked, users who may manage
+  the organisation (administrators, security managers) also see **Create new org unit** next to the selection. A fixed
   compliance check needs a fixed catalog; a fixed predecessor needs a fixed catalog and organisation unit - if you do not want
   a value, set the field to *Empty*. The compliance check must belong to the catalog, the predecessor to the same catalog and
   organisation unit.
@@ -63,8 +68,10 @@ Step types:
   URLs.
 - **Send e-mail** - sends the invitation e-mail for the assessment made by the latest *Create assessment* step (same right as the
   *Send e-mail* dialog of the assessment). It needs your own e-mail address as sender and a configured mail server. Fields:
-  - *Recipients*: **Automatic** sends to the interviewees of the macro, nothing is asked; **Ask the user** asks in the wizard and
-    proposes the interviewees.
+  - *Recipients*: **Automatic** sends to the **interviewees** defined in the *Create assessment* step (nothing is asked again);
+    **Ask the user** asks in the wizard and proposes those interviewees. *Automatic* can only be chosen when the interviewees of
+    the *Create assessment* step are *Ask* or *Fixed/Default* with a value (not *Empty*). When the wizard asks for the
+    interviewees and the recipients are automatic, at least one interviewee must be entered before the wizard continues.
   - *Link in the e-mail*: the **internal** link (login required, only for registered users) or the **external** link (direct access;
     it is created if the assessment has none). People who are not registered users can only get the external link. After sending
     the external link, free addresses are recorded as external interviewees of the assessment, as in the e-mail dialog.
@@ -75,10 +82,11 @@ Step types:
   person; a neutral word if no name is known), `{assessmentName}`, `{assessmentLink}` (a link to the assessment; added at the end
   if you do not use it) and `{senderName}`. Every recipient gets an own e-mail. A password of the external link is added to the mail.
 
-**Interviewees** are the people an *automatic* e-mail step sends to (and the proposal of an *ask the user* step). Add registered users
-with the picker and other people one per line as `address` or `Name <address>`; at most 100. An automatic e-mail step needs at least
-one interviewee, and with the internal link all of them must be registered users. A deleted interviewee user makes the macro
-invalid.
+**Interviewees** (field of the *Create assessment* step) are the people who answer the assessment. Add registered users with the
+picker and other people with **Create external user** (surname, given name, e-mail address); at most 100. Registered users become the interviewees of the
+assessment, external users are recorded as its external interviewees. They are also the recipients of an *automatic* e-mail step; with
+the internal link all of them must be registered users. A deleted interviewee user makes the macro invalid. Macros saved before this
+field existed leave it empty.
 
 The assessment name preset may contain the placeholders `{date}` (ISO date), `{year}`, `{month}`, `{orgUnit}`, `{catalog}` and
 `{user}` (the person who runs the macro), for example `ISO 27001 {year} - {orgUnit}`. Other text in braces is refused. Values are

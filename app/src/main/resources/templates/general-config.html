@@ -75,6 +75,29 @@
             </div>
         </section>
 
+        <section class="gx-card gx-card--narrow" aria-labelledby="contentLanguageTitle">
+            <div class="gx-card__head">
+                <div>
+                    <h2 class="gx-card__title" id="contentLanguageTitle">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-globe"/></svg>
+                        <span th:text="#{generalConfig.contentLanguages.title}">Content languages</span>
+                    </h2>
+                    <p class="gx-card__subtitle" th:text="#{generalConfig.contentLanguages.subtitle}">Languages into which the content of the security catalogs is translated automatically.</p>
+                </div>
+            </div>
+            <div class="gx-form gx-card__body gx-card__body--pad">
+                <fieldset class="gx-fieldset" aria-describedby="contentLanguagesHint">
+                    <legend class="gx-label" th:text="#{generalConfig.contentLanguages.legend}">Enabled content languages</legend>
+                    <label class="gx-check-row" th:each="lang : ${contentLanguageOptions}">
+                        <input type="checkbox" name="contentLanguage" th:value="${lang.code}" data-content-language
+                               th:checked="${enabledContentLanguages.contains(lang.code)}">
+                        <span th:text="${lang.nativeName}" th:lang="${lang.code}">English</span>
+                    </label>
+                </fieldset>
+                <span class="gx-hint" id="contentLanguagesHint" th:text="#{generalConfig.contentLanguages.hint}">When a language is enabled, the existing content of every catalog with a known source language is translated in the background, and new and changed content afterwards. Translations are machine translations and are marked as such. Only catalog content is sent to the AI provider, never answers, comments or personal data.</span>
+            </div>
+        </section>
+
         <section class="gx-card gx-card--narrow" aria-labelledby="processSettingsTitle" th:if="${processFeatureEnabled}">
             <div class="gx-card__head">
                 <div>
@@ -92,6 +115,26 @@
                 </label>
                 <span class="gx-hint" id="processKillHint" th:text="#{generalConfig.process.killHint}">While this is on, no process starts, runs continue nowhere and waiting approvals cannot be carried out. Switch it off to resume.</span>
                 <div class="gx-alert gx-alert--warning" id="processKillState" role="status" th:hidden="${!processKillSwitch}" th:text="#{generalConfig.process.stopped}">All security processes are stopped.</div>
+            </div>
+        </section>
+
+        <section class="gx-card gx-card--narrow" aria-labelledby="ciaSettingsTitle">
+            <div class="gx-card__head">
+                <div>
+                    <h2 class="gx-card__title" id="ciaSettingsTitle">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-shield"/></svg>
+                        <span th:text="#{generalConfig.cia.title}">Protection needs (CIA)</span>
+                    </h2>
+                    <p class="gx-card__subtitle" th:text="#{generalConfig.cia.subtitle}">Texts shown under the levels when protection needs are set. A blank field uses the translated default text.</p>
+                </div>
+            </div>
+            <div class="gx-form gx-card__body gx-card__body--pad">
+                <div class="gx-field" th:each="level : ${ciaLevels}">
+                    <label class="gx-label" th:for="${'ciaDescription' + level.id}" th:text="${level.label}">Low</label>
+                    <textarea class="gx-textarea" rows="2" maxlength="500" th:id="${'ciaDescription' + level.id}" th:attr="data-cia-level=${level.id}"
+                              th:placeholder="${level.defaultText}" th:text="${level.custom}" th:aria-describedby="${'ciaDescriptionHint'}"></textarea>
+                </div>
+                <span class="gx-hint" id="ciaDescriptionHint" th:text="#{generalConfig.cia.hint}">Maximum 500 characters. An own text is shown unchanged in every language.</span>
             </div>
         </section>
 

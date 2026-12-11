@@ -7,12 +7,11 @@ import com.govinc.macro.model.MacroStep;
 import com.govinc.macro.step.MacroIssue;
 import com.govinc.macro.step.MacroIssues;
 import com.govinc.macro.step.MacroPresetCodec;
-import com.govinc.macro.step.MacroPresetException;
-import com.govinc.macro.step.MacroRecipients;
 import com.govinc.macro.step.MacroStepHandler;
 import com.govinc.macro.step.MacroStepHandlers;
 import com.govinc.macro.step.ResolvedStep;
 import com.govinc.macro.step.RunContext;
+import com.govinc.macro.step.StepPresets;
 import com.govinc.macro.step.StepResult;
 import com.govinc.user.User;
 import jakarta.persistence.EntityManager;
@@ -89,7 +88,7 @@ public class MacroRunService {
         if (!plan.issues().isEmpty()) {
             throw new MacroRequestException(MacroRequestException.Kind.UNPROCESSABLE, "macro.error.invalidAnswers", plan.issues());
         }
-        RunContext context = context(macro);
+        RunContext context = context();
         List<StepResult> results = new ArrayList<>();
         for (ResolvedStep step : plan.steps()) {
             MacroStepHandler handler = handlers.get(step.type());
@@ -133,18 +132,8 @@ public class MacroRunService {
         }
     }
 
-    private RunContext context(Macro macro) {
-        RunContext context = new RunContext(authorization.getCurrentUser(), LocalDate.now());
-        String json = macro.getIntervieweesJson();
-        if (json != null && !json.isBlank()) {
-            try {
-                context.setInterviewees(MacroRecipients.parse(codec.readTree(json)));
-            } catch (MacroPresetException e) {
-                // the stored document was validated on save; an unreadable one counts as none
-                log.warn("The interviewees of macro {} cannot be read", macro.getId());
-            }
-        }
-        return context;
+    private RunContext context() {
+        return new RunContext(authorization.getCurrentUser(), LocalDate.now());
     }
 
     /**
@@ -173,7 +162,7 @@ public class MacroRunService {
     }
 
     private Plan plan(Macro macro, Map<Integer, Map<String, JsonNode>> answers) {
-        RunContext context = context(macro);
+        RunContext context = context();
         List<MacroIssue> issues = new ArrayList<>();
         List<ResolvedStep> resolved = new ArrayList<>();
         int stepCount = macro.getSteps().size();
@@ -182,10 +171,20 @@ public class MacroRunService {
                 issues.add(new MacroIssue("macro.validation.stepUnknown", null, null, List.of(String.valueOf(position))));
             }
         }
+        List<StepPresets> parsed = new ArrayList<>();
         for (MacroStep step : macro.getSteps()) {
+            parsed.add(codec.parse(step.getPresetsJson()));
+        }
+        for (int i = 0; i < parsed.size(); i++) {
+            if (handlers.get(macro.getSteps().get(i).getType()).needsAssessmentInterviewees(parsed.get(i))) {
+                context.setAssessmentIntervieweesRequired(true);
+            }
+        }
+        for (int i = 0; i < parsed.size(); i++) {
+            MacroStep step = macro.getSteps().get(i);
             MacroStepHandler handler = handlers.get(step.getType());
             MacroIssues stepIssues = new MacroIssues(step.getPosition());
-            resolved.add(handler.resolve(step.getPosition(), codec.parse(step.getPresetsJson()),
+            resolved.add(handler.resolve(step.getPosition(), parsed.get(i),
                     answers.getOrDefault(step.getPosition(), Map.of()), context, stepIssues));
             issues.addAll(stepIssues.all());
         }

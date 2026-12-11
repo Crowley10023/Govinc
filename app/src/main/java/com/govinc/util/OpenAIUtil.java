@@ -6,6 +6,10 @@ import com.govinc.entity.AIPromptCache;
 import com.govinc.repository.AIProviderRepository;
 import com.govinc.repository.OpenAIConfigurationRepository;
 import com.govinc.repository.AIPromptCacheRepository;
+import com.govinc.util.websearch.AnthropicAdapter;
+import com.govinc.util.websearch.OpenAIWebSearchAdapter;
+import com.govinc.util.websearch.WebSearchAdapter;
+import com.govinc.util.websearch.WebSearchResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
@@ -534,26 +538,84 @@ public class OpenAIUtil {
     }
 
     /**
-     * Call Anthropic API (placeholder for future implementation)
+     * Call the Anthropic Messages API (see {@link AnthropicAdapter}).
      */
     private String askAnthropic(String prompt, AIProvider provider) {
         try {
-            String apiKey = provider.getSetting("apiKey");
-            String model = provider.getSetting("model");
-
-            if (apiKey == null || apiKey.trim().isEmpty()) {
-                return "No Anthropic API key configured.";
-            }
-
-            if (model == null || model.trim().isEmpty()) {
-                model = "claude-3-sonnet-20240229";
-            }
-
-            // TODO: Implement Anthropic API call similar to OpenAI
-            return "Anthropic provider not yet fully implemented.";
+            return new AnthropicAdapter(provider, newRestTemplate()).complete(prompt);
+        } catch (AiUnavailableException e) {
+            return e.getFailure() == AiFailure.NOT_CONFIGURED
+                    ? "No Anthropic API key configured."
+                    : "Error calling Anthropic: " + e.getMessage();
         } catch (Exception e) {
             return "Error calling Anthropic: " + e.getMessage();
         }
+    }
+
+    // ------------------------------------------------------------------------------------------------------
+    // Web search (tool-enabled call path, CR-008 point 1.4)
+    // ------------------------------------------------------------------------------------------------------
+
+    /** Name of the provider setting that switches the web search feature on (default off). */
+    public static final String SETTING_SUPPORTS_WEB_SEARCH = "supportsWebSearch";
+
+    /** Whether "Check internet" can run with the active provider, and if not why. */
+    public enum WebSearchStatus {
+        AVAILABLE,
+        /** No active provider is configured. */
+        NO_PROVIDER,
+        /** The provider type can search, but an administrator has not confirmed "Supports web search". */
+        NOT_ENABLED,
+        /** The provider type (Ollama, OpenAI custom) has no web search adapter. */
+        PROVIDER_UNSUPPORTED
+    }
+
+    /** Provider types that have a web search adapter. */
+    private static boolean hasWebSearchAdapter(AIProvider provider) {
+        return "openai".equalsIgnoreCase(provider.getName()) || "anthropic".equalsIgnoreCase(provider.getName());
+    }
+
+    public static boolean isWebSearchEnabled(AIProvider provider) {
+        return provider != null && "true".equalsIgnoreCase(String.valueOf(provider.getSetting(SETTING_SUPPORTS_WEB_SEARCH)).trim());
+    }
+
+    private AIProvider activeProvider() {
+        OpenAIConfiguration config = configRepository.findAll().stream().findFirst().orElse(null);
+        AIProvider provider = config == null ? null : config.getActiveProvider();
+        return provider != null && provider.isActive() ? provider : null;
+    }
+
+    public WebSearchStatus webSearchStatus() {
+        AIProvider provider = activeProvider();
+        if (provider == null) return WebSearchStatus.NO_PROVIDER;
+        if (!hasWebSearchAdapter(provider)) return WebSearchStatus.PROVIDER_UNSUPPORTED;
+        return isWebSearchEnabled(provider) ? WebSearchStatus.AVAILABLE : WebSearchStatus.NOT_ENABLED;
+    }
+
+    /** Type and model of the active provider (for the audit record); never contains secrets. */
+    public record ProviderInfo(String type, String displayName, String model) {
+    }
+
+    public ProviderInfo activeProviderInfo() {
+        AIProvider provider = activeProvider();
+        return provider == null ? null : new ProviderInfo(provider.getName(), provider.getDisplayName(), provider.getSetting("model"));
+    }
+
+    /**
+     * Sends the prompt to the active provider with its web search tool enabled and returns the answer with the
+     * citations. There is no fallback to a plain model call: without provider support this throws
+     * {@link AiUnavailableException} ({@link AiFailure#NOT_CONFIGURED}).
+     */
+    public WebSearchResult askWithWebSearch(String prompt, int maxSearches) {
+        AIProvider provider = activeProvider();
+        if (webSearchStatus() != WebSearchStatus.AVAILABLE) {
+            throw new AiUnavailableException(AiFailure.NOT_CONFIGURED, "web search is not available for the active provider");
+        }
+        log.debug("AI web search request ({} characters, max {} searches)", prompt == null ? 0 : prompt.length(), maxSearches);
+        WebSearchAdapter adapter = "anthropic".equalsIgnoreCase(provider.getName())
+                ? new AnthropicAdapter(provider, newRestTemplate())
+                : new OpenAIWebSearchAdapter(provider, newRestTemplate());
+        return adapter.search(prompt, maxSearches);
     }
 
     /**

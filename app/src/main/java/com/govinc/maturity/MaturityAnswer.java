@@ -7,6 +7,7 @@ import jakarta.persistence.*;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
+@EntityListeners(com.govinc.translation.ContentSourceListener.class)
 @Table(name = "maturity_answers")
 public class MaturityAnswer {
     @Id

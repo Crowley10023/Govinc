@@ -355,6 +355,8 @@ public class ProcessGraphValidator {
                 }
                 template(issues, nodeId, "subject", asString(params.get("subject")), 200, true);
                 template(issues, nodeId, "body", asString(params.get("body")), 10_000, true);
+                textKey(issues, nodeId, "subjectKey", params.get("subjectKey"));
+                textKey(issues, nodeId, "bodyKey", params.get("bodyKey"));
             }
             case CREATE_TASK -> {
                 template(issues, nodeId, "title", asString(params.get("title")), 255, true);

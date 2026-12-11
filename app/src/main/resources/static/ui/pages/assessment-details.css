@@ -6,6 +6,14 @@
 
 /* ---------------------------------------------------------------- header + progress */
 .gx-ad-meta { display: inline-flex; align-items: center; gap: 4px; font-size: var(--gx-fs-sm); color: var(--gx-text-3); }
+.gx-ad-id strong { color: var(--gx-text); font-variant-numeric: tabular-nums; }
+.gx-ad-id__copy { min-width: 24px; min-height: 24px; padding: 0 4px; }
+.gx-ad-return-note { display: block; margin-top: var(--gx-space-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.gx-ad-inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gx-space-2); }
+.gx-ad-days { width: 6em; }
+.gx-ad-count { display: block; font-variant-numeric: tabular-nums; }
+.gx-ad-history__note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.gx-ad-history td, .gx-ad-history th { vertical-align: top; }
 .gx-ad-progress { position: sticky; top: calc(var(--gx-appbar-h, 60px) + 4px); z-index: 20; margin-bottom: var(--gx-space-4); }
 .gx-ad-progress .gx-card__body { display: grid; gap: var(--gx-space-1); padding-block: var(--gx-space-3); }
 .gx-ad-progress__text { font-variant-numeric: tabular-nums; }
@@ -189,9 +197,9 @@ dialog.gx-modal--email[open] { display: flex; flex-direction: column; width: min
 
 /* ---------------------------------------------------------------- import dialog */
 dialog.gx-modal--import[open] { display: flex; flex-direction: column; width: min(1000px, 96vw); max-height: 90vh; overflow: hidden; }
-.gx-import__body { flex: 1; min-height: 0; overflow: auto; padding: var(--gx-space-5); display: grid; gap: var(--gx-space-3); align-content: start; }
+.gx-import__body { flex: 1; min-height: 0; overflow: auto; padding: var(--gx-space-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gx-space-3); align-content: start; }
 .gx-import__file { display: flex; flex-wrap: wrap; gap: var(--gx-space-2); align-items: center; }
-.gx-import__file .gx-file { flex: 1 1 240px; width: auto; }
+.gx-import__file .gx-file { flex: 1 1 200px; width: auto; min-width: 0; max-width: 100%; }
 .gx-import__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gx-space-3); }
 .gx-import__bar-actions { display: inline-flex; gap: var(--gx-space-2); }
 .gx-import__table td { vertical-align: top; }
@@ -199,3 +207,7 @@ dialog.gx-modal--import[open] { display: flex; flex-direction: column; width: mi
 .gx-import__table .gx-textarea { min-height: 72px; }
 .gx-import__evidence summary { cursor: pointer; font-size: var(--gx-fs-sm); color: var(--gx-text-3); }
 .gx-import__result { margin-top: var(--gx-space-2); }
+.gx-import__table td { overflow-wrap: anywhere; }
+.gx-import__files { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gx-space-2); }
+.gx-import__files li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--gx-space-2); overflow-wrap: anywhere; }
+.gx-import__note { white-space: pre-line; }

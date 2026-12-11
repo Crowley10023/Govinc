@@ -176,27 +176,39 @@ class AssessmentImportJobTest {
     }
 
     @Test @Order(1)
-    void uploadRunsAsBackgroundJobAndDeliversProposalsWithCommentsAndSummary() throws Exception {
+    void uploadRunsAsBackgroundJobAndWritesTheResultWithCommentsAndSummary() throws Exception {
         ai(prompt -> answerAll(prompt, Map.of(
                 controlIds.get(0), new Object[] { answerFull, 0.9, true, "Section 4 defines the password rules." },
                 controlIds.get(1), new Object[] { answerPartly, 0.45, true, "Backups are mentioned in section 7." })));
 
-        JsonNode job = waitFor(upload("Policy text. ".repeat(2_000)), "DONE");
+        String jobId = upload("Policy text. ".repeat(2_000));
+        JsonNode job = waitFor(jobId, "DONE");
 
-        assertThat(job.get("controlsDone").asInt()).isEqualTo(3);
+        // CR-008: the run writes directly (no review table); the result list replaces the proposals
+        assertThat(job.get("percent").asInt()).isEqualTo(100);
         JsonNode summary = job.get("summary");
         assertThat(summary.get("total").asInt()).isEqualTo(3);
-        assertThat(summary.get("answeredHigh").asInt()).isEqualTo(1);
-        assertThat(summary.get("answeredLow").asInt()).isEqualTo(1);
-        assertThat(summary.get("notCovered").asInt()).isEqualTo(1);
+        assertThat(summary.get("answerChanged").asInt()).isEqualTo(1);
+        assertThat(summary.get("commentUpdated").asInt()).isEqualTo(1);
+        assertThat(summary.get("unchanged").asInt()).isEqualTo(1);
         assertThat(summary.get("failed").asInt()).isZero();
-        assertThat(summary.get("analysedPercent").asInt()).isEqualTo(100);
-        assertThat(job.get("maturityAnswers")).hasSize(3);
-        for (JsonNode proposal : job.get("proposals")) {
-            assertThat(proposal.get("comment").asText()).isNotBlank();
+        assertThat(job.get("results")).hasSize(3);
+        for (JsonNode result : job.get("results")) {
+            if (result.get("controlReference").asText().equals("IMP-3")) {
+                assertThat(result.get("status").asText()).isEqualTo("UNCHANGED");
+                assertThat(result.get("reason").asText()).isEqualTo("NOT_COVERED");
+                assertThat(result.get("written").asBoolean()).isFalse();
+            } else {
+                assertThat(result.get("written").asBoolean()).isTrue();
+                assertThat(result.get("logNote").asText()).isNotBlank();
+            }
         }
-        assertThat(job.get("proposals").get(2).get("status").asText()).isEqualTo("NOT_COVERED");
-        assertThat(job.get("proposals").get(2).get("comment").asText()).isEqualTo("Not addressed in the document.");
+        assertThat(importService.existingOf(assessmentId).get(controlIds.get(0)).answerId()).isEqualTo(answerFull);
+        assertThat(importService.existingOf(assessmentId).get(controlIds.get(0)).comment()).startsWith("Section 4 defines the password rules.");
+
+        // leave the assessment as it was for the apply tests below
+        mockMvc.perform(post("/assessment/{id}/import/jobs/{job}/undo", assessmentId, jobId).with(csrf()).with(ADMIN)).andExpect(status().isOk());
+        assertThat(importService.existingOf(assessmentId)).isEmpty();
     }
 
     @Test @Order(2)
@@ -241,13 +253,13 @@ class AssessmentImportJobTest {
     @Test @Order(4)
     void aRowWithoutAnswerAppliesOnlyItsCommentAndLongCommentsAreCutWithAnEllipsis() throws Exception {
         Long second = controlIds.get(1);
-        String huge = "x".repeat(6_000);
+        String huge = "x".repeat(12_000);
         JsonNode result = apply(false, "[{\"controlId\":" + second + ",\"answerId\":null,\"comment\":\"" + huge + "\"}]");
         assertThat(result.get("written").asInt()).isZero();
         assertThat(result.get("comments").asInt()).isEqualTo(1);
         DocumentAnalyzer.Existing existing = importService.existingOf(assessmentId).get(second);
         assertThat(existing.answerId()).isNull();
-        assertThat(existing.comment()).hasSize(4096).endsWith("…");
+        assertThat(existing.comment()).hasSize(10_000).endsWith("…");
     }
 
     @Test @Order(5)

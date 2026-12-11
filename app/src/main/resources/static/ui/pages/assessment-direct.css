@@ -19,6 +19,7 @@
 .gx-direct-landing__hint { color: var(--gx-text-2); max-width: 46ch; }
 
 .gx-direct-stack { display: grid; gap: var(--gx-space-4); }
+.gx-direct-returned__note { display: block; margin-top: var(--gx-space-1); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Sticky progress / filter bar */
 .gx-direct-bar { position: sticky; top: 0; z-index: 20; margin-bottom: var(--gx-space-4); }

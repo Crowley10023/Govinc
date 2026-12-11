@@ -2,11 +2,12 @@ package com.govinc.assessment;
 
 import com.govinc.assessment.docimport.DocumentAnalyzer;
 import com.govinc.assessment.docimport.ImportJobService;
-import com.govinc.assessment.docimport.ImportProposal;
 import com.govinc.assessment.docimport.ProposalRules;
+import com.govinc.assessment.docimport.SourceUpdateEngine;
+import com.govinc.assessment.docimport.SourceUpdateSettings;
+import com.govinc.assessment.docimport.UpdateResult;
 import com.govinc.authorization.AuthorizationService;
 import com.govinc.catalog.SecurityCatalog;
-import com.govinc.maturity.MaturityAnswer;
 import com.govinc.user.User;
 
 import jakarta.persistence.Column;
@@ -23,29 +24,26 @@ import java.util.*;
 import java.util.concurrent.RejectedExecutionException;
 
 /**
- * HTTP entry point for the "import answers from document" feature.
- *
- * <p>The controller deliberately performs <b>no database access of its own</b>.
- * All reads go through {@link AssessmentImportService} and all writes go
- * through the standard {@link AssessmentController#saveAnswer} /
- * {@link AssessmentController#saveComment} endpoints, so the import inherits
- * exactly the same persistence, authorization, inheritance and SSE-broadcast
- * behaviour as the manual UI.</p>
+ * HTTP entry point for the "update answers from documents" feature (CR-002, reworked by CR-008 point 1).
  *
  * <p>Endpoints:</p>
  * <ul>
- *   <li>{@code POST /assessment/{id}/import/upload} - accepts a multipart
- *       file. If it is a Govinc Excel export, answers + comments are written
- *       back row-by-row and the response carries {@code matched / written /
- *       skipped} counts that the modal renders verbatim. Otherwise the document is analysed by the AI in a
- *       background job and the response carries the {@code jobId}.</li>
- *   <li>{@code GET /assessment/{id}/import/jobs/{jobId}} - progress of the job and, when it is done, the
- *       per-control proposals with the result summary and notices.</li>
+ *   <li>{@code POST /assessment/{id}/import/upload} - accepts one or several files (form field {@code file}, repeated;
+ *       up to {@code app.ai.import.max-files}). A single Govinc Excel export is written back row by row and the response
+ *       carries {@code matched / written / skipped} counts (round trip, unchanged). Every other upload starts a background
+ *       update run ({@link SourceUpdateEngine}) and the response carries the {@code jobId}; a Govinc Excel export among
+ *       several files is rejected.</li>
+ *   <li>{@code GET /assessment/{id}/import/jobs/{jobId}} - progress per file and, when the run is done, the result list
+ *       (per control: unchanged / answer changed / comment updated / conflict / skipped / rewrite rejected / failed, with the
+ *       log note) and the counts.</li>
  *   <li>{@code POST /assessment/{id}/import/jobs/{jobId}/cancel} - cancels a running job.</li>
- *   <li>{@code POST /assessment/{id}/import/apply} - applies acknowledged
- *       proposals via the same per-row write path. Existing answers and comments are kept unless
- *       {@code overwrite} is true.</li>
+ *   <li>{@code POST /assessment/{id}/import/jobs/{jobId}/undo} - "Undo this run": restores the previous answers and comments
+ *       of the controls the run changed (and that were not edited since).</li>
+ *   <li>{@code POST /assessment/{id}/import/apply} - legacy CR-002 endpoint that writes acknowledged proposals through the
+ *       standard answer / comment endpoints. The UI no longer uses it (AI runs write directly and offer an undo); it is kept
+ *       with its rules unchanged for API compatibility.</li>
  * </ul>
+ * The internet run lives in {@link AssessmentWebUpdateController}.
  */
 @RestController
 @RequestMapping("/assessment/{id}/import")
@@ -58,6 +56,8 @@ public class AssessmentImportController {
 
     @Autowired private AssessmentImportService importService;
     @Autowired private ImportJobService jobService;
+    @Autowired private SourceUpdateSettings updateSettings;
+    @Autowired private AssessmentSourceUpdateStore updateStore;
     @Autowired private AuthorizationService authorizationService;
     @Autowired private AssessmentSseService assessmentSseService;
     @Autowired private AssessmentController assessmentController;
@@ -66,9 +66,9 @@ public class AssessmentImportController {
     private static int commentColumnLength() {
         try {
             Column column = AssessmentControlAnswer.class.getDeclaredField("comment").getAnnotation(Column.class);
-            return column != null && column.length() > 0 ? column.length() : 4096;
+            return column != null && column.length() > 0 ? column.length() : AssessmentControlAnswer.COMMENT_MAX_LENGTH;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            return 4096;
+            return AssessmentControlAnswer.COMMENT_MAX_LENGTH;
         }
     }
 
@@ -76,7 +76,7 @@ public class AssessmentImportController {
 
     @PostMapping(path = "/upload")
     public ResponseEntity<?> upload(@PathVariable Long id,
-                                    @RequestParam("file") MultipartFile file) {
+                                    @RequestParam("file") List<MultipartFile> files) {
         if (!authorizationService.canAnswerAssessment(id)) {
             return ResponseEntity.status(403).body(Map.of("error", msg.getOrDefault("srv.common.forbidden", "Forbidden")));
         }
@@ -88,10 +88,34 @@ public class AssessmentImportController {
             return ResponseEntity.badRequest().body(Map.of(
                     "error", msg.getOrDefault("srv.assessment.import.noCatalog", "Assessment has no catalog or maturity model attached.")));
         }
+        if (files == null || files.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("error", msg.getOrDefault("srv.assessment.import.noFile", "No file uploaded.")));
+        }
+        if (files.size() > updateSettings.maxFiles()) {
+            return ResponseEntity.badRequest().body(Map.of("error", msg.getOrDefault("srv.assessment.import.tooManyFiles",
+                    "At most {0} documents can be analysed in one run.", updateSettings.maxFiles())));
+        }
+        long totalBytes = files.stream().mapToLong(MultipartFile::getSize).sum();
+        if (totalBytes > updateSettings.maxTotalBytes()) {
+            return ResponseEntity.badRequest().body(Map.of("error", msg.getOrDefault("srv.assessment.import.tooBig",
+                    "The documents are too large: at most {0} MB in total.", updateSettings.maxTotalBytes() / (1024 * 1024))));
+        }
+
+        // A Govinc Excel export is a separate path: it is written back as it is, without an AI run
+        if (files.size() > 1) {
+            for (MultipartFile candidate : files) {
+                if (isGovincExport(id, candidate)) {
+                    return ResponseEntity.badRequest().body(Map.of("error", msg.getOrDefault("srv.assessment.import.excelInMulti",
+                            "{0} is a Govinc Excel export. Import it separately, not together with other documents.", String.valueOf(candidate.getOriginalFilename()))));
+                }
+            }
+        }
+        MultipartFile file = files.get(0);
 
         // Round-trip path: when the user uploads the workbook produced by the
         // assessment Excel export, write the answers/comments back verbatim
         // without a proposal review step.
+        if (files.size() == 1) {
         try {
             AssessmentImportService.ExportImportData exportData =
                     importService.parseExportForAssessment(id, file);
@@ -130,20 +154,36 @@ public class AssessmentImportController {
             // through to the AI analysis rather than aborting the upload.
             log.debug("[import] export-format probe failed for assessment {}: {}", id, e.getMessage());
         }
+        }
 
         try {
-            if (file.isEmpty()) {
-                return ResponseEntity.badRequest().body(Map.of("error", msg.getOrDefault("srv.assessment.import.noFile", "No file uploaded.")));
+            for (MultipartFile candidate : files) {
+                if (candidate.isEmpty()) {
+                    return ResponseEntity.badRequest().body(Map.of("error", msg.getOrDefault("srv.assessment.import.noFile", "No file uploaded.")));
+                }
             }
-            ImportJobService.Job job = jobService.start(id, ownerKey(), file.getOriginalFilename(), file.getBytes(),
-                    importService.controlsOf(catalog), importService.answersOf(catalog), importService.existingOf(id),
-                    LocaleContextHolder.getLocale());
+            if (!updateStore.isOpen(id)) {
+                return ResponseEntity.status(409).body(Map.of("error", msg.getOrDefault("srv.assessment.import.notOpen",
+                        "Answers can only be updated while the assessment is open.")));
+            }
+            List<SourceUpdateEngine.SourceFile> sources = new ArrayList<>();
+            List<String> names = new ArrayList<>();
+            for (MultipartFile candidate : files) {
+                String name = candidate.getOriginalFilename() == null || candidate.getOriginalFilename().isBlank() ? "document" : candidate.getOriginalFilename();
+                names.add(name);
+                sources.add(new SourceUpdateEngine.SourceFile(name, candidate.getBytes()));
+            }
+            ImportJobService.Job job = jobService.startDocuments(starter(),
+                    new SourceUpdateEngine.RunRequest(id, LocaleContextHolder.getLocale(), importService.controlsOf(catalog), importService.answersOf(catalog)),
+                    sources);
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("ok", true);
             body.put("directApply", false);
             body.put("async", true);
             body.put("jobId", job.id);
+            body.put("kind", job.kind);
             body.put("fileName", file.getOriginalFilename());
+            body.put("files", names);
             body.put("totalControls", job.totalControls);
             return ResponseEntity.accepted().body(body);
         } catch (RejectedExecutionException busy) {
@@ -161,28 +201,79 @@ public class AssessmentImportController {
         ImportJobService.Job job = authorizedJob(id, jobId);
         if (job == null) return notFound();
 
+        Map<String, Object> body = jobBody(job);
+        return ResponseEntity.ok(body);
+    }
+
+    static Map<String, Object> jobBody(ImportJobService.Job job) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("ok", true);
         body.put("jobId", job.id);
+        body.put("kind", job.kind);
         body.put("state", job.state.name());
         body.put("fileName", job.fileName);
         body.put("totalControls", job.totalControls);
-        body.put("controlsDone", job.controlsDone);
-        body.put("controlsFailed", job.controlsFailed);
-        body.put("batchesDone", job.batchesDone);
-        body.put("batchesTotal", job.batchesTotal);
+        body.put("percent", job.percent());
+        List<Map<String, Object>> files = new ArrayList<>();
+        for (ImportJobService.FileProgress f : job.files) {
+            Map<String, Object> file = new LinkedHashMap<>();
+            file.put("name", f.name);
+            file.put("state", f.state);
+            file.put("done", f.done);
+            file.put("total", f.total);
+            if (f.errorCode != null) {
+                file.put("errorCode", f.errorCode);
+                file.put("error", f.errorMessage);
+            }
+            files.add(file);
+        }
+        body.put("files", files);
         if (job.state == ImportJobService.State.FAILED) {
             body.put("errorCode", job.errorCode);
             body.put("error", job.errorMessage);
         }
-        DocumentAnalyzer.Result result = job.result;
-        if (job.state == ImportJobService.State.DONE && result != null) {
-            body.put("summary", summaryJson(result.summary()));
-            body.put("notices", result.notices().stream().map(n -> Map.of("code", n.code(), "message", n.message())).toList());
-            body.put("proposals", result.proposals().stream().map(this::toJson).toList());
-            body.put("maturityAnswers", maturityAnswers(id));
+        UpdateResult result = job.result;
+        if (result != null && (job.state == ImportJobService.State.DONE || job.state == ImportJobService.State.CANCELLED)) {
+            UpdateResult.Summary s = result.summary();
+            Map<String, Object> summary = new LinkedHashMap<>();
+            summary.put("total", s.total());
+            summary.put("answerChanged", s.answerChanged());
+            summary.put("commentUpdated", s.commentUpdated());
+            summary.put("conflict", s.conflict());
+            summary.put("unchanged", s.unchanged());
+            summary.put("skipped", s.skipped());
+            summary.put("changedMeanwhile", s.changedMeanwhile());
+            summary.put("rewriteRejected", s.rewriteRejected());
+            summary.put("failed", s.failed());
+            summary.put("written", s.written());
+            body.put("summary", summary);
+            body.put("sourcesUsed", result.sourcesUsed);
+            body.put("searches", result.searches);
+            body.put("cancelled", result.cancelled);
+            body.put("canUndo", result.canUndo());
+            body.put("notices", result.notices.stream().map(n -> Map.of("code", n.code(), "message", n.message())).toList());
+            List<Map<String, Object>> controls = new ArrayList<>();
+            for (UpdateResult.ControlResult c : result.controls) {
+                Map<String, Object> control = new LinkedHashMap<>();
+                control.put("controlId", c.controlId);
+                control.put("controlName", c.controlName);
+                control.put("controlReference", c.controlReference);
+                control.put("status", c.status.name());
+                control.put("written", c.written);
+                control.put("oldAnswerName", c.oldAnswerName);
+                control.put("newAnswerName", c.newAnswerName);
+                control.put("logNote", c.logNote);
+                control.put("reason", c.reason);
+                control.put("restored", c.restored());
+                controls.add(control);
+            }
+            body.put("results", controls);
+            UpdateResult.Undo undo = result.undo();
+            if (undo != null) {
+                body.put("undo", Map.of("restored", undo.restored(), "skipped", undo.skipped(), "failed", undo.failed()));
+            }
         }
-        return ResponseEntity.ok(body);
+        return body;
     }
 
     @PostMapping(path = "/jobs/{jobId}/cancel")
@@ -191,6 +282,23 @@ public class AssessmentImportController {
         if (job == null) return notFound();
         jobService.cancel(job);
         return ResponseEntity.ok(Map.of("ok", true));
+    }
+
+    /** "Undo this run": restores the previous answers and comments of the controls the run changed (not edited since). */
+    @PostMapping(path = "/jobs/{jobId}/undo")
+    public ResponseEntity<?> undo(@PathVariable Long id, @PathVariable String jobId) {
+        ImportJobService.Job job = authorizedJob(id, jobId);
+        if (job == null) return notFound();
+        UpdateResult.Undo undo = jobService.undo(job);
+        if (undo == null) {
+            return ResponseEntity.status(409).body(Map.of("error", msg.getOrDefault("srv.assessment.sources.undo.nothing",
+                    "There is nothing to undo: the run is still running, changed nothing or was undone already.")));
+        }
+        Map<String, Object> body = new LinkedHashMap<>(jobBody(job));
+        body.put("restored", undo.restored());
+        body.put("skipped", undo.skipped());
+        body.put("failed", undo.failed());
+        return ResponseEntity.ok(body);
     }
 
     private ImportJobService.Job authorizedJob(Long assessmentId, String jobId) {
@@ -209,19 +317,18 @@ public class AssessmentImportController {
         return user != null && user.getId() != null ? "user:" + user.getId() : "anonymous";
     }
 
-    private List<Map<String, Object>> maturityAnswers(Long assessmentId) {
-        List<Map<String, Object>> answers = new ArrayList<>();
-        SecurityCatalog catalog = importService.loadCatalogForAssessment(assessmentId);
-        if (catalog == null) return answers;
-        for (MaturityAnswer ma : catalog.getMaturityModel().getMaturityAnswers()) {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("id", ma.getId());
-            m.put("name", ma.getAnswer());
-            m.put("rating", ma.getRating());
-            answers.add(m);
+    private ImportJobService.Starter starter() {
+        User user = authorizationService.getCurrentUser();
+        return new ImportJobService.Starter(ownerKey(), user == null ? null : user.getId(), user == null ? null : user.getEmail());
+    }
+
+    /** True when the upload is a workbook produced by the Govinc Excel export (cheap probe, never throws). */
+    private boolean isGovincExport(Long assessmentId, MultipartFile file) {
+        try {
+            return importService.parseExportForAssessment(assessmentId, file).detected;
+        } catch (Exception e) {
+            return false;
         }
-        answers.sort(Comparator.comparingInt(m -> (int) m.get("rating")));
-        return answers;
     }
 
     // ── Apply acknowledged proposals ──────────────────────────────────────
@@ -359,46 +466,6 @@ public class AssessmentImportController {
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────
-
-    private Map<String, Object> summaryJson(DocumentAnalyzer.Summary s) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("total", s.total());
-        m.put("answeredHigh", s.answeredHigh());
-        m.put("answeredLow", s.answeredLow());
-        m.put("commentOnly", s.commentOnly());
-        m.put("notCovered", s.notCovered());
-        m.put("failed", s.failed());
-        m.put("withResultPercent", s.withResultPercent());
-        m.put("documentChars", s.documentChars());
-        m.put("analysedChars", s.analysedChars());
-        m.put("analysedPercent", s.analysedPercent());
-        m.put("pages", s.pages());
-        m.put("mode", s.mode());
-        m.put("chunks", s.chunks());
-        m.put("batches", s.batches());
-        m.put("retriedControls", s.retriedControls());
-        return m;
-    }
-
-    private Map<String, Object> toJson(ImportProposal p) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("controlId", p.controlId);
-        m.put("controlName", p.controlName);
-        m.put("controlReference", p.controlReference);
-        m.put("proposedAnswerId", p.proposedAnswerId);
-        m.put("proposedAnswerName", p.proposedAnswerName);
-        m.put("proposedRating", p.proposedRating);
-        m.put("comment", p.comment);
-        m.put("evidence", p.evidence);
-        m.put("confidence", p.confidence);
-        m.put("status", p.status.name());
-        m.put("quoteStatus", p.quoteStatus.name());
-        m.put("failureReason", p.failureReason);
-        m.put("existingAnswerId", p.existingAnswerId);
-        m.put("existingAnswerName", p.existingAnswerName);
-        m.put("existingComment", p.existingComment);
-        return m;
-    }
 
     private Long toLong(Object o) {
         if (o == null) return null;

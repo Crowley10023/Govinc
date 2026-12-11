@@ -31,6 +31,7 @@ export const KEY_PAGES = [
   '/orgunits/tree-view/1',
   '/orgservices/list',
   '/security-catalog/list',
+  '/security-catalog/1/translations',
   '/security-control/list',
   '/security-control/create',
   '/security-control-domain/list',

@@ -248,6 +248,33 @@
           });
     }
 
+    /* CR-008 point 6: subject and message from the note of the last "return for rework" (no AI) */
+    function applyReturnTemplate() {
+        var statusEl = byId('email-gen-status');
+        var btn = byId('email-return-template-btn');
+        btn.disabled = true;
+        statusEl.textContent = GX.t('assessmentDetails.email.returnTemplateLoading', 'Preparing the template…');
+        GX.fetch('/assessment/' + window.assessmentId + '/email/return-template', {
+            method: 'POST',
+            headers: csrfJson(),
+            body: JSON.stringify({ baseUrl: window.location.origin, linkType: currentEmailLinkType() })
+        }).then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
+          .then(function (res) {
+              btn.disabled = false;
+              statusEl.textContent = '';
+              if (!res.ok) {
+                  statusEl.textContent = GX.t('assessmentDetails.email.error', 'Error: {0}', [res.data.message || res.data.error || '']);
+                  return;
+              }
+              byId('email-subject').value = res.data.subject || '';
+              if (res.data.body && emailQuill) emailQuill.clipboard.dangerouslyPasteHTML(res.data.body);
+          })
+          .catch(function () {
+              btn.disabled = false;
+              statusEl.textContent = GX.t('assessmentDetails.email.requestFailedShort', 'Request failed.');
+          });
+    }
+
     function refreshExternalInterviewees() {
         GX.fetch('/assessment/' + window.assessmentId + '/email/external-interviewees')
             .then(function (response) { if (!response.ok) throw new Error(); return response.json(); })
@@ -357,6 +384,8 @@
         document.querySelectorAll('[data-gx-email-generate]').forEach(function (btn) {
             btn.addEventListener('click', function () { generateEmailContent(btn.getAttribute('data-gx-email-generate')); });
         });
+        var returnTemplateBtn = byId('email-return-template-btn');
+        if (returnTemplateBtn) returnTemplateBtn.addEventListener('click', applyReturnTemplate);
 
         var input = byId('email-recipient-input');
         function commitRecipientInput() {

@@ -18,3 +18,15 @@
   run log. With `app.process.enabled=false`, the kill switch or a deactivated process, no review task is created.
 - Seeding: once per installation (marker `review_process_seeded` in the general configuration) on application start. Owner (and
   activating user) is the first administrator; without an administrator the process is created inactive and a warning is logged.
+
+## Return for rework (CR-008 point 6)
+
+The opposite step, REVIEW to OPEN, is the explicit action **Return for rework** (`POST /assessment/{id}/return-for-rework`, creator or
+assigned ADMIN/ISM, a note of at most 2000 characters is required, the direct link can be extended or created). It runs through
+`AssessmentStatusTransitionService`, the event `AssessmentStatusChangedEvent` carries the `note`, and the same event writes the row of
+`assessment_status_history` (from, to, actor, origin, note, time). The notification of the interviewees is again a seeded process,
+**Assessment returned for rework** (trigger `ASSESSMENT_STATUS_CHANGED` from `REVIEW` to `OPEN`, action `SEND_EMAIL` to
+`trigger.assessment.externalInterviewees` and `trigger.assessment.interviewees`, marker `return_process_seeded`, same seeding rules).
+Its texts are in the five languages (`process.text.returnMail.*`, rendered per recipient) and use the template variables
+`{assessment.id}`, `{assessment.directLink}` (absolute external link, empty when none/expired/not configured) and `{trigger.note}`.
+With the process or the process feature off, nobody is mailed; the status change and the note shown in the application are unaffected.

@@ -222,6 +222,37 @@ public class Assessment {
     @OneToMany(mappedBy = "assessment", cascade = CascadeType.REMOVE)
     private Set<QualifiedFeedback> qualifiedFeedback = new HashSet<>();
 
+    // Status history rows go with the assessment (CR-008 point 6)
+    @OneToMany(mappedBy = "assessment", cascade = CascadeType.REMOVE)
+    private Set<AssessmentStatusHistory> statusHistory = new HashSet<>();
+
+    // CIA protection needs (CR-008 point 3); only shown and edited for catalogs with CIA enabled, never deleted by a catalog switch
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cia_confidentiality", length = 16)
+    private ProtectionLevel confidentiality;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cia_integrity", length = 16)
+    private ProtectionLevel integrity;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cia_availability", length = 16)
+    private ProtectionLevel availability;
+
+    public ProtectionLevel getConfidentiality() { return confidentiality; }
+    public void setConfidentiality(ProtectionLevel confidentiality) { this.confidentiality = confidentiality; }
+
+    public ProtectionLevel getIntegrity() { return integrity; }
+    public void setIntegrity(ProtectionLevel integrity) { this.integrity = integrity; }
+
+    public ProtectionLevel getAvailability() { return availability; }
+    public void setAvailability(ProtectionLevel availability) { this.availability = availability; }
+
+    /** The derived criticality: the highest of the three levels, null when none is set. */
+    public ProtectionLevel getCriticality() {
+        return ProtectionLevel.highest(confidentiality, integrity, availability).orElse(null);
+    }
+
     public Set<com.govinc.user.ExternalInterviewee> getExternalInterviewees() {
         return externalInterviewees;
     }

@@ -1,24 +1,31 @@
 /*
- * assessment-import.js - UI for importing answers from a document (PDF, Word, Excel, text).
+ * assessment-import.js - UI for updating the answers of an assessment from several documents and from the internet
+ * (CR-002, reworked by CR-008 point 1).
  *
  * Flow:
  *   1. "Import answers" opens #assessment-import-dialog (fragments/assessment/import-dialog.html).
- *   2. A file is posted to /assessment/{id}/import/upload (multipart). A workbook produced by "Export to Excel" is written
- *      back directly on the server and only a result summary is shown. Every other document starts a background job.
- *   3. The job is polled (/import/jobs/{jobId}); the dialog shows progress and can cancel (also when it is closed).
- *   4. When the job is done the result report (answered high / low, comment only, not covered, failed, share of the document
- *      analysed), the notices and the review table are shown. Rows with a high confidence answer are pre-selected.
- *   5. "Apply selected" posts the acknowledged rows to /import/apply; existing answers and comments are kept unless
- *      "Replace existing" is ticked. The page reloads afterwards.
- * Texts: GX.t('<key>', 'English fallback') -> bundle keys js.assessmentImport.*
+ *   2a. One or several files are posted to /assessment/{id}/import/upload (multipart, field "file" repeated). A single workbook
+ *      produced by "Export to Excel" is written back directly on the server and only a result summary is shown. Every other
+ *      upload starts a background run.
+ *   2b. "Check internet" (ADMIN / ISM only, enabled when the active AI provider supports web search) asks what to search
+ *      for (org unit, assessment name, one free text line - never people) and starts a background run:
+ *      POST /assessment/{id}/import/web.
+ *   3. The job is polled (/import/jobs/{jobId}): progress per file, then the compile / search stage. The dialog can cancel
+ *      (also when it is closed).
+ *   4. The result list shows per control what the run did (answer changed, comment updated, conflict, unchanged, skipped,
+ *      changed meanwhile, rewrite rejected, failed) with the log note. "Undo this run" restores the previous answers and
+ *      comments (POST /import/jobs/{jobId}/undo). The page reloads when the dialog is closed after a change.
+ * Texts: GX.t('assessmentImport.<key>', 'English fallback') -> bundle keys js.assessmentImport.*
  */
 (function () {
     'use strict';
 
     var GX = window.GX = window.GX || {};
     var ui = GX.assessmentUi = GX.assessmentUi || {};
-    var maturityAnswers = [];   // [{id, name, rating}] sorted by rating
-    var currentJob = null;      // { id, timer, failures }
+    var currentJob = null;      // { aid, id, kind, timer, failures }
+    var lastResult = null;      // last job body that carried a result list
+    var webInfo = null;
+    var changed = false;        // answers or comments were written or restored: reload when the dialog closes
     var POLL_MS = 800;
 
     function byId(id) { return document.getElementById(id); }
@@ -32,23 +39,36 @@
         el.classList.toggle('is-success', tone === 'success');
     }
 
+    function dialog() { return byId('assessment-import-dialog'); }
+
+    function maxFiles() {
+        var d = dialog();
+        var n = d ? parseInt(d.getAttribute('data-max-files'), 10) : NaN;
+        return isNaN(n) ? 10 : n;
+    }
+
     function showStep(name) {
         byId('import-step-upload').hidden = name !== 'upload';
+        var web = byId('import-step-web');
+        if (web) web.hidden = name !== 'web';
         byId('import-step-progress').hidden = name !== 'progress';
         byId('import-step-review').hidden = name !== 'review';
         byId('import-step-result').hidden = name !== 'result';
-        byId('import-apply-btn').hidden = name !== 'review';
+        byId('import-undo-btn').hidden = !(name === 'review' && lastResult && lastResult.canUndo);
     }
 
     function openImport() {
         stopPolling();
+        lastResult = null;
+        changed = false;
         showStep('upload');
-        byId('import-proposals-body').innerHTML = '';
+        byId('import-results-body').innerHTML = '';
         byId('import-summary').textContent = '';
         setStatus('');
         byId('import-analyze-btn').disabled = false;
         var file = byId('import-file-input');
         if (file) file.value = '';
+        loadWebInfo();
         ui.openDialog('assessment-import-dialog');
     }
 
@@ -66,6 +86,85 @@
         });
     }
 
+    function base(aid) { return '/assessment/' + encodeURIComponent(aid) + '/import'; }
+
+    /* --------------------------------------------------------- "Check internet" availability */
+    function loadWebInfo() {
+        var button = byId('import-web-btn');
+        var reason = byId('import-web-reason');
+        if (!button) return;
+        webInfo = null;
+        button.disabled = true;
+        reason.hidden = false;
+        reason.textContent = t('web.checking', 'Checking whether the AI provider supports web search…');
+        GX.fetch(base(window.assessmentId) + '/web/info', { headers: { 'Accept': 'application/json' } })
+            .then(readJson).then(function (res) {
+                if (!res.ok) {
+                    reason.textContent = t('web.unavailable', 'Check internet is not available: {0}', [errorText(res.body, res.status)]);
+                    return;
+                }
+                webInfo = res.body;
+                if (webInfo.supported && webInfo.open !== false) {
+                    button.disabled = false;
+                    reason.hidden = true;
+                    reason.textContent = '';
+                } else {
+                    reason.textContent = t('web.unavailable', 'Check internet is not available: {0}',
+                        [webInfo.reason || t('web.unavailableGeneric', 'Check internet is not available.')]);
+                }
+            }).catch(function () {
+                reason.textContent = t('web.unavailableGeneric', 'Check internet is not available.');
+            });
+    }
+
+    function openWebStep() {
+        if (!webInfo || !webInfo.supported) return;
+        var notSet = t('web.notSet', '(not set)');
+        var orgUnit = byId('import-web-orgunit');
+        var name = byId('import-web-name');
+        byId('import-web-orgunit-value').textContent = webInfo.orgUnit || notSet;
+        byId('import-web-name-value').textContent = webInfo.assessmentName || notSet;
+        orgUnit.disabled = !webInfo.orgUnit;
+        orgUnit.checked = !!webInfo.orgUnit;
+        name.disabled = !webInfo.assessmentName;
+        name.checked = false;
+        var text = byId('import-web-text');
+        text.value = '';
+        text.maxLength = webInfo.freeTextMax || 200;
+        setStatus('');
+        showStep('web');
+        (orgUnit.disabled ? text : orgUnit).focus();
+    }
+
+    function startWeb(event) {
+        event.preventDefault();
+        var useOrgUnit = byId('import-web-orgunit').checked;
+        var useName = byId('import-web-name').checked;
+        var freeText = byId('import-web-text').value.trim();
+        if (!useOrgUnit && !useName && !freeText) {
+            setStatus(t('web.noSubject', 'Choose at least one attribute or enter a search term.'), 'error');
+            return;
+        }
+        var start = byId('import-web-start');
+        start.disabled = true;
+        setStatus(t('web.starting', 'Starting the search…'));
+        GX.fetch(base(window.assessmentId) + '/web', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ useOrgUnit: useOrgUnit, useAssessmentName: useName, freeText: freeText })
+        }).then(readJson).then(function (res) {
+            start.disabled = false;
+            if (!res.ok) {
+                setStatus(errorText(res.body, res.status), 'error');
+                return;
+            }
+            startPolling(window.assessmentId, res.body.jobId, 'WEB', res.body.totalControls || 0, []);
+        }).catch(function (err) {
+            start.disabled = false;
+            setStatus(t('failed', 'Failed: {0}', [err && err.message ? err.message : err]), 'error');
+        });
+    }
+
     /* ------------------------------------------------------------- upload */
     function runImport() {
         var input = byId('import-file-input');
@@ -73,7 +172,11 @@
             setStatus(t('chooseFile', 'Please choose a file first.'), 'error');
             return;
         }
-        var file = input.files[0];
+        var files = Array.prototype.slice.call(input.files);
+        if (files.length > maxFiles()) {
+            setStatus(t('tooMany', 'Please choose at most {0} files.', [maxFiles()]), 'error');
+            return;
+        }
         var aid = window.assessmentId;
         if (!aid) {
             setStatus(t('missingId', 'Missing assessment id.'), 'error');
@@ -81,11 +184,13 @@
         }
 
         var fd = new FormData();
-        fd.append('file', file);
-        setStatus(t('reading', 'Reading and analyzing "{0}"…', [file.name]));
+        files.forEach(function (file) { fd.append('file', file); });
+        setStatus(files.length === 1
+            ? t('reading', 'Reading and analyzing "{0}"…', [files[0].name])
+            : t('reading.many', 'Analysing {0} documents…', [files.length]));
         byId('import-analyze-btn').disabled = true;
 
-        GX.fetch('/assessment/' + encodeURIComponent(aid) + '/import/upload', { method: 'POST', body: fd, headers: { 'Accept': 'application/json' } })
+        GX.fetch(base(aid) + '/upload', { method: 'POST', body: fd, headers: { 'Accept': 'application/json' } })
             .then(readJson).then(function (res) {
                 if (!res.ok) {
                     byId('import-analyze-btn').disabled = false;
@@ -98,7 +203,7 @@
                     showDirectApplyResult(res.body);
                     return;
                 }
-                startPolling(aid, res.body.jobId, file.name, res.body.totalControls || 0);
+                startPolling(aid, res.body.jobId, 'DOCUMENTS', res.body.totalControls || 0, res.body.files || []);
             }).catch(function (err) {
                 byId('import-analyze-btn').disabled = false;
                 setStatus(t('uploadFailed', 'Upload failed: {0}', [err && err.message ? err.message : err]), 'error');
@@ -125,18 +230,24 @@
         currentJob = null;
     }
 
-    function startPolling(aid, jobId, fileName, total) {
+    function startPolling(aid, jobId, kind, total, fileNames) {
         stopPolling();
-        currentJob = { aid: aid, id: jobId, fileName: fileName, total: total, timer: null, failures: 0 };
+        currentJob = { aid: aid, id: jobId, kind: kind, total: total, timer: null, failures: 0 };
+        lastResult = null;
         showStep('progress');
         byId('import-cancel-btn').disabled = false;
-        setStatus(t('reading', 'Reading and analyzing "{0}"…', [fileName]));
-        updateProgress({ state: 'EXTRACTING', totalControls: total, controlsDone: 0 });
+        setStatus(kind === 'WEB' ? t('web.searching', 'Searching the internet and updating the answers…')
+            : (fileNames.length === 1 ? t('reading', 'Reading and analyzing "{0}"…', [fileNames[0]])
+                : t('reading.many', 'Analysing {0} documents…', [fileNames.length])));
+        updateProgress({
+            state: 'QUEUED', percent: 0, kind: kind,
+            files: fileNames.map(function (name) { return { name: name, state: 'QUEUED', done: 0, total: total }; })
+        });
         poll(currentJob);
     }
 
     function poll(job) {
-        GX.fetch('/assessment/' + encodeURIComponent(job.aid) + '/import/jobs/' + encodeURIComponent(job.id), { headers: { 'Accept': 'application/json' } })
+        GX.fetch(base(job.aid) + '/jobs/' + encodeURIComponent(job.id), { headers: { 'Accept': 'application/json' } })
             .then(readJson).then(function (res) {
                 if (currentJob !== job) return;
                 if (!res.ok) {
@@ -145,9 +256,9 @@
                 }
                 job.failures = 0;
                 var state = res.body.state;
-                if (state === 'DONE') return showReview(res.body);
+                if (state === 'DONE') return showResult(res.body);
                 if (state === 'FAILED') return jobFailed(res.body);
-                if (state === 'CANCELLED') return jobCancelled();
+                if (state === 'CANCELLED') return res.body.results ? showResult(res.body) : jobCancelled();
                 updateProgress(res.body);
                 job.timer = setTimeout(function () { poll(job); }, POLL_MS);
             }).catch(function () {
@@ -161,42 +272,60 @@
         job.timer = setTimeout(function () { poll(job); }, POLL_MS * 2);
     }
 
-    function jobLost() {
+    function backToUpload(message, tone) {
         stopPolling();
         showStep('upload');
         byId('import-analyze-btn').disabled = false;
-        setStatus(t('jobLost', 'The analysis could not be followed any more. Please upload the document again.'), 'error');
+        setStatus(message, tone);
+        loadWebInfo();
+    }
+
+    function jobLost() {
+        backToUpload(t('jobLost', 'The run could not be followed any more. Please start it again.'), 'error');
     }
 
     function jobFailed(body) {
-        stopPolling();
-        showStep('upload');
-        byId('import-analyze-btn').disabled = false;
-        setStatus(t('failed', 'Failed: {0}', [errorText(body, 0)]), 'error');
+        backToUpload(t('failed', 'Failed: {0}', [errorText(body, 0)]), 'error');
     }
 
     function jobCancelled() {
-        stopPolling();
-        showStep('upload');
-        byId('import-analyze-btn').disabled = false;
-        setStatus(t('cancelled', 'Analysis cancelled.'));
+        backToUpload(t('cancelled', 'Run cancelled.'));
+    }
+
+    function fileText(file) {
+        var state = file.state || 'QUEUED';
+        if (state === 'ANALYSING') return t('file.ANALYSING', 'Analysing: {0} of {1} controls', [file.done || 0, file.total || 0]);
+        if (state === 'FAILED') return t('file.FAILED', 'Failed: {0}', [file.error || t('unknownError', 'unknown error')]);
+        return t('file.' + state, state);
     }
 
     function updateProgress(body) {
-        var total = body.totalControls || (currentJob ? currentJob.total : 0);
-        var done = body.controlsDone || 0;
-        var percent = total > 0 ? Math.min(100, Math.round(100 * done / total)) : 0;
+        var percent = Math.max(0, Math.min(100, body.percent || 0));
         byId('import-progress-bar').style.width = percent + '%';
         byId('import-progress-value').textContent = percent + '%';
         byId('import-progress-track').setAttribute('aria-valuenow', String(percent));
+
+        var list = byId('import-files');
+        var files = body.files || [];
+        list.hidden = files.length === 0;
+        list.innerHTML = '';
+        files.forEach(function (file) {
+            var li = document.createElement('li');
+            var name = document.createElement('span');
+            name.textContent = file.name;
+            var state = document.createElement('span');
+            state.className = 'gx-hint';
+            state.textContent = fileText(file);
+            li.appendChild(name);
+            li.appendChild(state);
+            list.appendChild(li);
+        });
+
         var detail = byId('import-progress-detail');
-        if (body.state === 'EXTRACTING' || (body.state === 'QUEUED')) {
-            detail.textContent = t('progress.extracting', 'Reading the document…');
-        } else {
-            var text = t('progress.detail', '{0} of {1} controls analysed', [done, total]);
-            if (body.controlsFailed) text += ' · ' + t('progress.failed', '{0} failed', [body.controlsFailed]);
-            detail.textContent = text;
-        }
+        if (body.state === 'COMPILING') detail.textContent = t('progress.compiling', 'Comparing the findings with the current answers and comments…');
+        else if (body.state === 'SEARCHING') detail.textContent = t('web.searching', 'Searching the internet and updating the answers…');
+        else if (body.state === 'EXTRACTING' || body.state === 'QUEUED') detail.textContent = t('progress.extracting', 'Reading the document…');
+        else detail.textContent = t('progress.percent', '{0}% done', [percent]);
     }
 
     function cancelJob() {
@@ -204,75 +333,78 @@
         if (!job) return;
         byId('import-cancel-btn').disabled = true;
         setStatus(t('cancelling', 'Cancelling…'));
-        GX.fetch('/assessment/' + encodeURIComponent(job.aid) + '/import/jobs/' + encodeURIComponent(job.id) + '/cancel', { method: 'POST', headers: { 'Accept': 'application/json' } })
+        GX.fetch(base(job.aid) + '/jobs/' + encodeURIComponent(job.id) + '/cancel', { method: 'POST', headers: { 'Accept': 'application/json' } })
             .catch(function () { /* the next poll reports the state */ });
     }
 
-    /* ------------------------------------------------------ review */
+    /* ------------------------------------------------------ result list */
     var STATUS_VIEW = {
-        ANSWERED_HIGH: { tone: 'success', key: 'status.high', fallback: 'High confidence' },
-        ANSWERED_LOW: { tone: 'warning', key: 'status.low', fallback: 'Low confidence' },
-        COMMENT_ONLY: { tone: 'info', key: 'status.commentOnly', fallback: 'Comment only' },
-        NOT_COVERED: { tone: 'neutral', key: 'status.notCovered', fallback: 'Not covered' },
-        FAILED: { tone: 'danger', key: 'status.failed', fallback: 'Failed' }
+        UNCHANGED: 'neutral',
+        ANSWER_CHANGED: 'success',
+        COMMENT_UPDATED: 'info',
+        CONFLICT: 'warning',
+        SKIPPED: 'neutral',
+        CHANGED_MEANWHILE: 'warning',
+        REWRITE_REJECTED: 'danger',
+        FAILED: 'danger'
     };
+    var ATTENTION = { CONFLICT: 1, CHANGED_MEANWHILE: 1, REWRITE_REJECTED: 1, FAILED: 1 };
 
     function number(value) {
         try { return new Intl.NumberFormat(document.documentElement.lang || undefined).format(value); } catch (e) { return String(value); }
     }
 
-    function showReview(body) {
+    function showResult(body) {
         stopPolling();
-        maturityAnswers = body.maturityAnswers || [];
-        renderNotices(body.notices || []);
-        renderReport(body.summary || {});
-        renderProposals(body.proposals || []);
+        lastResult = body;
+        var summary = body.summary || {};
+        if ((summary.written || 0) > 0) changed = true;
+        renderNotices(body);
+        byId('import-web-notice').hidden = body.kind !== 'WEB';
+        renderReport(summary, body);
+        renderResults(body.results || []);
         byId('import-filter').value = 'all';
-        byId('import-overwrite').checked = false;
         applyFilter();
-        refreshExistingHints();
+        byId('import-undo-hint').hidden = !body.canUndo;
         showStep('review');
-        setStatus('');
+        setStatus(body.cancelled ? t('result.cancelled', 'The run was cancelled. The controls listed as changed were written; you can undo them.')
+            : t('result.finished', 'Run finished: {0} control(s) changed.', [summary.written || 0]), 'success');
+        var heading = byId('import-report-title');
+        heading.tabIndex = -1;
+        heading.focus();
     }
 
-    function renderNotices(notices) {
+    function renderNotices(body) {
         var box = byId('import-notices');
         box.innerHTML = '';
-        notices.forEach(function (notice) {
+        (body.notices || []).forEach(function (notice) {
             var alert = document.createElement('div');
             alert.className = 'gx-alert gx-alert--warning';
             alert.setAttribute('role', 'status');
-            var body = document.createElement('div');
-            body.className = 'gx-alert__body';
-            body.textContent = notice.message;
-            alert.appendChild(body);
+            var text = document.createElement('div');
+            text.className = 'gx-alert__body';
+            text.textContent = notice.message;
+            alert.appendChild(text);
             box.appendChild(alert);
         });
-        box.hidden = notices.length === 0;
+        box.hidden = !(body.notices && body.notices.length);
     }
 
-    function renderReport(s) {
-        function set(id, value) { byId(id).textContent = value; }
-        set('import-rep-total', number(s.total || 0));
-        set('import-rep-high', number(s.answeredHigh || 0));
-        set('import-rep-low', number(s.answeredLow || 0));
-        set('import-rep-comment', number(s.commentOnly || 0));
-        set('import-rep-notcovered', number(s.notCovered || 0));
-        set('import-rep-failed', number(s.failed || 0));
-        set('import-rep-withresult', t('report.percent', '{0} ({1}%)', [number((s.answeredHigh || 0) + (s.answeredLow || 0) + (s.commentOnly || 0)), s.withResultPercent || 0]));
-        var analysed = s.pages > 0
-            ? t('report.analysedPages', '{0} characters, {1} pages ({2}%)', [number(s.analysedChars || 0), s.pages, s.analysedPercent || 0])
-            : t('report.analysedChars', '{0} characters ({1}%)', [number(s.analysedChars || 0), s.analysedPercent || 0]);
-        set('import-rep-analysed', analysed);
-        byId('import-summary').textContent = t('reviewSummary', '{0} control(s): {1} answered, {2} comment only, {3} not covered, {4} failed',
-            [number(s.total || 0), number((s.answeredHigh || 0) + (s.answeredLow || 0)), number(s.commentOnly || 0), number(s.notCovered || 0), number(s.failed || 0)]);
-    }
-
-    function cell(content, className) {
-        var td = document.createElement('td');
-        if (className) td.className = className;
-        if (content) td.appendChild(content);
-        return td;
+    function renderReport(s, body) {
+        function set(id, value) { byId(id).textContent = number(value || 0); }
+        set('import-rep-total', s.total);
+        set('import-rep-answer', s.answerChanged);
+        set('import-rep-comment', s.commentUpdated);
+        set('import-rep-conflict', s.conflict);
+        set('import-rep-unchanged', s.unchanged);
+        set('import-rep-skipped', s.skipped);
+        set('import-rep-meanwhile', s.changedMeanwhile);
+        set('import-rep-rejected', s.rewriteRejected);
+        set('import-rep-failed', s.failed);
+        set('import-rep-sources', body.sourcesUsed);
+        var attention = (s.conflict || 0) + (s.changedMeanwhile || 0) + (s.rewriteRejected || 0) + (s.failed || 0);
+        byId('import-summary').textContent = t('result.summary', '{0} control(s): {1} answer(s) changed, {2} comment(s) updated, {3} unchanged, {4} need attention',
+            [number(s.total || 0), number(s.answerChanged || 0), number(s.commentUpdated || 0), number((s.unchanged || 0) + (s.skipped || 0)), number(attention)]);
     }
 
     function textDiv(className, text) {
@@ -282,128 +414,58 @@
         return div;
     }
 
-    function renderProposals(proposals) {
-        var tbody = byId('import-proposals-body');
-        tbody.innerHTML = '';
-        proposals.forEach(function (p) {
-            var view = STATUS_VIEW[p.status] || STATUS_VIEW.NOT_COVERED;
-            var tr = document.createElement('tr');
-            tr.dataset.controlId = p.controlId;
-            tr.dataset.status = p.status;
-            tr.dataset.quote = p.quoteStatus || 'NONE';
-            tr.dataset.hasExistingAnswer = p.existingAnswerId ? '1' : '';
-            tr.dataset.hasExistingComment = p.existingComment ? '1' : '';
-            var label = p.controlName || p.controlReference || '';
-
-            // Only high confidence answers are pre-selected; low confidence, comment-only and not-covered rows are the reviewer's choice
-            var check = document.createElement('input');
-            check.type = 'checkbox';
-            check.className = 'import-row-check';
-            check.checked = p.status === 'ANSWERED_HIGH';
-            check.disabled = p.status === 'FAILED';
-            check.setAttribute('aria-label', t('acceptRow', 'Accept {0}', [label]));
-
-            var source = document.createElement('div');
-            var badge = document.createElement('span');
-            badge.className = 'gx-badge gx-badge--plain gx-badge--' + view.tone;
-            badge.textContent = t(view.key, view.fallback);
-            source.appendChild(badge);
-            if (typeof p.confidence === 'number' && p.status !== 'FAILED') {
-                source.appendChild(textDiv('gx-hint', t('confidence', 'Confidence {0}%', [Math.round(p.confidence * 100)])));
-            }
-
-            var control = document.createElement('div');
-            control.appendChild(textDiv('gx-table__primary', p.controlReference || ''));
-            control.appendChild(textDiv('', p.controlName || ''));
-
-            // First option = no answer, selected when nothing was proposed so that an existing answer is not overwritten
-            var answerCell = document.createElement('div');
-            var select = document.createElement('select');
-            select.className = 'gx-select import-row-answer';
-            select.setAttribute('aria-label', t('answerFor', 'Answer for {0}', [label]));
-            var none = document.createElement('option');
-            none.value = '';
-            none.textContent = t('notAnswered', '— not answered —');
-            none.selected = p.proposedAnswerId === null || p.proposedAnswerId === undefined;
-            select.appendChild(none);
-            maturityAnswers.forEach(function (a) {
-                var opt = document.createElement('option');
-                opt.value = a.id;
-                opt.textContent = a.name + ' (' + a.rating + '%)';
-                opt.selected = a.id === p.proposedAnswerId;
-                select.appendChild(opt);
-            });
-            select.disabled = p.status === 'FAILED';
-            answerCell.appendChild(select);
-            if (p.existingAnswerId) {
-                var existing = textDiv('gx-hint import-existing-answer', '');
-                existing.dataset.name = p.existingAnswerName || '';
-                answerCell.appendChild(existing);
-            }
-
-            var commentCell = document.createElement('div');
-            var textarea = document.createElement('textarea');
-            textarea.className = 'gx-textarea import-row-comment';
-            textarea.rows = 3;
-            textarea.value = p.comment || '';
-            textarea.disabled = p.status === 'FAILED';
-            textarea.setAttribute('aria-label', t('commentFor', 'Comment for {0}', [label]));
-            commentCell.appendChild(textarea);
-            if (p.status === 'FAILED') {
-                commentCell.appendChild(textDiv('gx-hint is-error', t('failedReason', 'Analysis failed: {0}', [p.failureReason || t('unknownError', 'unknown error')])));
-            }
-            if (p.evidence) {
-                var details = document.createElement('details');
-                details.className = 'gx-import__evidence';
-                var summary = document.createElement('summary');
-                summary.textContent = t('evidence', 'Evidence');
-                details.appendChild(summary);
-                details.appendChild(textDiv('gx-hint', p.evidence));
-                commentCell.appendChild(details);
-            }
-            if (p.quoteStatus === 'UNVERIFIED') {
-                commentCell.appendChild(textDiv('gx-hint is-error', t('quoteUnverified', 'The quote the AI gave was not found in the document and was removed. Please check the statement.')));
-            }
-            if (p.existingComment) {
-                var existingComment = textDiv('gx-hint import-existing-comment', '');
-                commentCell.appendChild(existingComment);
-            }
-
-            tr.appendChild(cell(check, 'gx-ad-checkcol'));
-            tr.appendChild(cell(source));
-            tr.appendChild(cell(control));
-            tr.appendChild(cell(answerCell));
-            tr.appendChild(cell(commentCell));
-            tbody.appendChild(tr);
-        });
+    function cell(content) {
+        var td = document.createElement('td');
+        if (content) td.appendChild(content);
+        return td;
     }
 
-    /* "What would an apply replace": follows the "Replace existing" switch */
-    function refreshExistingHints() {
-        var overwrite = byId('import-overwrite').checked;
-        byId('import-proposals-body').querySelectorAll('tr').forEach(function (tr) {
-            var answerHint = tr.querySelector('.import-existing-answer');
-            if (answerHint) {
-                answerHint.textContent = overwrite
-                    ? t('existing.replace', 'Replaces the existing answer ({0}).', [answerHint.dataset.name])
-                    : t('existing.kept', 'The existing answer ({0}) is kept.', [answerHint.dataset.name]);
+    function renderResults(results) {
+        var tbody = byId('import-results-body');
+        tbody.innerHTML = '';
+        results.forEach(function (r) {
+            var tr = document.createElement('tr');
+            tr.dataset.controlId = r.controlId;
+            tr.dataset.status = r.status;
+            tr.dataset.written = r.written ? '1' : '';
+
+            var control = document.createElement('div');
+            control.appendChild(textDiv('gx-table__primary', r.controlReference || ''));
+            control.appendChild(textDiv('', r.controlName || ''));
+
+            var result = document.createElement('div');
+            var badge = document.createElement('span');
+            badge.className = 'gx-badge gx-badge--plain gx-badge--' + (STATUS_VIEW[r.status] || 'neutral');
+            badge.textContent = t('status.' + r.status, r.status);
+            result.appendChild(badge);
+            if (r.restored === true) result.appendChild(textDiv('gx-hint', t('result.restored', 'Restored')));
+            else if (r.restored === false) result.appendChild(textDiv('gx-hint is-error', t('result.notRestored', 'Not restored (edited since)')));
+
+            var answer = document.createElement('div');
+            if (r.status === 'ANSWER_CHANGED') {
+                answer.textContent = t('result.answer', '{0} → {1}', [r.oldAnswerName || t('result.noAnswer', 'none'), r.newAnswerName || '']);
+            } else if (r.status !== 'SKIPPED') {
+                answer.textContent = t('result.answerKept', 'Answer unchanged');
             }
-            var commentHint = tr.querySelector('.import-existing-comment');
-            if (commentHint) {
-                commentHint.textContent = overwrite
-                    ? t('existingComment.replace', 'Replaces the existing comment.')
-                    : t('existingComment.kept', 'The existing comment is kept.');
-            }
+
+            var note = document.createElement('div');
+            if (r.logNote) note.appendChild(textDiv('gx-import__note', r.logNote));
+            if (r.reason) note.appendChild(textDiv('gx-hint', t('reason.' + r.reason, r.reason)));
+
+            tr.appendChild(cell(control));
+            tr.appendChild(cell(result));
+            tr.appendChild(cell(answer));
+            tr.appendChild(cell(note));
+            tbody.appendChild(tr);
         });
     }
 
     function matchesFilter(tr, filter) {
         var status = tr.dataset.status;
         switch (filter) {
-            case 'review': return status === 'ANSWERED_LOW' || tr.dataset.quote === 'UNVERIFIED';
-            case 'commentOnly': return status === 'COMMENT_ONLY';
-            case 'notCovered': return status === 'NOT_COVERED';
-            case 'failed': return status === 'FAILED';
+            case 'changed': return tr.dataset.written === '1';
+            case 'attention': return !!ATTENTION[status];
+            case 'unchanged': return status === 'UNCHANGED' || status === 'SKIPPED';
             default: return true;
         }
     }
@@ -411,7 +473,7 @@
     function applyFilter() {
         var filter = byId('import-filter').value;
         var visible = 0;
-        byId('import-proposals-body').querySelectorAll('tr').forEach(function (tr) {
+        byId('import-results-body').querySelectorAll('tr').forEach(function (tr) {
             var show = matchesFilter(tr, filter);
             tr.hidden = !show;
             if (show) visible++;
@@ -419,87 +481,67 @@
         byId('import-filter-empty').hidden = visible !== 0;
     }
 
-    var GROUP_STATUS = { high: 'ANSWERED_HIGH', low: 'ANSWERED_LOW', commentOnly: 'COMMENT_ONLY', notCovered: 'NOT_COVERED' };
-
-    /** Select all rows of one confidence group (toggles: when all are selected already they are cleared); "none" clears everything. */
-    function selectGroup(group) {
-        var rows = Array.prototype.slice.call(byId('import-proposals-body').querySelectorAll('tr'));
-        if (group === 'none') {
-            rows.forEach(function (tr) { tr.querySelector('.import-row-check').checked = false; });
-            return;
-        }
-        var members = rows.filter(function (tr) { return tr.dataset.status === GROUP_STATUS[group] && !tr.querySelector('.import-row-check').disabled; });
-        var allOn = members.length > 0 && members.every(function (tr) { return tr.querySelector('.import-row-check').checked; });
-        members.forEach(function (tr) { tr.querySelector('.import-row-check').checked = !allOn; });
-    }
-
-    function applyImport() {
-        var aid = window.assessmentId;
-        if (!aid) return;
-
-        var items = [];
-        byId('import-proposals-body').querySelectorAll('tr').forEach(function (tr) {
-            var cb = tr.querySelector('.import-row-check');
-            if (!cb || !cb.checked) return;
-            var sel = tr.querySelector('.import-row-answer');
-            var cmt = tr.querySelector('.import-row-comment');
-            var raw = sel ? sel.value : '';
-            var ansId = (raw === '' || raw === null) ? null : parseInt(raw, 10);
-            if (isNaN(ansId)) ansId = null;
-            items.push({ controlId: parseInt(tr.dataset.controlId, 10), answerId: ansId, comment: cmt ? cmt.value : '' });
-        });
-
-        if (items.length === 0) {
-            setStatus(t('nothingSelected', 'Nothing selected to apply.'), 'error');
-            return;
-        }
-
-        var applyBtn = byId('import-apply-btn');
-        applyBtn.disabled = true;
-        setStatus(t('applyingItems', 'Applying {0} item(s)…', [items.length]));
-
-        GX.fetch('/assessment/' + encodeURIComponent(aid) + '/import/apply', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-            body: JSON.stringify({ overwrite: byId('import-overwrite').checked, items: items })
-        }).then(readJson).then(function (res) {
-            applyBtn.disabled = false;
-            if (!res.ok) {
-                setStatus(t('applyFailed', 'Apply failed: {0}', [errorText(res.body, res.status)]), 'error');
-                return;
-            }
-            setStatus(t('appliedSummary', 'Applied {0} answer(s) and {1} comment(s); {2} left unchanged. Reloading…',
-                [res.body.written || 0, res.body.comments || 0, (res.body.kept || 0) + (res.body.skipped || 0)]), 'success');
-            setTimeout(function () { window.location.reload(); }, 800);
-        }).catch(function (err) {
-            applyBtn.disabled = false;
-            setStatus(t('applyFailed', 'Apply failed: {0}', [err && err.message ? err.message : err]), 'error');
+    /* ------------------------------------------------------------ undo */
+    function undoRun() {
+        var result = lastResult;
+        if (!result || !result.canUndo || !window.assessmentId) return;
+        var count = (result.summary && result.summary.written) || 0;
+        GX.confirm({
+            title: t('undo.title', 'Undo this run?'),
+            message: t('undo.message', 'The previous answers and comments of the {0} control(s) this run changed will be restored. Controls that were edited since stay as they are.', [count]),
+            confirmLabel: t('undo.confirm', 'Undo run'),
+            danger: true
+        }).then(function (yes) {
+            if (!yes) return;
+            var button = byId('import-undo-btn');
+            button.disabled = true;
+            GX.fetch(base(window.assessmentId) + '/jobs/' + encodeURIComponent(result.jobId) + '/undo', { method: 'POST', headers: { 'Accept': 'application/json' } })
+                .then(readJson).then(function (res) {
+                    button.disabled = false;
+                    if (!res.ok) {
+                        setStatus(t('undo.failed', 'Undo failed: {0}', [errorText(res.body, res.status)]), 'error');
+                        return;
+                    }
+                    changed = true;
+                    lastResult = res.body;
+                    renderResults(res.body.results || []);
+                    applyFilter();
+                    byId('import-undo-btn').hidden = true;
+                    byId('import-undo-hint').hidden = true;
+                    setStatus(t('undo.done', 'Restored {0} control(s); {1} not restored because they were edited since; {2} failed.',
+                        [res.body.restored || 0, res.body.skipped || 0, res.body.failed || 0]), 'success');
+                }).catch(function (err) {
+                    button.disabled = false;
+                    setStatus(t('undo.failed', 'Undo failed: {0}', [err && err.message ? err.message : err]), 'error');
+                });
         });
     }
 
-    function bind(id, handler) {
+    function bind(id, event, handler) {
         var el = byId(id);
-        if (el) el.addEventListener('click', handler);
+        if (el) el.addEventListener(event, handler);
     }
 
     document.addEventListener('DOMContentLoaded', function () {
-        bind('assessment-import-btn', openImport);
-        bind('import-analyze-btn', runImport);
-        bind('import-cancel-btn', cancelJob);
-        bind('import-apply-btn', applyImport);
-        var filter = byId('import-filter');
-        if (filter) filter.addEventListener('change', applyFilter);
-        var overwrite = byId('import-overwrite');
-        if (overwrite) overwrite.addEventListener('change', refreshExistingHints);
-        Array.prototype.forEach.call(document.querySelectorAll('[data-import-select]'), function (button) {
-            button.addEventListener('click', function () { selectGroup(button.getAttribute('data-import-select')); });
-        });
-        // Closing the dialog while an analysis runs cancels it (the AI quota is not wasted on a result nobody sees)
-        var dialog = byId('assessment-import-dialog');
-        if (dialog) dialog.addEventListener('close', function () {
+        bind('assessment-import-btn', 'click', openImport);
+        bind('import-analyze-btn', 'click', runImport);
+        bind('import-cancel-btn', 'click', cancelJob);
+        bind('import-undo-btn', 'click', undoRun);
+        bind('import-web-btn', 'click', openWebStep);
+        bind('import-step-web', 'submit', startWeb);
+        bind('import-web-back', 'click', function () { setStatus(''); showStep('upload'); byId('import-web-btn').focus(); });
+        bind('import-filter', 'change', applyFilter);
+        // Closing the dialog while a run is active cancels it (the AI quota is not wasted on a result nobody sees);
+        // after changes the page is reloaded so that the answers and comments are shown
+        var d = dialog();
+        if (d) d.addEventListener('close', function () {
             if (currentJob) {
                 cancelJob();
                 stopPolling();
+            }
+            if (changed) {
+                changed = false;
+                window.location.reload();
             }
         });
     });

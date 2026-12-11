@@ -20,10 +20,15 @@ and information security managers under **Security Framework > Security processe
   feedback created. For status changes you can restrict *from* and *to* statuses (empty = every change).
   *Assessment created* fires once for every new assessment (create form, or one per organisation unit of a campaign); *qualified
   feedback created* fires when a rating is stored for the first time, not when it is changed or removed.
-- **Condition** - up to 20 rules (status, catalog, organisation unit, answered share, task due in days) combined with AND / OR.
+- **Condition** - up to 20 rules (status, catalog, organisation unit, answered share, **criticality and the CIA levels** of the assessment
+  (*Low* to *Critical*; only for catalogs with CIA enabled, a level that is not set never matches, use *is one of* for "High or higher"),
+  task status, task due in days) combined with AND / OR.
   Connect the **true** and the **false** branch to the next steps. There is no free-form expression.
 - **Action** - send an e-mail, create a task, change the status of an assessment, change the status of a task. Texts can use
-  placeholders such as `{assessment.name}` or `{task.link}`; the placeholder picker inserts them. Recipients, assignees and targets
+  placeholders such as `{assessment.name}` or `{task.link}`; the placeholder picker inserts them. Besides the name, link, status,
+  catalog and organisation unit of the assessment there are `{assessment.id}` (the ID shown in the top bar of the assessment),
+  `{assessment.directLink}` (the absolute external link; empty when there is none, it has expired or the *External access URL* is not
+  configured) and `{trigger.note}` (the note of the status change, for example the reason of a return for rework). Recipients, assignees and targets
   are chosen from lists or taken from the event ("creator of the assessment", "team leader of the organisation unit" ...). A task can
   optionally name its *creator* (default: the process owner); if that user does not exist for the event, the step is skipped.
 - **AI decision** - the AI receives the data you select and one instruction, and may only choose one of the outcomes you allow. It
@@ -75,6 +80,18 @@ created *inactive* and must be activated by an administrator (a warning is logge
 not created again. Replacing the task title or description in the editor turns the text into a fixed one (no longer translated).
 Note: with `app.process.enabled=false`, the kill switch or a deactivated process, no review task is created any more.
 
+## The process "Assessment returned for rework"
+
+Every installation also gets this process once (same rules as above: created once, active and owned by the first administrator, or
+inactive without one; it can be changed, deactivated or deleted and does not come back). Trigger: an assessment goes from **In review**
+back to **Open** (the action *Return for rework* or the *Change status* dialog). Action: one e-mail to every external and every
+internal interviewee of the assessment with the subject "Please revise: *name* (ID *n*)" and a text with the note of the reviewer, the
+name of the reviewer and the direct link. Every recipient gets the text in his or her language (default language for external
+interviewees and users without a stored language); replacing the subject or text in the editor turns it into a fixed text. Without a
+valid direct link (none, expired, or no *External access URL* configured) the link line stays empty - use *Extend the direct link* in the
+return dialog. With the process or the process feature switched off, the status still changes and the note is still shown in the
+application, but **nobody is mailed**. The process "Assessment ready for review" is not changed by this.
+
 ## Safety nets
 
 - **Kill switch:** Administration > General > *Stop all security processes* stops new runs, queued runs and resumed approvals at once.
@@ -84,4 +101,5 @@ Note: with `app.process.enabled=false`, the kill switch or a deactivated process
   `app.process.run-timeout-seconds`.
 - **Retention:** runs older than `app.process.run-retention-days` are deleted nightly.
 - E-mails go only to the users, roles and external interviewees named in the process and respect the allowed recipient domain of the e-mail settings.
-  E-mail texts are not translated per recipient; the text you write is sent as written.
+  E-mail texts are not translated per recipient; the text you write is sent as written (the seeded process "Assessment returned for rework"
+  ships texts in the five languages until you edit them).

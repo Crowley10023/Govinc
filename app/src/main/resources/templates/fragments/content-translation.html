@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  Content translation (CR-008 point 5): the notice with the "Show original" toggle of pages that show catalog content,
+  and the "Translate" action of an interviewee comment. Behaviour: static/ui/content-translation.js
+  (elements with data-gx-original, [data-gx-tr-toggle], [data-gx-translate-comment]).
+-->
+
+<!-- Shown only when the content of the catalog is shown in a language other than its source language. -->
+<div th:fragment="banner(catalog)" th:if="${@content.active(catalog)}" class="gx-alert gx-alert--info gx-tr-banner" role="status" data-gx-tr-banner>
+    <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-globe"/></svg>
+    <div class="gx-alert__body">
+        <span class="gx-badge gx-badge--neutral" th:text="#{contentTranslation.badge}">Machine translated</span>
+        <span th:text="#{contentTranslation.banner.text}">Texts of the questionnaire are shown in your language where a machine translation exists; texts without one are shown in the original language.</span>
+    </div>
+    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-gx-tr-toggle aria-pressed="false"
+            th:data-label-original="#{contentTranslation.showOriginal}" th:data-label-translated="#{contentTranslation.showTranslation}"
+            th:text="#{contentTranslation.showOriginal}">Show original</button>
+</div>
+
+<!-- "Translate" for one comment: the comment is sent to the AI provider only when this button is pressed. -->
+<div th:fragment="commentTranslate(assessmentId, controlId)" class="gx-ctrl__translate" data-gx-comment-translate>
+    <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" data-gx-translate-comment
+            th:data-assessment-id="${assessmentId}" th:data-control-id="${controlId}" th:aria-describedby="${'gx-tr-comment-privacy-' + controlId}">
+        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-globe"/></svg>
+        <span th:text="#{contentTranslation.comment.translate}">Translate</span>
+    </button>
+    <span class="gx-hint" th:id="${'gx-tr-comment-privacy-' + controlId}" th:text="#{contentTranslation.comment.privacy}">The comment is sent to the AI provider only when you press Translate.</span>
+    <div class="gx-ctrl__translation" data-gx-translation-result role="status" aria-live="polite" hidden>
+        <span class="gx-badge gx-badge--neutral" data-gx-translation-badge th:text="#{contentTranslation.badge}">Machine translated</span>
+        <p class="gx-ctrl__translation-text" data-gx-translation-text></p>
+    </div>
+</div>
+</body>
+</html>

@@ -85,12 +85,16 @@
                     <tbody id="catalogsTbody">
                         <tr th:each="catalog : ${catalogs}">
                             <td class="gx-table__primary" data-cell="name">
-                                <span th:text="${catalog.name}"></span>
+                                <span th:text="${@content.catalogText(catalog, 'name', catalog.name)}"
+                                      th:lang="${@content.catalogLang(catalog, 'name', catalog.name)}"></span>
+                                <span th:if="${@content.catalogMachine(catalog, 'name', catalog.name)}" class="gx-badge gx-badge--neutral gx-badge--plain"
+                                      th:title="#{contentTranslation.badge.title}" th:text="#{contentTranslation.badge}">Machine translated</span>
                                 <span th:if="${catalog.versionManaged}" class="gx-badge gx-badge--info gx-badge--plain"
                                       th:title="#{securityCatalogs.badge.versionManaged.title}"
                                       th:text="#{securityCatalogs.badge.versionManaged}">VM</span>
                             </td>
-                            <td data-cell="description"><span class="gx-sec-truncate" th:text="${catalog.description}"></span></td>
+                            <td data-cell="description"><span class="gx-sec-truncate" th:text="${@content.catalogText(catalog, 'description', catalog.description)}"
+                                                              th:lang="${@content.catalogLang(catalog, 'description', catalog.description)}"></span></td>
                             <td data-cell="revision">
                                 <span th:if="${catalog.revision != null and not catalog.revision.isEmpty()}" class="gx-badge gx-badge--neutral gx-badge--plain" th:text="${catalog.revision}"></span>
                                 <span th:if="${catalog.revision == null or catalog.revision.isEmpty()}" class="gx-hint">-</span>
@@ -111,6 +115,11 @@
                                 </div>
                             </td>
                             <td class="gx-table__actions">
+                                <a th:href="@{/security-catalog/{id}/translations(id=${catalog.id})}" class="gx-btn gx-btn--ghost gx-btn--sm"
+                                   th:aria-label="#{securityCatalogs.action.translationsNamed(${catalog.name})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-globe"/></svg>
+                                    <span th:text="#{securityCatalogs.action.translations}">Translations</span>
+                                </a>
                                 <a th:href="@{'/security-catalog/edit'(id=${catalog.id})}" class="gx-btn gx-btn--ghost gx-btn--sm"
                                    th:aria-label="#{securityCatalogs.action.editNamed(${catalog.name})}">
                                     <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>

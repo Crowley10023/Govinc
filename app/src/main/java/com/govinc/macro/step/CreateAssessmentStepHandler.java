@@ -3,11 +3,13 @@ package com.govinc.macro.step;
 import com.govinc.assessment.Assessment;
 import com.govinc.assessment.AssessmentCreationService;
 import com.govinc.assessment.AssessmentRepository;
+import com.govinc.assessment.ProtectionLevel;
 import com.govinc.authorization.AuthorizationService;
 import com.govinc.compliance.ComplianceCheck;
 import com.govinc.compliance.ComplianceCheckRepository;
 import com.govinc.macro.model.MacroStepType;
 import com.govinc.macro.service.MacroLookupService;
+import com.govinc.user.ExternalIntervieweeService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -34,6 +36,14 @@ public class CreateAssessmentStepHandler extends AbstractMacroStepHandler {
     static final String GUIDE = "guideVisibleInDirect";
     static final String ORG_SERVICES = "orgServices";
     static final String USERS = "users";
+    public static final String INTERVIEWEES = "interviewees";
+    static final String CONFIDENTIALITY = "confidentiality";
+    static final String INTEGRITY = "integrity";
+    static final String AVAILABILITY = "availability";
+    /** The "not set" option of the CIA fields. */
+    static final String LEVEL_NONE = "NONE";
+
+    private static final String[] CIA_OPTIONS = { LEVEL_NONE, "LOW", "MEDIUM", "HIGH", "CRITICAL" };
 
     private static final List<MacroFieldDef> FIELDS = List.of(
             MacroFieldDef.text(NAME, true, true),
@@ -43,7 +53,11 @@ public class CreateAssessmentStepHandler extends AbstractMacroStepHandler {
             MacroFieldDef.entity(PREDECESSOR, MacroLookup.PREDECESSOR, false, CATALOG, ORG_UNIT),
             MacroFieldDef.bool(GUIDE),
             MacroFieldDef.entities(ORG_SERVICES, MacroLookup.ORG_SERVICE),
-            MacroFieldDef.entities(USERS, MacroLookup.USER));
+            MacroFieldDef.entities(USERS, MacroLookup.USER),
+            MacroFieldDef.optionalRecipients(INTERVIEWEES),
+            MacroFieldDef.optionalChoice(CONFIDENTIALITY, CIA_OPTIONS),
+            MacroFieldDef.optionalChoice(INTEGRITY, CIA_OPTIONS),
+            MacroFieldDef.optionalChoice(AVAILABILITY, CIA_OPTIONS));
 
     @Autowired
     private AuthorizationService authorization;
@@ -53,6 +67,8 @@ public class CreateAssessmentStepHandler extends AbstractMacroStepHandler {
     private ComplianceCheckRepository complianceChecks;
     @Autowired
     private AssessmentRepository assessments;
+    @Autowired
+    private ExternalIntervieweeService externalInterviewees;
 
     @Override
     public MacroStepType type() {
@@ -169,6 +185,11 @@ public class CreateAssessmentStepHandler extends AbstractMacroStepHandler {
             issues.add("macro.validation.fieldRequired", NAME, fieldLabel(NAME));
         }
         values.put(NAME, resolved.isEmpty() ? null : resolved);
+        MacroRecipients.Recipients interviewees = (MacroRecipients.Recipients) values.get(INTERVIEWEES);
+        if (interviewees == null && context.assessmentIntervieweesRequired()) {
+            issues.add("macro.validation.intervieweesRequired", INTERVIEWEES, fieldLabel(INTERVIEWEES));
+        }
+        context.setAssessmentInterviewees(interviewees);
     }
 
     private String resolveName(String template, Long catalogId, Long orgUnitId, RunContext context) {
@@ -182,6 +203,11 @@ public class CreateAssessmentStepHandler extends AbstractMacroStepHandler {
         placeholders.put("user", context.actor() == null ? "" : MacroLookupService.displayName(context.actor()));
         String name = MacroNamePlaceholders.resolve(template, placeholders).trim();
         return name.length() > MAX_TEXT ? name.substring(0, MAX_TEXT).trim() : name;
+    }
+
+    /** The level of a CIA answer; null for "not set" or no answer. */
+    private static ProtectionLevel level(Object value) {
+        return value instanceof String text && !LEVEL_NONE.equals(text) ? ProtectionLevel.parse(text).orElse(null) : null;
     }
 
     private boolean checkBelongsToCatalog(Long checkId, Long catalogId) {
@@ -203,13 +229,19 @@ public class CreateAssessmentStepHandler extends AbstractMacroStepHandler {
     public StepResult execute(ResolvedStep step, RunContext context) {
         requirePermitted();
         Map<String, Object> values = step.values();
+        MacroRecipients.Recipients interviewees = (MacroRecipients.Recipients) values.get(INTERVIEWEES);
         AssessmentCreationService.Request request = new AssessmentCreationService.Request(
                 (Long) values.get(CATALOG), (String) values.get(NAME), (Long) values.get(ORG_UNIT),
                 (List<Long>) values.get(USERS), (List<Long>) values.get(ORG_SERVICES),
                 (Long) values.get(PREDECESSOR), (Long) values.get(COMPLIANCE_CHECK),
-                Boolean.TRUE.equals(values.get(GUIDE)));
+                Boolean.TRUE.equals(values.get(GUIDE)),
+                level(values.get(CONFIDENTIALITY)), level(values.get(INTEGRITY)), level(values.get(AVAILABILITY)),
+                interviewees == null ? null : interviewees.userIds());
         Assessment assessment = creationService.create(request, context.actor())
                 .orElseThrow(() -> new IllegalStateException("The security catalog does not exist"));
+        if (interviewees != null && !interviewees.people().isEmpty()) {
+            externalInterviewees.recordRecipients(assessment.getId(), interviewees.people().stream().map(MacroRecipients.Person::email).toList());
+        }
         context.setLastAssessmentId(assessment.getId());
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("assessmentId", assessment.getId());

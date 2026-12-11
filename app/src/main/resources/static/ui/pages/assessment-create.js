@@ -95,7 +95,38 @@
     catalog.removeAttribute('aria-invalid');
     loadComplianceChecks(catalog.value);
     updatePredecessorButton();
+    updateCiaBlock();
   });
+
+  /* ------------------------------------------------------------------ CIA (CR-008 point 3) */
+  var ciaGroup = $('ciaGroup');
+  var ciaEditor = null;
+  var ciaInputs = { confidentiality: $('ciaConfidentiality'), integrity: $('ciaIntegrity'), availability: $('ciaAvailability') };
+
+  function syncCiaInputs(values) {
+    Object.keys(ciaInputs).forEach(function (name) {
+      var input = ciaInputs[name];
+      input.value = values && values[name] ? values[name] : '';
+      input.disabled = !(values && values[name]);
+    });
+  }
+
+  /** The block appears after a catalog with CIA enabled is chosen; for other catalogs nothing is sent. */
+  function updateCiaBlock() {
+    if (!ciaGroup || !window.GX || !GX.cia) return;
+    var option = catalog.options[catalog.selectedIndex];
+    var enabled = !!option && option.getAttribute('data-cia') === 'true';
+    ciaGroup.hidden = !enabled;
+    if (!enabled) {
+      syncCiaInputs(null);
+      return;
+    }
+    if (!ciaEditor) {
+      var cfg = JSON.parse(ciaGroup.getAttribute('data-cia'));
+      ciaEditor = GX.cia.buildEditor($('ciaEditor'), cfg, {}, syncCiaInputs);
+    }
+    syncCiaInputs(ciaEditor.get());
+  }
 
   /* ------------------------------------------------------------- Predecessors */
   function showPredecessorStatus(message) {

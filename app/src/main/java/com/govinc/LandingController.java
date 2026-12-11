@@ -56,6 +56,7 @@ public class LandingController {
 
     @GetMapping("/")
     public String home(Model model) {
+        model.addAttribute("taskStatuses", com.govinc.governance.TaskStatus.values());
         try {
             // Fetch assessments and filter by access rights, then sort by creationDate descending
             List<Assessment> all = assessmentRepository.findAll();

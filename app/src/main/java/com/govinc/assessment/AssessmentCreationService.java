@@ -32,9 +32,29 @@ import java.util.stream.Collectors;
 @Service
 public class AssessmentCreationService {
 
-    /** Raw creation input of the create form. {@code name} may be blank (a name is generated). */
+    /**
+     * Raw creation input of the create form. {@code name} may be blank (a name is generated). The CIA levels (CR-008 point 3,
+     * null = not set) are only stored when the catalog has CIA enabled. {@code intervieweeIds} are the internal
+     * interviewees of the assessment (may be null).
+     */
     public record Request(Long catalogId, String name, Long orgUnitId, List<Long> userIds, List<Long> orgServiceIds,
-                          Long predecessorId, Long complianceCheckId, boolean guideVisibleInDirect) { }
+                          Long predecessorId, Long complianceCheckId, boolean guideVisibleInDirect,
+                          ProtectionLevel confidentiality, ProtectionLevel integrity, ProtectionLevel availability,
+                          List<Long> intervieweeIds) {
+
+        public Request(Long catalogId, String name, Long orgUnitId, List<Long> userIds, List<Long> orgServiceIds,
+                       Long predecessorId, Long complianceCheckId, boolean guideVisibleInDirect,
+                       ProtectionLevel confidentiality, ProtectionLevel integrity, ProtectionLevel availability) {
+            this(catalogId, name, orgUnitId, userIds, orgServiceIds, predecessorId, complianceCheckId, guideVisibleInDirect,
+                    confidentiality, integrity, availability, null);
+        }
+
+        public Request(Long catalogId, String name, Long orgUnitId, List<Long> userIds, List<Long> orgServiceIds,
+                       Long predecessorId, Long complianceCheckId, boolean guideVisibleInDirect) {
+            this(catalogId, name, orgUnitId, userIds, orgServiceIds, predecessorId, complianceCheckId, guideVisibleInDirect,
+                    null, null, null, null);
+        }
+    }
 
     @Autowired
     private SecurityCatalogService securityCatalogService;
@@ -82,6 +102,11 @@ public class AssessmentCreationService {
         assessment.setCreationDate(LocalDate.now());
         assessment.setGuideVisibleInDirect(request.guideVisibleInDirect());
         assessment.setCreatedBy(actor);
+        if (catalog.isCiaEnabled()) {
+            assessment.setConfidentiality(request.confidentiality());
+            assessment.setIntegrity(request.integrity());
+            assessment.setAvailability(request.availability());
+        }
         if (request.orgUnitId() != null) {
             orgUnitService.getOrgUnit(request.orgUnitId()).ifPresent(assessment::setOrgUnit);
         }
@@ -92,6 +117,13 @@ public class AssessmentCreationService {
                     .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
             assessment.setUsers(users);
+        }
+        List<Long> intervieweeIds = request.intervieweeIds();
+        if (intervieweeIds != null && !intervieweeIds.isEmpty()) {
+            assessment.setInterviewees(intervieweeIds.stream()
+                    .map(id -> userRepository.findById(id).orElse(null))
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet()));
         }
         List<Long> orgServiceIds = request.orgServiceIds();
         if (orgServiceIds != null && !orgServiceIds.isEmpty()) {

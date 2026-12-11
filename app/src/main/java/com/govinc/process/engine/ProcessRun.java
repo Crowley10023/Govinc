@@ -69,6 +69,13 @@ public class ProcessRun {
     @Column(length = 32)
     private String triggerTo;
 
+    /** Free text of the triggering status change (return for rework), for {@code {trigger.note}}. */
+    @Column(length = 2000)
+    private String triggerNote;
+
+    public String getTriggerNote() { return triggerNote; }
+    public void setTriggerNote(String triggerNote) { this.triggerNote = triggerNote; }
+
     public Long getTriggerActorId() { return triggerActorId; }
     public void setTriggerActorId(Long triggerActorId) { this.triggerActorId = triggerActorId; }
 

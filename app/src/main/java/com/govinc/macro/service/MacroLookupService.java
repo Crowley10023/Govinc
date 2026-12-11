@@ -105,6 +105,22 @@ public class MacroLookupService {
                 .toList();
     }
 
+    /** Creates an organizational unit (optionally below {@code parentId}) and returns it as a picker option. */
+    @Transactional
+    public Option createOrgUnit(String name, Long parentId) {
+        String trimmed = name == null ? "" : name.trim();
+        if (trimmed.isEmpty() || trimmed.length() > 255 || trimmed.chars().anyMatch(Character::isISOControl)) {
+            throw new MacroRequestException(MacroRequestException.Kind.INVALID, "macro.error.orgUnitNameInvalid");
+        }
+        OrgUnit parent = null;
+        if (parentId != null) {
+            parent = orgUnits.findById(parentId)
+                    .orElseThrow(() -> new MacroRequestException(MacroRequestException.Kind.NOT_FOUND, "macro.error.notFound"));
+        }
+        OrgUnit saved = orgUnits.save(new OrgUnit(trimmed, parent, null));
+        return new Option(saved.getId(), saved.getName(), parent == null ? null : parent.getId(), null);
+    }
+
     public static String displayName(User user) {
         String first = user.getFirstName() == null ? "" : user.getFirstName();
         String last = user.getLastName() == null ? "" : user.getLastName();

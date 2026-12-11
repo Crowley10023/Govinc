@@ -1,6 +1,7 @@
 package com.govinc.process.action;
 
 import com.govinc.entity.EmailConfiguration;
+import com.govinc.i18n.MailMessages;
 import com.govinc.process.definition.graph.ActionType;
 import com.govinc.process.definition.graph.ProcessGraphValidator;
 import com.govinc.process.engine.ActionHandler;
@@ -11,8 +12,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -33,6 +36,8 @@ public class SendEmailAction implements ActionHandler {
     private ReferenceResolver references;
     @Autowired
     private TemplateRenderer renderer;
+    @Autowired
+    private MailMessages mailMessages;
 
     @Override
     public ActionType type() {
@@ -45,22 +50,21 @@ public class SendEmailAction implements ActionHandler {
         if (recipients.isEmpty()) {
             return "No recipient could be resolved; no e-mail sent";
         }
-        String subject = subject(invocation);
-        String body = renderer.html(text(invocation, "body"), invocation.context(), invocation.run().processName());
-        if (aiGenerated(invocation)) {
-            body = AI_NOTICE + "<br/><br/>" + body;
-        }
         String sender = sender(invocation);
+        Map<Locale, String[]> rendered = new HashMap<>();
         List<String> failures = new ArrayList<>();
         int sent = 0;
         for (String recipient : recipients) {
+            Locale locale = localised(invocation) ? mailMessages.localeFor(recipient) : null;
+            String[] mail = rendered.computeIfAbsent(locale, l -> new String[] { subject(invocation, l), body(invocation, l) });
             try {
-                emailService.sendEmail(sender, List.of(recipient), subject, body);
+                emailService.sendEmail(sender, List.of(recipient), mail[0], mail[1]);
                 sent++;
             } catch (Exception e) {
                 failures.add(recipient + ": " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
             }
         }
+        String subject = rendered.values().iterator().next()[0];
         if (!failures.isEmpty()) {
             throw new ProcessActionException("E-mail not delivered (" + sent + " of " + recipients.size() + " sent): "
                     + String.join("; ", failures));
@@ -71,8 +75,9 @@ public class SendEmailAction implements ActionHandler {
     @Override
     public String describe(ActionInvocation invocation) {
         List<String> recipients = recipients(invocation);
-        String body = renderer.text(text(invocation, "body"), invocation.context(), invocation.run().processName());
-        return "send the e-mail \"" + subject(invocation) + "\" to " + recipients.size() + " recipient(s)"
+        Locale locale = localised(invocation) ? mailMessages.localeFor(null) : null;
+        String body = renderer.text(localisedText(invocation, "bodyKey", "body", locale), invocation.context(), invocation.run().processName());
+        return "send the e-mail \"" + subject(invocation, locale) + "\" to " + recipients.size() + " recipient(s)"
                 + (recipients.isEmpty() ? "" : " (" + String.join(", ", recipients) + ")")
                 + " with the text: \"" + (body.length() > 1000 ? body.substring(0, 1000) + "..." : body) + "\""
                 + (aiGenerated(invocation) ? " [drafted by the AI]" : "");
@@ -80,6 +85,26 @@ public class SendEmailAction implements ActionHandler {
 
     private static boolean aiGenerated(ActionInvocation invocation) {
         return Boolean.TRUE.equals(invocation.params().get(AI_GENERATED));
+    }
+
+    /** Whether the definition has bundle keys for the texts (then every recipient gets the text in his language). */
+    private static boolean localised(ActionInvocation invocation) {
+        return !aiGenerated(invocation) && (text(invocation, "subjectKey").startsWith(CreateTaskAction.TEXT_KEY_PREFIX)
+                || text(invocation, "bodyKey").startsWith(CreateTaskAction.TEXT_KEY_PREFIX));
+    }
+
+    /** The bundle text for the key parameter in the given language when the definition has one, else the plain text. */
+    private String localisedText(ActionInvocation invocation, String keyParam, String textParam, Locale locale) {
+        String key = text(invocation, keyParam);
+        if (!key.startsWith(CreateTaskAction.TEXT_KEY_PREFIX) || aiGenerated(invocation)) {
+            return text(invocation, textParam);
+        }
+        return mailMessages.get(locale, key, text(invocation, textParam));
+    }
+
+    private String body(ActionInvocation invocation, Locale locale) {
+        String body = renderer.html(localisedText(invocation, "bodyKey", "body", locale), invocation.context(), invocation.run().processName());
+        return aiGenerated(invocation) ? AI_NOTICE + "<br/><br/>" + body : body;
     }
 
     private List<String> recipients(ActionInvocation invocation) {
@@ -98,8 +123,8 @@ public class SendEmailAction implements ActionHandler {
         return new ArrayList<>(unique.values());
     }
 
-    private String subject(ActionInvocation invocation) {
-        String subject = renderer.singleLine(text(invocation, "subject"), invocation.context(), invocation.run().processName());
+    private String subject(ActionInvocation invocation, Locale locale) {
+        String subject = renderer.singleLine(localisedText(invocation, "subjectKey", "subject", locale), invocation.context(), invocation.run().processName());
         return subject.length() > 200 ? subject.substring(0, 200) : subject;
     }
 

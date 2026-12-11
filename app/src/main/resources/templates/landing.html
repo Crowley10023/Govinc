@@ -7,6 +7,7 @@
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <title th:text="#{landing.pageTitle}">Home</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/landing-tasks.css(v=${appVersion})}">
     <link rel="stylesheet" th:if="${hasMacros}" th:href="@{/ui/macro.css(v=${appVersion})}">
 </head>
 
@@ -263,32 +264,47 @@
                             <h2 class="gx-card__title" id="gxTasksTitle" th:text="#{landing.tasks.title}">My tasks</h2>
                             <p class="gx-card__subtitle" th:text="#{landing.tasks.subtitle}"></p>
                         </div>
-                        <span class="gx-badge gx-badge--info gx-badge--plain" th:text="${#lists.size(openTasks)}">0</span>
+                        <span class="gx-badge gx-badge--info gx-badge--plain" id="gxTasksCount" th:text="${#lists.size(openTasks)}">0</span>
                     </div>
-                    <div class="gx-card__body--flush">
-                        <div th:if="${#lists.isEmpty(openTasks)}" class="gx-empty gx-empty--compact">
+                    <div class="gx-card__body--flush" id="gxMyTasks">
+                        <ul id="gxTaskStatusMenu" class="gx-statusmenu__list" role="menu" hidden th:aria-label="#{landing.tasks.status.menu}">
+                            <li role="none" th:each="s : ${taskStatuses}">
+                                <button type="button" role="menuitemradio" aria-checked="false" class="gx-statusmenu__item"
+                                        th:data-status="${s.name()}" th:text="#{${'task.status.' + s.name()}}">Status</button>
+                            </li>
+                        </ul>
+                        <div id="gxTasksEmpty" class="gx-empty gx-empty--compact" tabindex="-1" th:hidden="${!#lists.isEmpty(openTasks)}">
                             <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-check-circle"/></svg></span>
                             <h3 class="gx-empty__title" th:text="#{landing.tasks.empty.title}"></h3>
                             <p th:text="#{landing.tasks.empty.text}"></p>
                         </div>
-                        <a th:each="task : ${openTasks}" class="gx-task"
-                           th:href="${task.assessment != null} ? @{/assessment/{id}(id=${task.assessment.id})} : @{/governance/tasks}"
-                           th:with="taskStatus=${task.status != null ? task.status.name() : 'IDENTIFIED'},
-                                    overdue=${task.dueDate != null and task.dueDate.isBefore(today)}">
-                            <span class="gx-task__title" th:text="${task.title}"></span>
-                            <span class="gx-task__meta">
-                                <span class="gx-badge"
-                                      th:classappend="${taskStatus == 'IN_PROGRESS' ? 'gx-badge--info' : (taskStatus == 'READY_FOR_APPROVAL' ? 'gx-badge--warning' : 'gx-badge--neutral')}"
-                                      th:text="#{${'task.status.' + taskStatus}}"></span>
+                        <div th:each="task : ${openTasks}" class="gx-task" data-gx-my-task
+                             th:attr="data-task-id=${task.id},data-title=${task.title},data-status=${task.status != null ? task.status.name() : 'IDENTIFIED'}"
+                             th:with="taskStatus=${task.status != null ? task.status.name() : 'IDENTIFIED'},
+                                      overdue=${task.dueDate != null and task.dueDate.isBefore(today)}">
+                            <a class="gx-task__title"
+                               th:href="${task.assessment != null} ? @{/assessment/{id}(id=${task.assessment.id})} : @{/governance/tasks}"
+                               th:text="${task.title}"></a>
+                            <div class="gx-task__meta">
+                                <span class="gx-statusmenu">
+                                    <button type="button" class="gx-badge gx-statusmenu__btn" data-gx-status-trigger
+                                            th:classappend="${taskStatus == 'IN_PROGRESS' ? 'gx-badge--info' : (taskStatus == 'READY_FOR_APPROVAL' ? 'gx-badge--warning' : 'gx-badge--neutral')}"
+                                            aria-haspopup="menu" aria-expanded="false"
+                                            th:attr="aria-label=#{landing.tasks.status.button(#{${'task.status.' + taskStatus}}, ${task.title})}">
+                                        <span class="gx-statusmenu__label" th:text="#{${'task.status.' + taskStatus}}"></span>
+                                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-chevron-down"/></svg>
+                                    </button>
+                                </span>
                                 <span th:if="${task.dueDate != null}" th:classappend="${overdue} ? 'is-overdue'">
                                     <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use th:href="${overdue} ? '#gx-i-alert' : '#gx-i-calendar'"/></svg>
                                     <span th:if="${overdue}" th:text="#{landing.tasks.overdue} + ' · ' + ${#temporals.format(task.dueDate, datePattern)}"></span>
                                     <span th:unless="${overdue}" th:text="#{landing.tasks.due(${#temporals.format(task.dueDate, datePattern)})}"></span>
                                 </span>
                                 <span th:if="${task.project != null}" th:text="#{landing.tasks.project(${task.project.name})}"></span>
-                            </span>
-                        </a>
+                            </div>
+                        </div>
                     </div>
+                    <div id="gxTasksLive" class="gx-sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
                     <div class="gx-card__foot" th:if="${canAccessGovernance}">
                         <a class="gx-link" href="/governance/tasks">
                             <span th:text="#{landing.tasks.all}"></span>
@@ -309,6 +325,7 @@
         <script th:src="@{/ui/landing-macros.js(v=${appVersion})}"></script>
     </th:block>
     <script th:src="@{/ui/gx-landing.js(v=${appVersion})}"></script>
+    <script th:src="@{/ui/landing-tasks.js(v=${appVersion})}"></script>
 </body>
 
 </html>

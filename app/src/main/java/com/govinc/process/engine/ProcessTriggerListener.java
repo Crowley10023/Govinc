@@ -37,7 +37,7 @@ public class ProcessTriggerListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAssessmentStatusChanged(AssessmentStatusChangedEvent event) {
         submit(new TriggerInfo(TriggerEvent.ASSESSMENT_STATUS_CHANGED, TriggerInfo.ASSESSMENT, event.assessmentId(),
-                event.eventId().toString(), event.from().name(), event.to().name(), event.actorId(), event.processRunId()));
+                event.eventId().toString(), event.from().name(), event.to().name(), event.actorId(), event.processRunId(), event.note()));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

@@ -3,6 +3,7 @@
 - Date: 2026-11-26
 - Status: Implemented (2026-11-26)
 - Related: [qualified-feedback.md](../assessment/qualified-feedback.md)
+- Update (CR-008 point 1): the review table and the apply step described below were replaced by direct write-back with a result list and "Undo this run", several documents per run and an internet source; see [ai-update-from-sources.md](../assessment/ai-update-from-sources.md). Stage A (this CR) is unchanged.
 
 General rules: follow the GX design system; every new text is externalised in `messages.properties`, `messages_de.properties` and `messages_fr.properties`; authorization is enforced on the server.
 

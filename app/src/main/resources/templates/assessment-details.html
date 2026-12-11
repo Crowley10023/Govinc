@@ -12,6 +12,7 @@
     <th:block th:replace="~{navigation :: navHead}"></th:block>
     <link rel="stylesheet" href="/webjars/quill/1.3.7/dist/quill.snow.css">
     <link rel="stylesheet" th:href="@{/ui/pages/assessment-details.css(v=${appVersion})}">
+    <link rel="stylesheet" th:href="@{/ui/pages/assessment-cia.css(v=${appVersion})}" th:if="${ciaEnabled}">
 </head>
 
 <body class="gx-body">
@@ -33,14 +34,29 @@
             <div>
                 <p class="gx-page-header__eyebrow"
                    th:if="${assessment.securityCatalog != null and assessment.securityCatalog.headline != null and !#strings.isEmpty(assessment.securityCatalog.headline)}"
-                   th:text="${assessment.securityCatalog.headline}"></p>
+                   th:text="${@content.text(assessment.securityCatalog, 'CATALOG', assessment.securityCatalog.id, 'headline', assessment.securityCatalog.headline)}"
+                   th:lang="${@content.lang(assessment.securityCatalog, 'CATALOG', assessment.securityCatalog.id, 'headline', assessment.securityCatalog.headline)}"
+                   th:data-gx-original="${@content.original(assessment.securityCatalog, 'CATALOG', assessment.securityCatalog.id, 'headline', assessment.securityCatalog.headline)}"
+                   th:data-gx-source-lang="${@content.sourceLanguage(assessment.securityCatalog)}"></p>
                 <h1 class="gx-page-header__title" id="assessment-title" th:text="${assessment.name}"></h1>
                 <div class="gx-hero__meta">
                     <span class="gx-badge" th:classappend="'gx-badge--' + ${statusTone}"
                           th:text="#{${'assessment.status.' + statusName}}">Open</span>
+                    <span class="gx-ad-meta gx-ad-id" id="assessment-id-meta">
+                        <span th:text="#{assessmentDetails.id.label}">ID</span>
+                        <strong id="assessment-id-value" th:text="${assessment.id}">42</strong>
+                        <button type="button" id="assessment-id-copy" class="gx-btn gx-btn--ghost gx-btn--sm gx-ad-id__copy"
+                                th:title="#{assessmentDetails.id.copy}" th:aria-label="#{assessmentDetails.id.copy}">
+                            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-copy"/></svg>
+                        </button>
+                        <span class="gx-hint" id="assessment-id-copy-status" role="status" aria-live="polite"></span>
+                    </span>
                     <span class="gx-ad-meta" th:if="${assessment.securityCatalog != null}">
                         <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-book"/></svg>
-                        <span th:text="${assessment.securityCatalog.name}"></span>
+                        <span th:text="${@content.text(assessment.securityCatalog, 'CATALOG', assessment.securityCatalog.id, 'name', assessment.securityCatalog.name)}"
+                              th:lang="${@content.lang(assessment.securityCatalog, 'CATALOG', assessment.securityCatalog.id, 'name', assessment.securityCatalog.name)}"
+                              th:data-gx-original="${@content.original(assessment.securityCatalog, 'CATALOG', assessment.securityCatalog.id, 'name', assessment.securityCatalog.name)}"
+                              th:data-gx-source-lang="${@content.sourceLanguage(assessment.securityCatalog)}"></span>
                     </span>
                     <span class="gx-ad-meta" th:if="${assessment.orgUnit != null}">
                         <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-sitemap"/></svg>
@@ -91,6 +107,11 @@
                     <span th:text="#{assessmentDetails.action.import}">Import answers</span>
                 </button>
 
+                <button th:if="${canReturnForRework}" id="return-rework-btn" type="button" class="gx-btn gx-btn--secondary" data-gx-open="return-dialog">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-refresh"/></svg>
+                    <span th:text="#{assessmentDetails.action.returnForRework}">Return for rework</span>
+                </button>
+
                 <button th:if="${!assessment.isOpen and !assessment.isReview and isAdminOrISM}" id="reopen-assessment-btn" type="button" class="gx-btn gx-btn--secondary">
                     <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-refresh"/></svg>
                     <span th:text="#{assessmentDetails.action.reopen}">Re-open assessment</span>
@@ -113,6 +134,16 @@
                 </button>
             </div>
         </header>
+
+        <!-- Returned for rework: the note of the reviewer, until the interviewees submit again (CR-008 point 6) -->
+        <div th:if="${lastReturn != null}" id="return-note-banner" class="gx-alert gx-alert--warning" role="status">
+            <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+            <div class="gx-alert__body">
+                <span class="gx-alert__title" th:text="#{assessmentDetails.return.banner.title}">Returned for rework</span>
+                <span th:text="#{assessmentDetails.return.banner.by(${lastReturn.by != null ? lastReturn.by : #messages.msg('assessmentDetails.history.actor.unknown')}, ${#temporals.format(lastReturn.at, #messages.msg('format.date'))})}">Returned by … on …</span>
+                <span class="gx-ad-return-note" id="return-note-text" th:text="${lastReturn.note}"></span>
+            </div>
+        </div>
 
         <!-- Completion (kept visible while scrolling the controls) -->
         <section class="gx-card gx-ad-progress" th:aria-label="#{assessmentDetails.progress.label}">
@@ -143,6 +174,7 @@
         </div>
         <div id="panel-details" class="gx-tabpanel" role="tabpanel" aria-labelledby="tab-details" hidden>
             <section th:replace="~{fragments/assessment/details-panel :: detailsPanel}"></section>
+            <th:block th:if="${ciaEnabled}"><section th:replace="~{fragments/assessment/cia-block :: ciaBlock}"></section></th:block>
         </div>
         <div id="panel-results" class="gx-tabpanel" role="tabpanel" aria-labelledby="tab-results" hidden>
             <div th:replace="~{fragments/assessment/results-panel :: resultsPanel}"></div>
@@ -167,6 +199,8 @@
 
     <th:block th:replace="~{fragments/assessment/dialogs :: dialogs}"></th:block>
     <th:block th:replace="~{fragments/assessment/ai-dialogs :: aiDialogs}"></th:block>
+    <th:block th:replace="~{fragments/assessment/review-dialogs :: reviewDialogs}"></th:block>
+    <th:block th:if="${canEditCia}"><th:block th:replace="~{fragments/assessment/cia-block :: ciaDialog}"></th:block></th:block>
     <th:block th:if="${isAdminOrISM}"><th:block th:replace="~{fragments/assessment/email-dialogs :: emailDialogs}"></th:block></th:block>
     <th:block th:if="${assessment.isOpen}"><th:block th:replace="~{fragments/assessment/import-dialog :: importDialog}"></th:block></th:block>
 
@@ -192,9 +226,13 @@
     <script th:src="@{/assessment-details.js(v=${appVersion})}"></script>
     <script th:src="@{/qualified-feedback.js(v=${appVersion})}"></script>
     <script th:src="@{/ui/gx-autosave.js(v=${appVersion})}"></script>
+    <script th:src="@{/ui/content-translation.js(v=${appVersion})}"></script>
     <script th:src="@{/assessment-wizard.js(v=${appVersion})}"></script>
     <script th:src="@{/assessment-import.js(v=${appVersion})}"></script>
     <script th:src="@{/ui/pages/assessment-actions.js(v=${appVersion})}"></script>
+    <script th:src="@{/ui/pages/assessment-review.js(v=${appVersion})}"></script>
+    <script th:if="${ciaEnabled}" th:src="@{/ui/cia.js(v=${appVersion})}"></script>
+    <script th:if="${ciaEnabled}" th:src="@{/ui/pages/assessment-cia.js(v=${appVersion})}"></script>
     <script th:src="@{/ui/user-picker.js(v=${appVersion})}"></script>
     <script th:src="@{/ui/pages/assessment-email.js(v=${appVersion})}"></script>
     <script th:if="${isAdminOrISM and @processFeatureService.enabled}" th:src="@{/ui/pages/assessment-processes.js(v=${appVersion})}"></script>

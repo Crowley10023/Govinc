@@ -62,7 +62,8 @@
                         </thead>
                         <tbody>
                             <tr th:each="control : ${controls}" class="step-control-row">
-                                <td class="gx-table__primary" th:text="${control.name}"></td>
+                                <td class="gx-table__primary" th:text="${@content.text(assessment.securityCatalog, 'CONTROL', control.id, 'name', control.name)}"
+                                    th:lang="${@content.lang(assessment.securityCatalog, 'CONTROL', control.id, 'name', control.name)}"></td>
                                 <td>
                                     <div class="gx-stack">
                                         <select class="gx-select" th:name="${'control_' + control.id}"
@@ -70,7 +71,8 @@
                                             <option value="" th:text="#{assessmentStep.selectAnswer}">Select an answer</option>
                                             <option th:each="ans : ${answers}"
                                                     th:value="${ans.id}"
-                                                    th:text="${ans.answer + ' - ' + ans.description}"
+                                                    th:text="${@content.text(assessment.securityCatalog, 'MATURITY_ANSWER', ans.id, 'answer', ans.answer) + ' - ' + @content.text(assessment.securityCatalog, 'MATURITY_ANSWER', ans.id, 'description', ans.description)}"
+                                                    th:lang="${@content.lang(assessment.securityCatalog, 'MATURITY_ANSWER', ans.id, 'answer', ans.answer)}"
                                                     th:selected="${controlAnswers[control.id]} == ${ans.id}"></option>
                                         </select>
                                         <div class="gx-field" th:if="${feedbackEnabled}">

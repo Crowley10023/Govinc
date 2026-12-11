@@ -1,6 +1,7 @@
 /*
  * general-config.js - validation and save of the global settings on /config/general.
- * Endpoint (unchanged): POST /config/general with JSON {sessionTimeoutMinutes, assessmentUrlLifetimeDays, defaultLanguage}; CSRF via GX.fetch.
+ * Endpoint (unchanged): POST /config/general with JSON {sessionTimeoutMinutes, assessmentUrlLifetimeDays, defaultLanguage, processKillSwitch,
+ * contentLanguages: [codes], ciaDescriptions: {LOW, MEDIUM, HIGH, CRITICAL}}; CSRF via GX.fetch.
  */
 (function () {
   'use strict';
@@ -41,6 +42,12 @@
     saveButton.disabled = true;
     var payload = { sessionTimeoutMinutes: minutes, assessmentUrlLifetimeDays: lifetime, defaultLanguage: languageSelect.value };
     if (killSwitch) payload.processKillSwitch = killSwitch.checked;
+    payload.contentLanguages = Array.prototype.map.call(document.querySelectorAll('[data-content-language]:checked'), function (box) { return box.value; });
+    var ciaFields = document.querySelectorAll('[data-cia-level]');
+    if (ciaFields.length) {
+      payload.ciaDescriptions = {};
+      Array.prototype.forEach.call(ciaFields, function (field) { payload.ciaDescriptions[field.getAttribute('data-cia-level')] = field.value; });
+    }
     GX.fetch('/config/general', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

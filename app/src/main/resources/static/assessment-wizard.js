@@ -150,17 +150,25 @@
             var $domain = $row.closest('details.gx-domain');
             var overridden = $row.find('.gx-override-toggle:checked').length > 0;
 
+            // CR-008 point 5: the AI gets the stored texts (data-gx-original is set on a translated element); the wizard shows the page's texts
+            var $detail = $row.find('.gx-ctrl__detail').first();
+            var $domainTitle = $domain.find('.gx-domain__title').first();
+            var $nameShown = $row.find('.gx-ctrl__name').first();
+            var $chosenOption = $select.find('option:selected');
             controls.push({
                 controlId: $row.data('control-id'),
                 controlName: $row.data('control-name') || '',
-                controlDetail: $row.find('.gx-ctrl__detail').first().text().trim(),
+                controlNameShown: $nameShown.length ? $nameShown.text().trim() : ($row.data('control-name') || ''),
+                controlDetail: ($detail.attr('data-gx-original') || $detail.text()).trim(),
+                controlDetailShown: $detail.text().trim(),
                 domainId: $domain.attr('data-domain-id') || '',
-                domainName: $domain.find('.gx-domain__title').first().text().trim(),
+                domainName: ($domainTitle.attr('data-gx-original') || $domainTitle.text()).trim(),
+                domainNameShown: $domainTitle.text().trim(),
                 reference: $row.data('control-reference') || '',
                 tag: $row.data('control-tag') || '',
                 answered: !!answerId,
                 answerId: answerId,
-                answerText: answerId ? $select.find('option:selected').text().trim() : '',
+                answerText: answerId ? ($chosenOption.attr('data-gx-original') || $chosenOption.text()).trim() : '',
                 comment: $row.find('.comment-textarea').val() || '',
                 takenOver: $row.find('.gx-ctrl__origin').length > 0,
                 overridden: overridden,
@@ -180,9 +188,11 @@
             if (!val) return;
             answers.push({
                 id: val,
-                answer: $(this).text().trim(),
+                answer: ($(this).attr('data-gx-original') || $(this).text()).trim(),
+                label: $(this).text().trim(),
                 rating: $(this).attr('data-rating') !== undefined ? Number($(this).attr('data-rating')) : null,
-                description: $(this).attr('data-description') || ''
+                description: $(this).attr('data-description') || '',
+                descriptionShown: $(this).attr('data-description-tr') || $(this).attr('data-description') || ''
             });
         });
         wizardState.maturityAnswers = answers;
@@ -318,15 +328,15 @@
 
         var $info = $('#wizard-control-info').empty();
         var badges = '';
-        if (ctrl.domainName) badges += '<span class="gx-badge gx-badge--neutral gx-badge--plain">' + escapeHtml(ctrl.domainName) + '</span>';
+        if (ctrl.domainName) badges += '<span class="gx-badge gx-badge--neutral gx-badge--plain">' + escapeHtml(ctrl.domainNameShown || ctrl.domainName) + '</span>';
         if (ctrl.reference) {
             badges += '<span class="gx-badge gx-badge--info gx-badge--plain">' +
                 escapeHtml(GX.t('assessmentWizard.reference', 'Ref: {0}', [ctrl.reference])) + '</span>';
         }
         $info.html(
             '<div class="gx-wizard__badges">' + badges + '</div>' +
-            '<h3 class="gx-wizard__controltitle">' + escapeHtml(ctrl.controlName) + '</h3>' +
-            '<div class="gx-wizard__detail">' + escapeHtml(ctrl.controlDetail || GX.t('assessmentWizard.noDetail', 'No detail available')) + '</div>'
+            '<h3 class="gx-wizard__controltitle">' + escapeHtml(ctrl.controlNameShown || ctrl.controlName) + '</h3>' +
+            '<div class="gx-wizard__detail">' + escapeHtml(ctrl.controlDetailShown || ctrl.controlDetail || GX.t('assessmentWizard.noDetail', 'No detail available')) + '</div>'
         );
 
         var originalFeedback = document.querySelector('tr[data-control-id="' + ctrl.controlId + '"] .qualified-feedback-select');
@@ -402,9 +412,9 @@
                 '<button type="button" class="' + classes + '" data-gx-wizard-answer="' + escapeHtml(String(ans.id)) +
                 '" data-answer-text="' + escapeHtml(ans.answer) + '" aria-pressed="' + (isSelected ? 'true' : 'false') + '"' +
                 (ctrl.disabled ? ' disabled' : '') + '>' +
-                '<span class="gx-wizard__cardtop"><span class="gx-wizard__cardname">' + escapeHtml(ans.answer) + '</span>' +
+                '<span class="gx-wizard__cardtop"><span class="gx-wizard__cardname">' + escapeHtml(ans.label || ans.answer) + '</span>' +
                 '<span class="gx-wizard__pills">' + pills + '</span></span>' +
-                (ans.description ? '<span class="gx-wizard__carddesc">' + escapeHtml(ans.description) + '</span>' : '') +
+                (ans.descriptionShown || ans.description ? '<span class="gx-wizard__carddesc">' + escapeHtml(ans.descriptionShown || ans.description) + '</span>' : '') +
                 ratingBar + '</button>'
             );
         });

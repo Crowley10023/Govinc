@@ -1241,3 +1241,12 @@ dialog.gx-modal[open] { max-height: calc(100vh - 32px); overflow: auto; }
 .gx-table .gx-table__check { width: 44px; text-align: center; }
 .gx-table .gx-table__check input { width: 18px; height: 18px; accent-color: var(--gx-brand); vertical-align: middle; }
 .gx-table tr.gx-table__group th { background: var(--gx-surface-2); font-size: var(--gx-fs-sm); font-weight: var(--gx-fw-semibold); color: var(--gx-text-2); }
+
+/* Content translation (CR-008 point 5): notice with the "Show original" toggle, badge of a translated text, translated comment */
+.gx-tr-banner { align-items: center; }
+.gx-tr-banner > .gx-alert__body { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gx-space-2); flex: 1 1 16em; min-width: 0; }
+.gx-tr-badge { margin-inline-start: var(--gx-space-2); vertical-align: middle; }
+.gx-ctrl__translate { display: grid; gap: var(--gx-space-2); justify-items: start; }
+.gx-ctrl__translation { display: grid; gap: var(--gx-space-1); padding: var(--gx-space-3); border-radius: var(--gx-radius-md); background: var(--gx-surface-2); border: 1px solid var(--gx-border); width: 100%; box-sizing: border-box; }
+.gx-ctrl__translation[hidden] { display: none; }
+.gx-ctrl__translation-text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }

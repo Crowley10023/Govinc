@@ -79,6 +79,8 @@
                               th:text="#{${'assessment.status.' + assessment.status}}">Open</span>
                     </td>
                     <td class="gx-table__actions">
+                        <button type="button" id="status-history-btn" class="gx-btn gx-btn--secondary gx-btn--sm" data-gx-open="status-history-dialog"
+                                th:text="#{assessmentDetails.action.history}">History</button>
                         <button th:if="${isCreatorOrAssignedISM}" type="button" id="change-status-btn" class="gx-btn gx-btn--secondary gx-btn--sm"
                                 data-gx-open="change-status-dialog" th:text="#{assessmentDetails.action.changeStatus}">Change status</button>
                     </td>

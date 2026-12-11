@@ -156,14 +156,14 @@ public abstract class AbstractMacroStepHandler implements MacroStepHandler {
         Map<String, MacroFieldMode> modes = new LinkedHashMap<>();
         for (MacroFieldDef def : orderedFields(presets)) {
             FieldPreset preset = presets.get(def.name());
-            MacroFieldMode mode = preset == null ? MacroFieldMode.ASK : preset.mode();
+            MacroFieldMode mode = preset == null ? def.absentMode() : preset.mode();
             modes.put(def.name(), mode);
             JsonNode raw;
             JsonNode forced = rawOverride(def, preset, mode, answers, context);
             if (forced != null) {
                 raw = forced;
             } else if (mode == MacroFieldMode.FIXED) {
-                raw = preset.value();
+                raw = preset == null ? null : preset.value();
             } else if (answers.containsKey(def.name())) {
                 raw = answers.get(def.name());
             } else if (mode == MacroFieldMode.DEFAULT && defaultApplies(def, presets, values)) {
@@ -188,6 +188,9 @@ public abstract class AbstractMacroStepHandler implements MacroStepHandler {
         }
         List<ResolvedStep.SummaryEntry> summary = new ArrayList<>();
         for (MacroFieldDef def : fields()) {
+            if (presets.get(def.name()) == null && def.absentMode() == MacroFieldMode.FIXED) {
+                continue; // a field added after this macro was saved: empty, not asked and not shown
+            }
             Object value = values.get(def.name());
             summary.add(new ResolvedStep.SummaryEntry(def.name(), fieldLabel(def.name()), modes.get(def.name()),
                     jsonFriendly(value), display(def, value)));

@@ -409,6 +409,26 @@ class MacroApiTest {
     }
 
     @Test
+    void anOrgUnitCanBeCreatedFromThePickerOnlyByUsersWhoManageTheOrganization() throws Exception {
+        assertThat(call(get(BASE + "/capabilities").with(admin()), 200).get("createOrgUnit").asBoolean()).isTrue();
+        mockMvc.perform(get(BASE + "/capabilities").with(assessor())).andExpect(status().isForbidden());
+
+        JsonNode created = call(json(post(BASE + "/orgunits").with(ism()).with(csrf()),
+                "{\"name\":\" MC Created \",\"parentId\":" + unitNorth + "}"), 201);
+        try {
+            assertThat(created.get("label").asText()).isEqualTo("MC Created");
+            assertThat(created.get("parentId").asLong()).isEqualTo(unitNorth);
+            assertThat(call(get(BASE + "/lookups/orgUnits").param("q", "mc created").with(ism()), 200)).hasSize(1);
+
+            mockMvc.perform(json(post(BASE + "/orgunits").with(ism()).with(csrf()), "{\"name\":\"  \"}")).andExpect(status().isBadRequest());
+            mockMvc.perform(json(post(BASE + "/orgunits").with(ism()).with(csrf()), "{\"name\":\"x\",\"parentId\":987654}")).andExpect(status().isNotFound());
+            mockMvc.perform(json(post(BASE + "/orgunits").with(assessor()).with(csrf()), "{\"name\":\"x\"}")).andExpect(status().isForbidden());
+        } finally {
+            orgUnits.deleteById(created.get("id").asLong());
+        }
+    }
+
+    @Test
     void lookupsOfferTheEntitiesTheEditorNeeds() throws Exception {
         JsonNode catalogList = call(get(BASE + "/lookups/catalogs").param("q", "catalog a").with(ism()), 200);
         assertThat(catalogList).hasSize(1);
@@ -608,8 +628,9 @@ class MacroApiTest {
                 "orgUnit", field("ASK", null),
                 "complianceCheck", field("DEFAULT", checkA),
                 "users", field("DEFAULT", List.of(userA)),
+                "interviewees", field("DEFAULT", java.util.Map.of("users", List.of(userA))),
                 "orgServices", field("ASK", null))));
-        String ok = "{\"answers\":{\"1\":{\"orgUnit\":" + unitNorth + ",\"name\":\"Typed name\",\"users\":[" + userB + "],\"orgServices\":["
+        String ok = "{\"answers\":{\"1\":{\"orgUnit\":" + unitNorth + ",\"name\":\"Typed name\",\"users\":[" + userB + "],\"interviewees\":{\"users\":[" + userB + "],\"emails\":[]},\"orgServices\":["
                 + serviceA + "],\"catalog\":" + catalogB + "}}}";
         JsonNode result = call(json(post(BASE + "/" + id + "/run").with(ism()).with(csrf()), ok), 201);
         long assessmentId = result.get("steps").get(0).get("data").get("assessmentId").asLong();
@@ -619,6 +640,7 @@ class MacroApiTest {
             assertThat(created.getSecurityCatalog().getId()).as("a fixed value cannot be overridden").isEqualTo(catalogA);
             assertThat(created.getComplianceCheck().getId()).isEqualTo(checkA);
             assertThat(created.getUsers()).extracting(User::getId).containsExactly(userB);
+            assertThat(created.getInterviewees()).extracting(User::getId).containsExactly(userB);
             assertThat(created.getOrgServices()).hasSize(1);
         });
 

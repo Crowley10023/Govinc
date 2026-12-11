@@ -32,6 +32,18 @@ public class MacroApiSupport {
         return user;
     }
 
+    /** Creating an organizational unit from the create step needs the same right as the organization pages. */
+    public boolean canCreateOrgUnit() {
+        return authorization.canAccessOrganization();
+    }
+
+    public void requireOrgUnitCreation() {
+        requireLookupAccess();
+        if (!canCreateOrgUnit()) {
+            throw new MacroRequestException(Kind.FORBIDDEN, "macro.error.forbidden");
+        }
+    }
+
     /** The pickers (lookups) of the editor and of the wizard of a step the user may perform. */
     public void requireLookupAccess() {
         requireUser();

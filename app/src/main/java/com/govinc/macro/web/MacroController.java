@@ -139,6 +139,29 @@ public class MacroController {
         }).toList();
     }
 
+    /** What the pickers may offer to the current user (the button "create org unit"). */
+    @GetMapping(value = "/capabilities", produces = MediaType.APPLICATION_JSON_VALUE)
+    public Map<String, Object> capabilities() {
+        support.requireLookupAccess();
+        Map<String, Object> json = new LinkedHashMap<>();
+        json.put("createOrgUnit", support.canCreateOrgUnit());
+        return json;
+    }
+
+    /** Creates an organizational unit for the picker of the create step; returns it as a lookup option. */
+    @PostMapping(value = "/orgunits", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, Object>> createOrgUnit(@RequestBody String body) {
+        support.requireOrgUnitCreation();
+        MacroRequestParser.OrgUnitRequest request = parser.orgUnit(body);
+        MacroLookupService.Option option = lookupService.createOrgUnit(request.name(), request.parentId());
+        Map<String, Object> json = new LinkedHashMap<>();
+        json.put("id", option.id());
+        json.put("label", option.label());
+        json.put("parentId", option.parentId());
+        json.put("detail", option.detail());
+        return ResponseEntity.status(HttpStatus.CREATED).body(json);
+    }
+
     // ---------------------------------------------------------------- use (every permitted user)
 
     /** The active, valid macros the current user may perform in full, ordered by name. */

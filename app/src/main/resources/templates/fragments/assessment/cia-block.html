@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- CR-008 point 3: CIA protection needs. Data: model attribute ciaJson (see CiaService); behaviour: static/ui/cia.js and static/ui/pages/assessment-cia.js -->
+<section th:fragment="ciaBlock" th:if="${ciaEnabled}" id="cia-block" class="gx-card" th:data-cia="${ciaJson}" aria-labelledby="cia-title">
+    <header class="gx-card__head">
+        <div>
+            <h2 class="gx-card__title" id="cia-title" th:text="#{cia.title}">Protection needs (CIA)</h2>
+            <p class="gx-card__subtitle" th:text="#{cia.subtitle}">Confidentiality, integrity and availability. The criticality is the highest of the three levels.</p>
+        </div>
+        <button th:if="${canEditCia}" type="button" id="cia-edit-btn" class="gx-btn gx-btn--secondary gx-btn--sm">
+            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>
+            <span th:text="#{common.edit}">Edit</span>
+        </button>
+    </header>
+    <div class="gx-card__body gx-card__body--pad gx-cia">
+        <div class="gx-cia__chart">
+            <div class="gx-chart gx-chart--min gx-chart--narrow gx-cia__canvas">
+                <canvas data-cia-chart role="img" th:attr="aria-label=#{cia.chart.alt}"></canvas>
+            </div>
+            <details class="gx-stat-data">
+                <summary th:text="#{cia.showTable}">Show data as table</summary>
+                <div class="gx-table-wrap">
+                    <table class="gx-table gx-table--compact">
+                        <caption class="gx-sr-only" th:text="#{cia.title}">Protection needs (CIA)</caption>
+                        <thead>
+                        <tr>
+                            <th scope="col" th:text="#{cia.table.attribute}">Attribute</th>
+                            <th scope="col" th:text="#{cia.table.level}">Level</th>
+                        </tr>
+                        </thead>
+                        <tbody data-cia-rows></tbody>
+                    </table>
+                </div>
+            </details>
+        </div>
+        <div class="gx-cia__values">
+            <ul class="gx-cia__chips" data-cia-chips></ul>
+            <p class="gx-cia-chip gx-cia__criticality" data-cia-criticality></p>
+        </div>
+    </div>
+</section>
+
+<!-- Edit dialog: one segmented radio group per attribute, live preview of the chart -->
+<dialog th:fragment="ciaDialog" th:if="${canEditCia}" id="cia-dialog" class="gx gx-modal gx-modal--lg" aria-labelledby="cia-dialog-title">
+    <form id="cia-form" novalidate>
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="cia-dialog-title" th:text="#{cia.dialog.title}">Edit protection needs</h2>
+            <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+        </div>
+        <div class="gx-modal__body gx-cia-edit">
+            <div>
+                <p class="gx-hint" th:text="#{cia.dialog.intro}">Choose a level for each attribute. Enter saves, Esc cancels.</p>
+                <div id="cia-groups"></div>
+                <p id="cia-error" class="gx-field-error" role="alert" hidden></p>
+            </div>
+            <div class="gx-cia-edit__preview">
+                <div class="gx-chart gx-chart--min gx-chart--narrow gx-cia__canvas">
+                    <canvas id="cia-preview-chart" role="img" th:attr="aria-label=#{cia.chart.alt}"></canvas>
+                </div>
+                <p class="gx-cia-chip gx-cia__criticality" id="cia-preview-criticality" role="status" aria-live="polite"></p>
+            </div>
+        </div>
+        <div class="gx-modal__foot">
+            <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+            <button type="submit" id="cia-save-btn" class="gx-btn gx-btn--primary" th:text="#{common.save}">Save</button>
+        </div>
+    </form>
+</dialog>
+</body>
+</html>

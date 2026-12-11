@@ -52,6 +52,8 @@
         </div>
     </section>
 
+    <th:block th:replace="~{fragments/content-translation :: banner(${assessment.securityCatalog})}"></th:block>
+
     <div th:if="${securityControlDomains == null or securityControlDomains.isEmpty()}" class="gx-card">
         <div class="gx-empty">
             <span class="gx-empty__icon"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-clipboard"/></svg></span>
@@ -69,8 +71,15 @@
     <details th:each="domain : ${securityControlDomains}" class="gx-card gx-domain" th:attr="data-domain-id=${domain.id}">
         <summary class="gx-domain__head">
             <span class="gx-domain__info">
-                <span class="gx-domain__title" th:text="${domain.name}"></span>
-                <span class="gx-domain__desc" th:if="${domain.description != null and !#strings.isEmpty(domain.description)}" th:text="${domain.description}"></span>
+                <span class="gx-domain__title" th:text="${@content.text(assessment.securityCatalog, 'DOMAIN', domain.id, 'name', domain.name)}"
+                      th:lang="${@content.lang(assessment.securityCatalog, 'DOMAIN', domain.id, 'name', domain.name)}"
+                      th:data-gx-original="${@content.original(assessment.securityCatalog, 'DOMAIN', domain.id, 'name', domain.name)}"
+                      th:data-gx-source-lang="${@content.sourceLanguage(assessment.securityCatalog)}"></span>
+                <span class="gx-domain__desc" th:if="${domain.description != null and !#strings.isEmpty(domain.description)}"
+                      th:text="${@content.text(assessment.securityCatalog, 'DOMAIN', domain.id, 'description', domain.description)}"
+                      th:lang="${@content.lang(assessment.securityCatalog, 'DOMAIN', domain.id, 'description', domain.description)}"
+                      th:data-gx-original="${@content.original(assessment.securityCatalog, 'DOMAIN', domain.id, 'description', domain.description)}"
+                      th:data-gx-source-lang="${@content.sourceLanguage(assessment.securityCatalog)}"></span>
             </span>
             <span class="gx-domain__count gx-hint" data-gx-domain-count th:attr="data-domain-id=${domain.id}"></span>
             <span class="gx-domain__done" data-gx-domain-done hidden th:attr="data-domain-id=${domain.id}">
@@ -100,7 +109,10 @@
                     th:attr="data-control-id=${ctrl.id},data-control-name=${ctrl.name},data-control-reference=${ctrl.reference},data-control-tag=${ctrl.tag},data-selected-answer=${controlAnswers != null and controlAnswers[ctrl.id] != null ? controlAnswers[ctrl.id] : ''},data-display-answer-id=${controlDisplayAnswers != null and controlDisplayAnswers.containsKey(ctrl.id) ? controlDisplayAnswers[ctrl.id] : ''},data-not-applicable=${isNa}">
                     <td class="gx-ctrl__info">
                         <div class="gx-ctrl__title">
-                            <span class="gx-ctrl__name" th:text="${ctrl.name}"></span>
+                            <span class="gx-ctrl__name" th:text="${@content.text(assessment.securityCatalog, 'CONTROL', ctrl.id, 'name', ctrl.name)}"
+                                  th:lang="${@content.lang(assessment.securityCatalog, 'CONTROL', ctrl.id, 'name', ctrl.name)}"
+                                  th:data-gx-original="${@content.original(assessment.securityCatalog, 'CONTROL', ctrl.id, 'name', ctrl.name)}"
+                                  th:data-gx-source-lang="${@content.sourceLanguage(assessment.securityCatalog)}"></span>
                             <button th:if="${isAdminOrISM}" type="button" class="gx-btn gx-btn--ghost gx-btn--sm"
                                     data-gx-ctrl-task
                                     th:title="#{assessmentDetails.task.create}" th:aria-label="#{assessmentDetails.task.create}"
@@ -108,7 +120,11 @@
                                 <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-list-check"/></svg>
                             </button>
                         </div>
-                        <div class="gx-ctrl__detail" th:if="${ctrl.detail != null and !#strings.isEmpty(ctrl.detail)}" th:text="${ctrl.detail}"></div>
+                        <div class="gx-ctrl__detail" th:if="${ctrl.detail != null and !#strings.isEmpty(ctrl.detail)}"
+                             th:text="${@content.text(assessment.securityCatalog, 'CONTROL', ctrl.id, 'detail', ctrl.detail)}"
+                             th:lang="${@content.lang(assessment.securityCatalog, 'CONTROL', ctrl.id, 'detail', ctrl.detail)}"
+                             th:data-gx-original="${@content.original(assessment.securityCatalog, 'CONTROL', ctrl.id, 'detail', ctrl.detail)}"
+                             th:data-gx-source-lang="${@content.sourceLanguage(assessment.securityCatalog)}"></div>
                         <p class="gx-hint" th:unless="${ctrl.detail != null and !#strings.isEmpty(ctrl.detail)}" th:text="#{assessmentDetails.control.noDetail}">No detail</p>
                         <p class="gx-ctrl__ref gx-hint" th:if="${ctrl.reference != null and !#strings.isEmpty(ctrl.reference)}"
                            th:text="#{assessmentDetails.control.reference(${ctrl.reference})}">Reference: A.1</p>
@@ -145,7 +161,10 @@
                                             th:value="${ans.id}"
                                             th:selected="${(controlDisplayAnswers != null and controlDisplayAnswers.containsKey(ctrl.id)) ? (ans.id == controlDisplayAnswers[ctrl.id]) : ((controlAnswers != null and controlAnswers[ctrl.id] != null) ? (ans.answer == controlAnswers[ctrl.id]) : false)}"
                                             th:attr="data-rating=${ans.rating},data-description=${ans.description}"
-                                            th:text="${ans.answer}"></option>
+                                            th:data-description-tr="${@content.text(assessment.securityCatalog, 'MATURITY_ANSWER', ans.id, 'description', ans.description) != ans.description ? @content.text(assessment.securityCatalog, 'MATURITY_ANSWER', ans.id, 'description', ans.description) : null}"
+                                            th:data-gx-original="${@content.original(assessment.securityCatalog, 'MATURITY_ANSWER', ans.id, 'answer', ans.answer)}"
+                                            th:lang="${@content.lang(assessment.securityCatalog, 'MATURITY_ANSWER', ans.id, 'answer', ans.answer)}"
+                                            th:text="${@content.text(assessment.securityCatalog, 'MATURITY_ANSWER', ans.id, 'answer', ans.answer)}"></option>
                                 </select>
                                 <span class="answer-feedback" role="status" aria-live="polite"></span>
                             </div>
@@ -172,6 +191,11 @@
                                       th:disabled="${locked}"
                                       th:placeholder="${takenOverLocked} ? #{assessmentDetails.control.noOrgServiceComment} : #{assessmentDetails.control.commentPlaceholder}"
                                       th:text="${controlComments != null && controlComments[ctrl.id] != null ? controlComments[ctrl.id] : (orgServiceControlComments != null && orgServiceControlComments[ctrl.id] != null ? orgServiceControlComments[ctrl.id] : '')}"></textarea>
+
+                            <!-- CR-008 point 5: translate one comment for the reviewer (sent to the AI only on the click) -->
+                            <th:block th:if="${controlComments != null && controlComments[ctrl.id] != null && !#strings.isEmpty(controlComments[ctrl.id])}">
+                                <th:block th:replace="~{fragments/content-translation :: commentTranslate(${assessment.id}, ${ctrl.id})}"></th:block>
+                            </th:block>
 
                             <label class="gx-check-row gx-ctrl__na" th:if="${canSetNotApplicable}">
                                 <input type="checkbox" class="not-applicable-checkbox"

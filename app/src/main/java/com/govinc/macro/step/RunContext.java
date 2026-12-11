@@ -7,14 +7,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * State shared by the steps of one macro run: who runs it, today's date, the interviewees of the macro, the assessment
- * of the latest creation step and the actions that must wait until the transaction has committed (e-mails).
+ * State shared by the steps of one macro run: who runs it, today's date, the interviewees of the latest creation step,
+ * the assessment of that step and the actions that must wait until the transaction has committed (e-mails).
  */
 public final class RunContext {
 
     private final User actor;
     private final LocalDate today;
-    private MacroRecipients.Recipients interviewees = MacroRecipients.Recipients.EMPTY;
+    private MacroRecipients.Recipients assessmentInterviewees = MacroRecipients.Recipients.EMPTY;
+    private boolean assessmentIntervieweesRequired;
     private Long lastAssessmentId;
     private final List<Runnable> afterCommit = new ArrayList<>();
 
@@ -31,13 +32,22 @@ public final class RunContext {
         return today;
     }
 
-    /** The interviewees defined in the macro (the recipients of an automatic e-mail step); never null. */
-    public MacroRecipients.Recipients interviewees() {
-        return interviewees;
+    /** The interviewees (users and free entries) of the latest {@code CREATE_ASSESSMENT} step; never null. */
+    public MacroRecipients.Recipients assessmentInterviewees() {
+        return assessmentInterviewees;
     }
 
-    public void setInterviewees(MacroRecipients.Recipients interviewees) {
-        this.interviewees = interviewees == null ? MacroRecipients.Recipients.EMPTY : interviewees;
+    public void setAssessmentInterviewees(MacroRecipients.Recipients assessmentInterviewees) {
+        this.assessmentInterviewees = assessmentInterviewees == null ? MacroRecipients.Recipients.EMPTY : assessmentInterviewees;
+    }
+
+    /** True when a later step (an automatic e-mail) needs at least one interviewee from the create step. */
+    public boolean assessmentIntervieweesRequired() {
+        return assessmentIntervieweesRequired;
+    }
+
+    public void setAssessmentIntervieweesRequired(boolean required) {
+        this.assessmentIntervieweesRequired = required;
     }
 
     /** The assessment created by the latest {@code CREATE_ASSESSMENT} step of this run; null before one has run. */

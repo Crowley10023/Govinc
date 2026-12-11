@@ -8,7 +8,10 @@ import jakarta.persistence.*;
 @Entity
 @Table(name = "assessment_control_answer")
 public class AssessmentControlAnswer {
-    @Column(length = 4096)
+    /** Length of the comment column (CR-008: raised from 4096 for the comment log of the AI updates). */
+    public static final int COMMENT_MAX_LENGTH = 10_000;
+
+    @Column(length = COMMENT_MAX_LENGTH)
     private String comment; // New field for comment
 
     @Id

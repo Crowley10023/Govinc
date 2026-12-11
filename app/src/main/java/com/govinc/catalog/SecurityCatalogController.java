@@ -93,6 +93,7 @@ public class SecurityCatalogController {
             @ModelAttribute SecurityCatalog catalog,
             @RequestParam Long maturityModelId,
             @RequestParam(value = "securityControls", required = false) List<Long> securityControlIds,
+            @RequestParam(value = "sourceLanguage", required = false) String sourceLanguage,
             Model model,
             HttpServletResponse response) {
         MaturityModel maturityModel = maturityModelRepository.findById(maturityModelId).orElse(null);
@@ -116,7 +117,11 @@ public class SecurityCatalogController {
             return "edit-security-catalog";
         }
 
-        service.save(catalog);
+        SecurityCatalog saved = service.save(catalog);
+        // CR-008 point 5: the manager confirms (or clears) the language of the catalog content; the field is optional in the form
+        if (sourceLanguage != null && saved != null && saved.getId() != null) {
+            service.setSourceLanguage(saved.getId(), sourceLanguage);
+        }
         return "redirect:/security-catalog/list";
     }
 

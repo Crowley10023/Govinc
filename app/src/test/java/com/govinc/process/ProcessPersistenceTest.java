@@ -220,6 +220,12 @@ class ProcessPersistenceTest {
     }
 
     @Test
+    void theScheduledEntryPointRunsInItsOwnTransaction() {
+        // the scheduler calls this method (through the proxy); the bulk deletes need a transaction
+        retentionJob.scheduledCleanup();
+    }
+
+    @Test
     void retentionDaysAreConfigurable() {
         Instant fixed = Instant.parse("2030-01-31T12:00:00Z");
         ReflectionTestUtils.setField(retentionJob, "retentionDays", 10);

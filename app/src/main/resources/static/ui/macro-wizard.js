@@ -374,6 +374,10 @@
         orgUnitId: dependencies.orgUnit ? fieldValue(q.step, 'orgUnit') : null
       };
       control.setContext(context);
+      if (q.field === 'recipients' && q.kind === 'RECIPIENTS' && !S.touched[key]) {
+        var proposal = proposedRecipients(q.step);
+        if (proposal) { S.values[key] = proposal.value; S.labels[key] = proposal.labels; }
+      }
       control.set(S.values[key], S.labels[key]);
       control.onChange(function () {
         S.values[key] = control.get();
@@ -397,15 +401,28 @@
       return GX.macroApi.request(base + '/email-draft', { json: { step: q.step, purpose: purpose, answers: buildAnswers().answers } });
     }
 
+    /* The interviewees given in the latest earlier "Create assessment" step (asked or fixed); null when there are none. */
+    function proposedRecipients(step) {
+      var source = null;
+      S.wizard.steps.forEach(function (s) { if (s.position < step && s.type === 'CREATE_ASSESSMENT') source = s.position; });
+      if (!source) return null;
+      var key = source + ':interviewees';
+      var fixed = S.wizard.fixed.filter(function (f) { return f.step === source && f.field === 'interviewees'; })[0];
+      var value = Object.prototype.hasOwnProperty.call(S.values, key) ? S.values[key] : (fixed ? fixed.value : null);
+      var labels = Object.prototype.hasOwnProperty.call(S.values, key) ? (S.labels[key] || {}) : (fixed && fixed.labels ? fixed.labels : {});
+      if (!value || !((value.users && value.users.length) || (value.emails && value.emails.length))) return null;
+      return { value: value, labels: labels };
+    }
+
     /* The first recipient's name for the example under the e-mail text (when the wizard knows one). */
     function sampleRecipientName(step) {
       var key = step + ':recipients';
       var value = Object.prototype.hasOwnProperty.call(S.values, key) ? S.values[key] : null;
       var labels = S.labels[key] || {};
-      if (!value) {
-        var fixed = S.wizard.fixed.filter(function (f) { return f.step === step && f.field === 'recipients'; })[0];
-        value = fixed ? fixed.value : null;
-        labels = fixed && fixed.labels ? fixed.labels : {};
+      if (!value || !((value.users && value.users.length) || (value.emails && value.emails.length))) {
+        var proposal = proposedRecipients(step);
+        value = proposal ? proposal.value : null;
+        labels = proposal ? proposal.labels : {};
       }
       if (!value) return '';
       if (value.users && value.users.length && labels[value.users[0]]) return labels[value.users[0]];
@@ -414,6 +431,9 @@
     }
 
     function helpText(q) {
+      if (q.kind === 'RECIPIENTS' && q.field === 'interviewees') {
+        return t('macroUi.wizard.help.interviewees', 'The people who answer this assessment. Registered users, or other people by e-mail address. A later automatic e-mail goes to them.');
+      }
       if (q.kind === 'RECIPIENTS') {
         return t('macroUi.wizard.help.recipients', 'The people who get the e-mail. Registered users can get the internal or the external link, other people only the external link.');
       }

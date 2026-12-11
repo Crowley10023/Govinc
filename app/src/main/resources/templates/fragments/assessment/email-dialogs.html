@@ -78,6 +78,17 @@
                     </div>
                     <span id="email-gen-status" class="gx-hint" role="status" aria-live="polite"></span>
                 </fieldset>
+
+                <fieldset class="gx-ad-fieldset" th:if="${lastReturn != null}">
+                    <legend class="gx-label" th:text="#{assessmentDetails.email.template}">Template</legend>
+                    <div class="gx-ad-btnstack">
+                        <button type="button" id="email-return-template-btn" class="gx-btn gx-btn--secondary gx-btn--sm">
+                            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-refresh"/></svg>
+                            <span th:text="#{assessmentDetails.email.returnTemplate}">Returned for rework</span>
+                        </button>
+                    </div>
+                    <p class="gx-hint" th:text="#{assessmentDetails.email.returnTemplateHint}">Fills the subject and the message with the note of the return.</p>
+                </fieldset>
             </div>
 
             <div class="gx-email__main">

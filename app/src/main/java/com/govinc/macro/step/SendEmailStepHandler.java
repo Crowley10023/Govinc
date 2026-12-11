@@ -31,7 +31,7 @@ import java.util.Map;
 
 /**
  * {@code SEND_EMAIL} (CR-007 section 1a): the invitation e-mail for the assessment of the latest
- * {@code CREATE_ASSESSMENT} step. Recipients are automatic (the interviewees of the macro, mode FIXED) or asked (ASK);
+ * {@code CREATE_ASSESSMENT} step. Recipients are automatic (the interviewees of that step, mode FIXED) or asked (ASK);
  * the content is written by the AI (preview in the wizard) or by a person. Everything that can be checked is checked
  * when the answers are resolved; the mails are sent after the macro transaction has committed (D10), one personalised
  * mail per recipient, and a delivery error is reported in the result instead of undoing the macro.
@@ -110,20 +110,39 @@ public class SendEmailStepHandler extends AbstractMacroStepHandler {
     }
 
     @Override
-    public void checkInterviewees(StepPresets presets, MacroRecipients.Recipients interviewees, MacroIssues issues) {
+    public void checkAssessmentStep(StepPresets presets, StepPresets assessmentPresets, MacroIssues issues) {
         FieldPreset recipients = presets.get(RECIPIENTS);
         if (recipients == null || recipients.mode() != MacroFieldMode.FIXED) {
             return;
         }
-        if (interviewees.isEmpty()) {
+        FieldPreset source = assessmentPresets == null ? null : assessmentPresets.get(CreateAssessmentStepHandler.INTERVIEWEES);
+        boolean asked = source != null && source.mode() == MacroFieldMode.ASK;
+        boolean valued = source != null && source.mode() != MacroFieldMode.ASK && source.hasValue();
+        if (!asked && !valued) {
             issues.add("macro.validation.recipientsNeedInterviewees", RECIPIENTS, fieldLabel(RECIPIENTS));
             return;
         }
         FieldPreset link = presets.get(LINK_TYPE);
-        if (!interviewees.people().isEmpty() && link != null && link.mode() == MacroFieldMode.FIXED && link.hasValue()
-                && LINK_INTERNAL.equals(link.value().asText())) {
+        boolean internal = link != null && link.mode() == MacroFieldMode.FIXED && link.hasValue()
+                && LINK_INTERNAL.equals(link.value().asText());
+        if (internal && valued && hasPeople(source)) {
             issues.add("macro.validation.internalLinkNeedsUsers", LINK_TYPE, fieldLabel(LINK_TYPE));
         }
+    }
+
+    private static boolean hasPeople(FieldPreset source) {
+        try {
+            return !MacroRecipients.parse(source.value()).people().isEmpty();
+        } catch (MacroPresetException e) {
+            return false;
+        }
+    }
+
+    /** Automatic recipients come from the interviewees of the create step, which must then not stay empty. */
+    @Override
+    public boolean needsAssessmentInterviewees(StepPresets presets) {
+        FieldPreset recipients = presets.get(RECIPIENTS);
+        return recipients != null && recipients.mode() == MacroFieldMode.FIXED;
     }
 
     private static EmailContent parseQuietly(JsonNode value) {
@@ -149,8 +168,8 @@ public class SendEmailStepHandler extends AbstractMacroStepHandler {
     @Override
     protected JsonNode rawOverride(MacroFieldDef def, FieldPreset preset, MacroFieldMode mode, Map<String, JsonNode> answers,
                                    RunContext context) {
-        if (RECIPIENTS.equals(def.name()) && mode == MacroFieldMode.FIXED && !context.interviewees().isEmpty()) {
-            return context.interviewees().toJson();
+        if (RECIPIENTS.equals(def.name()) && mode == MacroFieldMode.FIXED && !context.assessmentInterviewees().isEmpty()) {
+            return context.assessmentInterviewees().toJson();
         }
         if (CONTENT.equals(def.name()) && mode == MacroFieldMode.FIXED && askedWhenFixed(def, preset)) {
             // the fixed source stays; the draft the user saw (and maybe edited) travels as the answer

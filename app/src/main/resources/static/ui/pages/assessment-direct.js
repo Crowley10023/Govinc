@@ -58,6 +58,53 @@
     qualifiedFeedback: false
   };
 
+  /* ----------------------------------------------- translated content (CR-008 point 5) */
+  // The payload keeps the original texts (answers are exchanged by their stored text) and adds data.translation next to them.
+  // A translated element carries lang, data-gx-original and data-gx-source-lang, so the shared "Show original" toggle
+  // (content-translation.js) can swap it back; the badge says that the text is a machine translation.
+  var translation = null;
+  var contentLanguage = null;
+  var sourceLanguage = null;
+
+  function textOf(kind, id, field, original) {
+    var entry = translation && translation[kind] && translation[kind][String(id)];
+    if (entry && entry[field] != null && entry[field] !== '') {
+      return { text: entry[field], translated: true, stale: !!entry.stale, machine: entry.machine === true, original: original };
+    }
+    return { text: original, translated: false };
+  }
+
+  function markText(node, info) {
+    if (info.translated) {
+      node.setAttribute('lang', contentLanguage || '');
+      node.setAttribute('data-gx-original', info.original);
+      if (sourceLanguage) node.setAttribute('data-gx-source-lang', sourceLanguage);
+    } else if (sourceLanguage && contentLanguage && sourceLanguage !== contentLanguage) {
+      node.setAttribute('lang', sourceLanguage);
+    }
+    return node;
+  }
+
+  function translationBadge(info) {
+    var badge = el('span', 'gx-badge gx-badge--neutral gx-tr-badge', info.machine
+      ? t('contentTranslation.badge', 'Machine translated') : t('contentTranslation.badge.translated', 'Translated'));
+    badge.setAttribute('data-gx-tr-badge', '');
+    if (info.stale) badge.title = t('contentTranslation.stale', 'The original text changed; the translation is being updated.');
+    return badge;
+  }
+
+  function renderTranslationBanner() {
+    var banner = $('directTranslation');
+    if (!banner) return;
+    banner.hidden = !translation;
+    if (!translation) return;
+    var any = translation.count > 0;
+    $('directTranslationBadge').hidden = !any;
+    $('directTranslationToggle').hidden = !any;
+    $('directTranslationText').hidden = !any;
+    $('directTranslationPending').hidden = any;
+  }
+
   /* --------------------------------------------------------------- views */
   var views = ['directLoading', 'directError', 'passwordGatePage', 'mainContainer'];
 
@@ -236,6 +283,9 @@
   function buildRow(ctrl, domain, ctx) {
     var na = isNotApplicable(ctx.notApplicable, ctrl.id);
     var name = ctrl.name != null ? ctrl.name : '-';
+    var nameInfo = textOf('controls', ctrl.id, 'name', name);
+    var detailInfo = textOf('controls', ctrl.id, 'detail', ctrl.detail);
+    var shownName = nameInfo.text;
     var disabled = !(ctx.isOpen && !na);
     var tr = el('tr', na ? 'gx-direct-na' : null);
     tr.setAttribute('data-feedback', ctx.qualifiedFeedback[ctrl.id] || 'UNSET');
@@ -244,14 +294,15 @@
 
     var tdName = el('td', 'gx-direct-ctrl');
     var nameWrap = el('div', 'gx-direct-ctrl__name');
-    nameWrap.appendChild(el('span', 'gx-table__primary', name));
+    nameWrap.appendChild(markText(el('span', 'gx-table__primary', shownName), nameInfo));
+    if (nameInfo.translated || detailInfo.translated) nameWrap.appendChild(translationBadge(nameInfo.translated ? nameInfo : detailInfo));
     var naBadge = el('span', 'gx-badge gx-badge--neutral', t('assessmentDirect.notApplicable', 'Not applicable'));
     naBadge.setAttribute('data-gx-na-badge', '');
     naBadge.hidden = !na;
     nameWrap.appendChild(naBadge);
     tdName.appendChild(nameWrap);
-    tdName.appendChild(el('div', 'gx-direct-ctrl__detail',
-      ctrl.detail && ctrl.detail !== '' ? ctrl.detail : t('assessmentDirect.noDetail', 'No detail')));
+    tdName.appendChild(markText(el('div', 'gx-direct-ctrl__detail',
+      ctrl.detail && ctrl.detail !== '' ? detailInfo.text : t('assessmentDirect.noDetail', 'No detail')), ctrl.detail && ctrl.detail !== '' ? detailInfo : { translated: false }));
     tr.appendChild(tdName);
 
     var tdAnswer = el('td', 'gx-direct-answer');
@@ -268,13 +319,14 @@
     select.setAttribute('data-control-id', ctrl.id);
     select.setAttribute('data-domain-id', domain.id);
     select.setAttribute('data-gx-answer', '');
-    select.setAttribute('aria-label', t('assessmentDirect.answer.label', 'Answer for {0}', [name]));
+    select.setAttribute('aria-label', t('assessmentDirect.answer.label', 'Answer for {0}', [shownName]));
     select.disabled = disabled;
     var blank = el('option', null, t('assessmentDirect.answer.select', 'Select an answer'));
     blank.value = '';
     select.appendChild(blank);
     ctx.answers.forEach(function (ans) {
-      var option = el('option', null, ans.answer);
+      var answerInfo = textOf('maturityAnswers', ans.id, 'answer', ans.answer);
+      var option = markText(el('option', null, answerInfo.text), answerInfo);
       option.value = ans.id;
       if (ctx.controlAnswers[ctrl.id] && ans.answer === ctx.controlAnswers[ctrl.id]) option.selected = true;
       select.appendChild(option);
@@ -297,7 +349,7 @@
     textarea.setAttribute('data-control-id', ctrl.id);
     textarea.setAttribute('data-gx-comment', '');
     textarea.placeholder = t('assessmentDirect.comment.placeholder', 'Add comment (optional)');
-    textarea.setAttribute('aria-label', t('assessmentDirect.comment.label', 'Comment for {0}', [name]));
+    textarea.setAttribute('aria-label', t('assessmentDirect.comment.label', 'Comment for {0}', [shownName]));
     textarea.disabled = disabled;
     textarea.value = ctx.comments[ctrl.id] ? ctx.comments[ctrl.id] : '';
     commentWrap.appendChild(textarea);
@@ -315,8 +367,11 @@
     var details = el('details', 'gx-card gx-details');
     var summary = el('summary');
     var main = el('span', 'gx-details__main');
-    main.appendChild(el('span', 'gx-card__title', domain.name != null ? domain.name : t('assessmentDirect.noDomain', 'No domain')));
-    if (domain.description) main.appendChild(el('span', 'gx-details__desc', domain.description));
+    var domainNameInfo = textOf('domains', domain.id, 'name', domain.name);
+    var domainDescInfo = textOf('domains', domain.id, 'description', domain.description);
+    main.appendChild(markText(el('span', 'gx-card__title', domain.name != null ? domainNameInfo.text : t('assessmentDirect.noDomain', 'No domain')),
+      domain.name != null ? domainNameInfo : { translated: false }));
+    if (domain.description) main.appendChild(markText(el('span', 'gx-details__desc', domainDescInfo.text), domainDescInfo));
     var side = el('span', 'gx-details__side');
     var done = el('span', 'gx-badge gx-badge--success', t('assessmentDirect.domain.complete', 'Complete'));
     done.setAttribute('data-gx-domain-done', domain.id);
@@ -347,6 +402,29 @@
     table.appendChild(tbody);
     details.appendChild(table);
     return details;
+  }
+
+  /** CR-008 point 3: the CIA protection needs, read-only, only when the catalog has CIA enabled. */
+  function renderCia(cia) {
+    var block = $('directCia');
+    if (!block) return;
+    var show = !!(cia && window.GX && GX.cia);
+    block.hidden = !show;
+    if (show) GX.cia.fillBlock(block, cia);
+  }
+
+  /** CR-008 point 6: the note of the reviewer while the assessment is open again after a return for rework. */
+  function renderReturnBanner(returned, isOpen) {
+    var banner = $('directReturned');
+    if (!banner) return;
+    var show = !!(returned && returned.note && isOpen);
+    banner.hidden = !show;
+    if (!show) return;
+    var date = formatDate(returned.at);
+    $('directReturnedBy').textContent = returned.by
+      ? t('assessmentDirect.returned.by', 'Returned by {0} on {1}', [returned.by, date])
+      : t('assessmentDirect.returned.on', 'Returned on {0}', [date]);
+    $('directReturnedNote').textContent = returned.note;
   }
 
   function render(data) {
@@ -393,13 +471,27 @@
     $('direct-feedback-filter').value = '';
     $('finalize-button-sticky').hidden = !ctx.isOpen;
     $('directReadonly').hidden = ctx.isOpen;
+    renderReturnBanner(data.returnNote, ctx.isOpen);
+    renderCia(data.cia);
+    // CR-008 point 5: texts in the content language of the request, next to the originals
+    translation = data.translation || null;
+    contentLanguage = data.contentLanguage || null;
+    sourceLanguage = data.sourceLanguage || null;
+    renderTranslationBanner();
     if (data.catalogHeadline && String(data.catalogHeadline).trim() !== '') {
-      $('catalog-headline-el').textContent = data.catalogHeadline;
+      var headlineEl = $('catalog-headline-el');
+      var headlineEntry = translation && translation.catalogHeadline;
+      var headlineInfo = headlineEntry && headlineEntry.text
+        ? { text: headlineEntry.text, translated: true, stale: !!headlineEntry.stale, machine: headlineEntry.machine === true, original: data.catalogHeadline }
+        : { text: data.catalogHeadline, translated: false };
+      headlineEl.textContent = headlineInfo.text;
+      markText(headlineEl, headlineInfo);
     }
 
     var container = $('controls-container');
     container.textContent = '';
     domains.forEach(function (domain) { container.appendChild(buildDomain(domain, ctx)); });
+    if (window.GX && GX.contentTranslation) GX.contentTranslation.setShowOriginal(false);
     $('direct-expand-all-btn').hidden = domains.length === 0;
     if (expandAll) expandAll.refresh();
 
@@ -412,7 +504,9 @@
   /* ---------------------------------------------------------------- loading */
   function loadAssessmentData() {
     showView('directLoading');
-    fetch(base + '/alldata')
+    // the content language is the language of the page (the switcher / browser language), also for signed-in users with a stored preference
+    var pageLanguage = document.documentElement.getAttribute('lang');
+    fetch(base + '/alldata' + (pageLanguage ? '?lang=' + encodeURIComponent(pageLanguage) : ''))
       .then(function (response) {
         return response.json().then(function (data) { return { status: response.status, data: data }; });
       })
@@ -627,7 +721,8 @@
       card.type = 'button';
       card.setAttribute('data-gx-maturity', '');
       card.setAttribute('data-answer', a.answer || '');
-      card.appendChild(el('span', null, a.answer || ''));
+      var cardInfo = textOf('maturityAnswers', a.id, 'answer', a.answer || '');
+      card.appendChild(markText(el('span', null, cardInfo.text), cardInfo));
       var suggested = el('span', 'gx-badge gx-badge--success', t('assessmentDirect.guide.suggested', 'Suggested'));
       suggested.hidden = true;
       card.appendChild(suggested);
@@ -686,8 +781,8 @@
 
     var info = $('direct-guide-control-name');
     info.textContent = '';
-    info.appendChild(el('h3', 'gx-card__title', controlName));
-    info.appendChild(el('p', null, controlDetail));
+    info.appendChild(markText(el('h3', 'gx-card__title', textOf('controls', ctrl.id, 'name', controlName).text), textOf('controls', ctrl.id, 'name', controlName)));
+    info.appendChild(markText(el('p', null, textOf('controls', ctrl.id, 'detail', controlDetail).text), textOf('controls', ctrl.id, 'detail', controlDetail)));
     $('direct-guide-questions').textContent = '';
     $('direct-guide-questions').hidden = false;
     guideMessage('');
@@ -772,7 +867,8 @@
     var select = document.querySelector('select[data-gx-answer][data-control-id="' + controlId + '"]');
     if (select) {
       for (var i = 0; i < select.options.length; i++) {
-        if (select.options[i].text.trim() === answerText.trim()) {
+        // translated options keep the stored answer text in data-gx-original; the answer is chosen by that text
+        if ((select.options[i].getAttribute('data-gx-original') || select.options[i].text).trim() === answerText.trim()) {
           select.value = select.options[i].value;
           select.dispatchEvent(new Event('change', { bubbles: true }));
           break;

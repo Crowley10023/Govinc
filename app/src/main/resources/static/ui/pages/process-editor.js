@@ -440,6 +440,7 @@
     if (field.kind === 'NUMBER') return 0;
     if (field.kind === 'ASSESSMENT_STATUS') return meta.assessmentStatuses[0].id;
     if (field.kind === 'TASK_STATUS') return meta.taskStatuses[0].id;
+    if (field.kind === 'PROTECTION_LEVEL') return meta.protectionLevels[0].id;
     return '';
   }
 
@@ -853,7 +854,8 @@
       return field(label, input);
     }
     var options = fieldDef.kind === 'ASSESSMENT_STATUS' ? meta.assessmentStatuses
-      : fieldDef.kind === 'TASK_STATUS' ? meta.taskStatuses : null;
+      : fieldDef.kind === 'TASK_STATUS' ? meta.taskStatuses
+      : fieldDef.kind === 'PROTECTION_LEVEL' ? meta.protectionLevels : null;
     if (options) {
       if (isList) return checkList(options, Array.isArray(rule.value) ? rule.value : [], function (v) { rule.value = v; touch(true); }, label);
       return field(label, selectInput(options, rule.value, function (v) { rule.value = v; touch(true); }));
@@ -978,8 +980,8 @@
       wrap.appendChild(add);
     }
     form.appendChild(wrap);
-    form.appendChild(templateField(t('processUi.editor.subject', 'Subject'), params.subject, 200, false, function (v) { params.subject = v; touch(); }));
-    form.appendChild(templateField(t('processUi.editor.body', 'Message'), params.body, 10000, true, function (v) { params.body = v; touch(); }));
+    form.appendChild(templateField(t('processUi.editor.subject', 'Subject'), params.subject, 200, false, function (v) { params.subject = v; delete params.subjectKey; touch(); }));
+    form.appendChild(templateField(t('processUi.editor.body', 'Message'), params.body, 10000, true, function (v) { params.body = v; delete params.bodyKey; touch(); }));
   }
 
   function taskParams(form, params) {

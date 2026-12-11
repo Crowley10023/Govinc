@@ -26,14 +26,25 @@ import java.util.UUID;
 @Service
 public class AssessmentStatusTransitionService {
 
-    /** Who triggers a transition, from where, and (for process actions) in which run. */
-    public record Context(User actor, StatusChangeOrigin origin, Long processRunId) {
+    /**
+     * Who triggers a transition, from where, and (for process actions) in which run. {@code note} is the optional text of the
+     * person who changes the status (the reason when an assessment is returned for rework).
+     */
+    public record Context(User actor, StatusChangeOrigin origin, Long processRunId, String note) {
+        public Context(User actor, StatusChangeOrigin origin, Long processRunId) {
+            this(actor, origin, processRunId, null);
+        }
+
         public static Context ui(User actor) {
-            return new Context(actor, StatusChangeOrigin.UI, null);
+            return new Context(actor, StatusChangeOrigin.UI, null, null);
         }
 
         public static Context direct() {
-            return new Context(null, StatusChangeOrigin.DIRECT, null);
+            return new Context(null, StatusChangeOrigin.DIRECT, null, null);
+        }
+
+        public Context withNote(String note) {
+            return new Context(actor, origin, processRunId, note);
         }
     }
 
@@ -181,6 +192,6 @@ public class AssessmentStatusTransitionService {
             return;
         }
         eventPublisher.publishEvent(new AssessmentStatusChangedEvent(UUID.randomUUID(), assessment.getId(), from, to,
-                context.actor() != null ? context.actor().getId() : null, context.origin(), context.processRunId()));
+                context.actor() != null ? context.actor().getId() : null, context.origin(), context.processRunId(), AssessmentStatusHistoryRecorder.normalise(context.note())));
     }
 }

@@ -24,6 +24,9 @@ public class SecurityCatalogService {
     @Autowired
     private com.govinc.i18n.Messages msg;
 
+    @Autowired(required = false)
+    private com.govinc.translation.TranslationQueue translationQueue;
+
     public List<SecurityCatalog> findAll() {
         return repository.findAll();
     }
@@ -47,14 +50,32 @@ public class SecurityCatalogService {
                 existing.setAiSummaryPrompt(catalog.getAiSummaryPrompt());
                 existing.setVersionManaged(catalog.isVersionManaged());
                 existing.setQualifiedFeedbackEnabled(catalog.isQualifiedFeedbackEnabled());
+                existing.setCiaEnabled(catalog.isCiaEnabled());
                 existing.setSecurityControls(new HashSet<>(catalog.getSecurityControls()));
                 // Fix: set maturity model, too
                 existing.setMaturityModel(catalog.getMaturityModel());
-                return repository.save(existing);
+                return notifyChanged(repository.save(existing));
             }
         }
         // New entity, or not found by ID -- proceed as new
-        return repository.save(catalog);
+        return notifyChanged(repository.save(catalog));
+    }
+
+    /** CR-008 point 5: new or changed catalog content is translated afterwards into the languages kept up to date for the catalog. */
+    private SecurityCatalog notifyChanged(SecurityCatalog saved) {
+        if (translationQueue != null && saved != null) translationQueue.catalogChanged(saved.getId());
+        return saved;
+    }
+
+    /** Sets the language the catalog content is written in; null or blank clears it (nothing is translated then). */
+    public void setSourceLanguage(Long catalogId, String language) {
+        String code = com.govinc.translation.TranslationTypes.normalizeLanguage(language);
+        repository.updateSourceLanguage(catalogId, code);
+        notifyChangedById(catalogId);
+    }
+
+    private void notifyChangedById(Long catalogId) {
+        if (translationQueue != null) translationQueue.catalogChanged(catalogId);
     }
 
     @Transactional

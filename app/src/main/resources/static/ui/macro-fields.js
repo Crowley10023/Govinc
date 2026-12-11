@@ -118,6 +118,120 @@
     return true;
   }
 
+  /* ------------------------------------------------------------ dialogs */
+  var dialogCounter = 0;
+
+  /*
+   * A small form dialog: fields = [{ name, label, type, required, maxLength }], onSubmit(values) returns nothing / true to
+   * close, a string (an error shown in the dialog) or a Promise of one of these. build(body) may add own controls.
+   */
+  function formDialog(opts) {
+    var uid = 'mfd' + (++dialogCounter);
+    var dialog = el('dialog', 'gx gx-modal');
+    dialog.setAttribute('aria-labelledby', uid + 'Title');
+    var form = el('form');
+    form.noValidate = true;
+    var head = el('div', 'gx-modal__head');
+    var title = el('h2', 'gx-modal__title', opts.title);
+    title.id = uid + 'Title';
+    var closeButton = el('button', 'gx-iconbtn');
+    closeButton.type = 'button';
+    closeButton.setAttribute('aria-label', t('macroUi.dialog.cancel', 'Cancel'));
+    closeButton.appendChild(icon('x'));
+    head.appendChild(title);
+    head.appendChild(closeButton);
+    var body = el('div', 'gx-modal__body');
+    if (opts.hint) body.appendChild(el('p', 'gx-hint', opts.hint));
+    var inputs = {};
+    (opts.fields || []).forEach(function (field) {
+      var row = el('div', 'gx-field');
+      var label = el('label', 'gx-label', field.label);
+      label.setAttribute('for', uid + field.name);
+      if (field.required) {
+        var star = el('span', 'gx-required', '*');
+        star.setAttribute('aria-hidden', 'true');
+        label.appendChild(star);
+      }
+      var input;
+      if (field.type === 'select') {
+        input = el('select', 'gx-select');
+        (field.options || []).forEach(function (option) {
+          var item = el('option', null, option.label);
+          item.value = option.value;
+          input.appendChild(item);
+        });
+      } else {
+        input = el('input', 'gx-input');
+        input.type = field.type || 'text';
+        input.maxLength = field.maxLength || 255;
+        input.autocomplete = 'off';
+      }
+      input.id = uid + field.name;
+      if (field.required) input.setAttribute('aria-required', 'true');
+      inputs[field.name] = input;
+      row.appendChild(label);
+      row.appendChild(input);
+      body.appendChild(row);
+    });
+    var error = el('p', 'gx-field-error');
+    error.setAttribute('role', 'alert');
+    error.hidden = true;
+    body.appendChild(error);
+    var foot = el('div', 'gx-modal__foot');
+    var cancel = el('button', 'gx-btn gx-btn--secondary', t('macroUi.dialog.cancel', 'Cancel'));
+    cancel.type = 'button';
+    var submit = el('button', 'gx-btn gx-btn--primary', opts.submitText);
+    submit.type = 'submit';
+    foot.appendChild(cancel);
+    foot.appendChild(submit);
+    form.appendChild(head);
+    form.appendChild(body);
+    form.appendChild(foot);
+    dialog.appendChild(form);
+    document.body.appendChild(dialog);
+
+    function close() {
+      if (dialog.open) dialog.close();
+    }
+    function fail(message) {
+      error.textContent = message;
+      error.hidden = !message;
+      submit.disabled = false;
+    }
+    closeButton.addEventListener('click', close);
+    cancel.addEventListener('click', close);
+    dialog.addEventListener('close', function () {
+      if (dialog.parentNode) dialog.parentNode.removeChild(dialog);
+      if (opts.returnFocus) opts.returnFocus.focus();
+    });
+    // the wizard behind this dialog reacts to Enter and Escape: keep the keys inside
+    dialog.addEventListener('keydown', function (event) { event.stopPropagation(); });
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var values = {};
+      Object.keys(inputs).forEach(function (name) { values[name] = inputs[name].value.trim(); });
+      submit.disabled = true;
+      Promise.resolve(opts.onSubmit(values)).then(function (result) {
+        if (typeof result === 'string' && result) { fail(result); return; }
+        close();
+      }, function (e) { fail(e && e.message ? e.message : String(e)); });
+    });
+    dialog.showModal();
+    var first = Object.keys(inputs)[0];
+    if (first) inputs[first].focus();
+    return { dialog: dialog, inputs: inputs };
+  }
+
+  var capabilityPromise = null;
+
+  /* What the pickers may offer to the current user, e.g. { createOrgUnit: true }; nothing when it cannot be read. */
+  function capabilities() {
+    if (!capabilityPromise) {
+      capabilityPromise = request('/api/macros/capabilities').catch(function () { return {}; });
+    }
+    return capabilityPromise;
+  }
+
   /* ------------------------------------------------------------- controls */
   var counter = 0;
 
@@ -219,46 +333,94 @@
       ctl.root.appendChild(select);
     }
 
-    /* Recipients: registered users (the multi select user picker) and free entries, one per line */
+    /* Recipients: registered users (the multi select user picker) and external users (surname, given name, e-mail) */
     function buildRecipients() {
       var users = create({ field: def.field + 'Users', kind: 'ENTITY_LIST', lookup: 'users' }, { labelId: opts.labelId });
-      var free = el('textarea', 'gx-textarea');
-      free.id = id + 'Free';
-      free.rows = 3;
-      free.spellcheck = false;
-      free.autocomplete = 'off';
-      var freeLabel = el('label', 'gx-label', t('macroUi.field.recipients.free', 'Other people (one per line: e-mail address or Name <e-mail address>)'));
-      freeLabel.setAttribute('for', free.id);
+      var people = [];
+      var list = el('ul', 'mf-chips');
+      list.id = id + 'People';
+      var addButton = el('button', 'gx-btn gx-btn--secondary');
+      addButton.type = 'button';
+      addButton.id = id + 'AddPerson';
+      addButton.appendChild(icon('plus'));
+      addButton.appendChild(el('span', null, t('macroUi.field.person.add', 'Create external user')));
+      var status = el('p', 'gx-hint');
+      status.id = id + 'PeopleStatus';
+      status.setAttribute('aria-live', 'polite');
       var box = el('div', 'mf-recipients');
       box.appendChild(users.root);
-      box.appendChild(freeLabel);
-      box.appendChild(free);
+      box.appendChild(addButton);
+      box.appendChild(status);
+      box.appendChild(list);
       ctl.root.appendChild(box);
       ctl.focusEl = users.focusEl;
       ctl.describedBy = function (ids) { users.describedBy(ids); };
-      ctl.setDisabled = function (disabled) { users.setDisabled(disabled); free.disabled = !!disabled; };
+      ctl.setDisabled = function (disabled) { users.setDisabled(disabled); addButton.disabled = !!disabled; };
       users.onChange(changed);
-      free.addEventListener('input', changed);
 
-      function people() {
-        return free.value.split(/\r?\n/).map(function (line) { return line.trim(); }).filter(Boolean).map(function (line) {
-          var match = /^(.*?)\s*<([^<>]+)>$/.exec(line);
-          if (!match) return { email: line };
-          var person = { email: match[2].trim() };
-          if (match[1].trim()) person.name = match[1].trim();
-          return person;
+      function personText(person) { return person.name ? person.name + ' <' + person.email + '>' : person.email; }
+
+      function renderPeople(focusIndex) {
+        list.textContent = '';
+        people.forEach(function (person, index) {
+          var item = el('li', 'mf-chip');
+          item.appendChild(el('span', 'mf-chip__text', personText(person)));
+          var remove = el('button', 'gx-iconbtn');
+          remove.type = 'button';
+          remove.setAttribute('aria-label', t('macroUi.field.removeNamed', 'Remove {0}', [personText(person)]));
+          remove.appendChild(icon('x'));
+          remove.addEventListener('click', function () {
+            people.splice(index, 1);
+            renderPeople(Math.min(index, people.length - 1));
+            changed();
+          });
+          item.appendChild(remove);
+          list.appendChild(item);
         });
+        list.hidden = people.length === 0;
+        status.textContent = people.length === 0 ? t('macroUi.field.person.none', 'No external users')
+          : t('macroUi.field.users.count', '{0} selected', [people.length]);
+        if (focusIndex != null) {
+          var target = focusIndex >= 0 ? list.querySelectorAll('button')[focusIndex] : addButton;
+          (target || addButton).focus();
+        }
       }
 
-      ctl.get = function () { return { users: users.get(), emails: people() }; };
+      addButton.addEventListener('click', function () {
+        formDialog({
+          title: t('macroUi.person.title', 'Create external user'),
+          hint: t('macroUi.person.hint', 'External users have no account. They get the external link and are recorded as external interviewees of the assessment.'),
+          fields: [
+            { name: 'surname', label: t('macroUi.person.surname', 'Surname'), required: true, maxLength: 45 },
+            { name: 'givenName', label: t('macroUi.person.givenName', 'Given name'), required: true, maxLength: 45 },
+            { name: 'email', label: t('macroUi.person.email', 'E-mail address'), type: 'email', required: true, maxLength: 254 }
+          ],
+          submitText: t('macroUi.dialog.add', 'Add'),
+          returnFocus: addButton,
+          onSubmit: function (values) {
+            if (!values.surname || !values.givenName || !/^[^@\s,;<>"()\[\]\\]+@[^@\s,;<>"()\[\]\\]+\.[^@\s,;<>"()\[\]\\]+$/.test(values.email)) {
+              return t('macroUi.person.invalid', 'Please enter surname, given name and a valid e-mail address.');
+            }
+            var email = values.email.toLowerCase();
+            var known = people.filter(function (p) { return p.email.toLowerCase() === email; })[0];
+            if (!known) people.push({ email: values.email, name: values.givenName + ' ' + values.surname });
+            renderPeople();
+            changed();
+            return null;
+          }
+        });
+      });
+
+      ctl.get = function () { return { users: users.get(), emails: people.map(function (p) { return { email: p.email, name: p.name }; }) }; };
       ctl.set = function (value, labels) {
         var v = value || {};
         users.set(v.users || [], labels);
-        free.value = (v.emails || []).map(function (p) { return p.name ? p.name + ' <' + p.email + '>' : p.email; }).join('\n');
+        people = (v.emails || []).map(function (p) { return p.name ? { email: p.email, name: p.name } : { email: p.email }; });
+        renderPeople();
       };
-      ctl.isEmpty = function () { return users.isEmpty() && people().length === 0; };
+      ctl.isEmpty = function () { return users.isEmpty() && people.length === 0; };
       ctl.labels = function () { return users.labels(); };
-      ctl.freeInput = free;
+      renderPeople();
     }
 
     /* E-mail content: written by the AI (the wizard shows an editable preview) or by a person */
@@ -554,14 +716,60 @@
       clear.type = 'button';
       clear.appendChild(icon('x'));
       clear.appendChild(el('span', null, t('macroUi.field.clear', 'Clear')));
+      var createButton = el('button', 'gx-btn gx-btn--ghost');
+      createButton.type = 'button';
+      createButton.hidden = true;
+      createButton.appendChild(icon('plus'));
+      createButton.appendChild(el('span', null, t('macroUi.field.orgUnit.create', 'Create new org unit')));
       row.appendChild(button);
+      row.appendChild(createButton);
       row.appendChild(status);
       row.appendChild(clear);
       ctl.root.appendChild(row);
       ctl.focusEl = button;
       button.setAttribute('aria-describedby', status.id);
       ctl.describedBy = function (ids) { button.setAttribute('aria-describedby', status.id + (ids ? ' ' + ids : '')); };
-      ctl.setDisabled = function (disabled) { button.disabled = !!disabled; clear.disabled = !!disabled; };
+      ctl.setDisabled = function (disabled) { button.disabled = !!disabled; clear.disabled = !!disabled; createButton.disabled = !!disabled; };
+      capabilities().then(function (caps) { createButton.hidden = !caps.createOrgUnit; });
+
+      createButton.addEventListener('click', function () {
+        lookup('orgUnits').then(function (units) {
+          var byId = {};
+          units.forEach(function (unit) { byId[unit.id] = unit; });
+          function depth(unit) {
+            var n = 0;
+            for (var cursor = unit; cursor && cursor.parentId != null && byId[cursor.parentId] && n < 20; cursor = byId[cursor.parentId]) n++;
+            return n;
+          }
+          var options = [{ value: '', label: t('macroUi.orgUnitCreate.parentNone', 'None (top level)') }].concat(units.map(function (unit) {
+            return { value: String(unit.id), label: '\u00A0\u00A0'.repeat(depth(unit)) + unit.label };
+          }));
+          formDialog({
+            title: t('macroUi.orgUnitCreate.title', 'Create organizational unit'),
+            fields: [
+              { name: 'name', label: t('macroUi.orgUnitCreate.name', 'Name'), required: true },
+              { name: 'parentId', label: t('macroUi.orgUnitCreate.parent', 'Parent org unit'), type: 'select', options: options }
+            ],
+            submitText: t('macroUi.dialog.create', 'Create'),
+            returnFocus: createButton,
+            onSubmit: function (values) {
+              if (!values.name) return t('macroUi.orgUnitCreate.nameRequired', 'Please enter a name.');
+              return request('/api/macros/orgunits', {
+                json: { name: values.name, parentId: values.parentId === '' ? null : Number(values.parentId) }
+              }).then(function (created) {
+                if (orgPicker && typeof orgPicker.refresh === 'function') orgPicker.refresh();
+                value = Number(created.id);
+                unitName = created.label;
+                render();
+                changed();
+                GX.toast(t('macroUi.orgUnitCreate.created', 'Org unit "{0}" was created.', [created.label]), 'success');
+                if (opts.onPicked) opts.onPicked(ctl);
+                return null;
+              });
+            }
+          });
+        }).catch(function (error) { GX.toast(error.message, 'danger'); });
+      });
 
       function render() {
         if (value == null) status.textContent = t('macroUi.field.orgUnit.none', 'No org unit selected');

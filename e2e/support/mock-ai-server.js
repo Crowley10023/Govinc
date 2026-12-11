@@ -10,7 +10,8 @@
  *   POST /api/chat              Ollama (base URL http://127.0.0.1:9101), "stream": false and NDJSON streaming
  *   POST /api/generate          Ollama generate
  *   GET  /api/tags, /v1/models  model lists (connection tests)
- *   POST /v1/messages           Anthropic style (the app does not call it yet)
+ *   POST /v1/messages           Anthropic Messages API (also with the web_search server tool)
+ *   POST /v1/responses          OpenAI Responses API with the web_search tool (CR-008 "Check internet")
  *
  * Control endpoints (for tests):
  *   GET  /__mock/health         {ok:true}
@@ -26,7 +27,7 @@ const http = require('http');
 const PORT = Number(process.env.MOCK_AI_PORT || 9101);
 const state = { mode: 'ok', delayMs: 0, log: [], seq: 0 };
 
-const LANG_CODE = { german: 'de', english: 'en', french: 'fr', spanish: 'es', italian: 'it', portuguese: 'pt', dutch: 'nl', japanese: 'ja', chinese: 'zh' };
+const LANG_CODE = { german: 'de', english: 'en', french: 'fr', spanish: 'es', czech: 'cs', italian: 'it', portuguese: 'pt', dutch: 'nl', japanese: 'ja', chinese: 'zh' };
 
 function readBody(req) {
   return new Promise((resolve) => {
@@ -85,6 +86,47 @@ const THEME = {
   fontSizeBody: '1em', fontSizeBtn: '0.95em', spacingBase: '8px',
 };
 
+/** Controls of an update prompt (CR-008): id, current answer id, current comment and the document findings. */
+function updateControls(p) {
+  const part = p.split('SECURITY CONTROLS:\n')[1] || '';
+  return part.split(/^(?=- id=\d+ \|)/m).filter((b) => /^- id=\d+ \|/.test(b)).map((b) => ({
+    id: Number(b.match(/^- id=(\d+)/)[1]),
+    answer: (b.match(/CURRENT ANSWER: id=(\d+)/) || [])[1] ? Number(b.match(/CURRENT ANSWER: id=(\d+)/)[1]) : null,
+    comment: (b.match(/<<<COMMENT\n([\s\S]*?)\n\s*COMMENT>>>/) || [])[1] || '',
+    findings: matchAll(/\* Document \d+: answerId=(\d+) \([^)]*\), confidence ([\d.]+)/g, b).map((m) => ({ answerId: Number(m[1]), confidence: Number(m[2]) })),
+  }));
+}
+
+/**
+ * Compile stage of an update run (documents) and the answer of the web search tool (internet). Deterministic:
+ * documents: the first answered finding becomes the new answer with its confidence, the comment gets one mock sentence;
+ * internet: every second control gets the top answer, a mock URL (cited) and a sentence with that URL, the others are "not found".
+ */
+function updateReply(p) {
+  const web = /is being UPDATED with PUBLIC information/.test(p);
+  const controls = updateControls(p);
+  const answerBlock = (p.split('MATURITY ANSWERS')[1] || '').split('SECURITY CONTROLS:')[0];
+  const answers = matchAll(/^\s*- id=(\d+) \| rating=(\d+)/gm, answerBlock).map((m) => ({ id: Number(m[1]), rating: Number(m[2]) })).sort((a, b) => a.rating - b.rating);
+  const top = answers[answers.length - 1] || {};
+  const citations = [];
+  const reply = controls.map((c, i) => {
+    if (web) {
+      if (i % 2 !== 0) return { controlId: c.id, answerId: null, confidence: 0, conflict: false, comment: c.comment, logNote: 'not found', shortenedReason: '', sources: [] };
+      const url = `https://mock.example/security/${c.id}`;
+      citations.push(url);
+      const sentence = ` Public mock statement (source: ${url}).`;
+      const comment = c.comment.includes(url) ? c.comment : (c.comment + sentence).trim();
+      return { controlId: c.id, answerId: top.id && top.id !== c.answer ? top.id : null, confidence: 0.9, conflict: false, comment, logNote: `Mock public note for control ${c.id}.`, shortenedReason: '', sources: [url] };
+    }
+    const finding = c.findings[0];
+    if (!finding) return { controlId: c.id, answerId: null, confidence: 0, conflict: false, logNote: 'nothing new', shortenedReason: '', sources: [] };
+    const sentence = '[Mock] Documents confirm this control.';
+    const comment = c.comment.includes(sentence) ? c.comment : (c.comment + ' ' + sentence).trim();
+    return { controlId: c.id, answerId: finding.answerId, confidence: finding.confidence, conflict: false, comment, logNote: `Mock log note for control ${c.id}.`, shortenedReason: '', sources: [] };
+  });
+  return { kind: web ? 'web-update' : 'update-compile', reply: JSON.stringify(reply), citations };
+}
+
 /** Returns {kind, reply} for a prompt; reply is the assistant text. */
 function classify(prompt) {
   const p = String(prompt);
@@ -93,6 +135,23 @@ function classify(prompt) {
     const text = p.split('Text to analyze:')[1] ? p.split('Text to analyze:')[1].split('Return format')[0] : p;
     const l = guessLanguage(text);
     return { kind: 'language-detect', reply: JSON.stringify({ detectedLanguage: l.code, languageName: l.name, confidence: l.confidence }) };
+  }
+
+  // CR-008 point 5: content translation (batch of catalog texts with a structured JSON answer) and the translation of one comment
+  if (/Translate each text below from/i.test(p) && /Texts \(JSON\):/.test(p)) {
+    const target = (p.match(/ to (\w+)\.\n/) || [])[1] || 'English';
+    const code = LANG_CODE[target.toLowerCase()] || target.toLowerCase();
+    let texts = [];
+    try { texts = JSON.parse(p.split('Texts (JSON):')[1].trim()); } catch { texts = []; }
+    return { kind: 'translate-batch', reply: JSON.stringify({ translations: texts.map((t) => ({ id: t.id, text: `[${code}] ${t.text}` })) }) };
+  }
+
+  if (/Translate the following comment from an assessment/i.test(p) && /Comment \(JSON string\):/.test(p)) {
+    const target = (p.match(/ to (\w+)\.\n/) || [])[1] || 'English';
+    const code = LANG_CODE[target.toLowerCase()] || target.toLowerCase();
+    let comment = '';
+    try { comment = JSON.parse(p.split('Comment (JSON string):')[1].trim()); } catch { comment = ''; }
+    return { kind: 'translate-comment', reply: JSON.stringify({ translation: `[${code}] ${comment}` }) };
   }
 
   const tr = p.match(/Translate the following security control information to (\w+)/i);
@@ -189,12 +248,14 @@ function classify(prompt) {
     return { kind: 'deviation', reply: blocks.join('\n---\n') || 'GAP: none\nRECOMMENDATION: none' };
   }
 
+  if (/is being UPDATED (from new evidence|with PUBLIC information)/.test(p)) return updateReply(p);
+
   if (/MATURITY ANSWERS \(choose answerId from here\)/.test(p)) {
     const answerBlock = p.split('MATURITY ANSWERS')[1].split('SECURITY CONTROLS:')[0];
     const answers = matchAll(/^\s*- id=(\d+) \| rating=(\d+)/gm, answerBlock).map((m) => ({ id: Number(m[1]), rating: Number(m[2]) })).sort((a, b) => a.rating - b.rating);
     const controls = matchAll(/^- id=(\d+) \|/gm, p).map((m) => Number(m[1]));
     const lang = (p.match(/written in (\w+)\. Summarise/) || [])[1] || 'English';
-    const body = (p.split('```\n')[1] || '').split('\n```')[0];
+    const body = (p.split('<<<BEGIN-DOCUMENT\n')[1] || '').split('\nEND-DOCUMENT>>>')[0];
     const quote = (body.split('\n').map((l) => l.trim()).find((l) => l.length > 24 && !/^[#\[-]/.test(l)) || '').slice(0, 120);
     // deterministic mix of every outcome so that the review can be tested: high, low, comment only, not covered
     const reply = controls.map((id, i) => {
@@ -220,7 +281,7 @@ function record(entry) {
   console.log(`[mock-ai] #${entry.n} ${entry.method} ${entry.url} kind=${entry.kind || '-'} mode=${state.mode}`);
 }
 
-function providerReply(res, url, payload, reply) {
+function providerReply(res, url, payload, reply, citations) {
   if (url.startsWith('/v1/chat/completions')) {
     return send(res, 200, {
       id: 'chatcmpl-mock', object: 'chat.completion', model: payload.model || 'mock-model',
@@ -240,7 +301,26 @@ function providerReply(res, url, payload, reply) {
     return send(res, 200, { model: payload.model || 'mock-model', response: reply, done: true });
   }
   if (url.startsWith('/v1/messages')) {
+    if (Array.isArray(payload.tools) && payload.tools.length) {
+      // Anthropic web_search server tool: tool use, retrieved pages and a text block with citations
+      const urls = citations || [];
+      const content = [{ type: 'server_tool_use', id: 'srvtoolu_mock', name: 'web_search', input: { query: 'mock' } }];
+      content.push({ type: 'web_search_tool_result', tool_use_id: 'srvtoolu_mock', content: urls.map((u) => ({ type: 'web_search_result', url: u, title: 'Mock page' })) });
+      content.push({ type: 'text', text: reply, citations: urls.map((u) => ({ type: 'web_search_result_location', url: u, title: 'Mock page', cited_text: 'mock' })) });
+      return send(res, 200, { id: 'msg_mock', type: 'message', role: 'assistant', model: payload.model || 'mock-model', content, stop_reason: 'end_turn' });
+    }
     return send(res, 200, { id: 'msg_mock', type: 'message', role: 'assistant', model: payload.model || 'mock-model', content: [{ type: 'text', text: reply }], stop_reason: 'end_turn' });
+  }
+  if (url.startsWith('/v1/responses')) {
+    // OpenAI Responses API with the web_search tool: search calls, then a message with url_citation annotations
+    const urls = citations || [];
+    return send(res, 200, {
+      id: 'resp_mock', object: 'response', status: 'completed', model: payload.model || 'mock-model',
+      output: [
+        { type: 'web_search_call', id: 'ws_mock', status: 'completed', action: { type: 'search', query: 'mock', sources: urls.map((u) => ({ type: 'url', url: u })) } },
+        { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: reply, annotations: urls.map((u) => ({ type: 'url_citation', url: u, title: 'Mock page' })) }] },
+      ],
+    });
   }
   return send(res, 404, { error: 'unknown endpoint ' + url });
 }
@@ -269,22 +349,24 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { object: 'list', data: [{ id: 'mock-model', object: 'model' }] });
   }
 
-  const chat = url.startsWith('/v1/chat/completions') || url.startsWith('/api/chat') || url.startsWith('/api/generate') || url.startsWith('/v1/messages');
+  const chat = url.startsWith('/v1/chat/completions') || url.startsWith('/api/chat') || url.startsWith('/api/generate') || url.startsWith('/v1/messages') || url.startsWith('/v1/responses');
   if (req.method === 'POST' && chat) {
-    const prompt = lastUserPrompt(payload);
-    const { kind, reply } = classify(prompt);
+    // the OpenAI Responses API sends the prompt as "input"
+    const prompt = typeof payload.input === 'string' ? payload.input : lastUserPrompt(payload);
+    const { kind, reply, citations } = classify(prompt);
     record({
       method: req.method, url, kind, model: payload.model,
       auth: { authorization: !!req.headers.authorization, apiKeyHeader: !!req.headers['api-key'] },
-      // the document import tests need the whole prompt (they check which part of a long document was sent)
-      prompt: kind === 'import-match' ? prompt : prompt.slice(0, 4000),
+      // the document import tests need the whole prompt (they check which part of a long document was sent); so do the update tests
+      prompt: kind === 'import-match' || kind === 'update-compile' || kind === 'web-update' ? prompt : prompt.slice(0, 4000),
       promptLength: prompt.length,
+      tools: Array.isArray(payload.tools) ? payload.tools.map((t) => t.type) : undefined,
     });
     const respond = () => {
       if (state.mode === 'http500') return send(res, 500, { error: { message: 'mock provider failure', type: 'server_error' } });
       if (state.mode === 'invalid-json') return send(res, 200, '<<this is not json>>', 'text/plain');
-      if (state.mode === 'empty') return providerReply(res, url, payload, '');
-      return providerReply(res, url, payload, reply);
+      if (state.mode === 'empty') return providerReply(res, url, payload, '', citations);
+      return providerReply(res, url, payload, reply, citations);
     };
     if (state.mode === 'timeout') return undefined; // never answers; the client gives up
     if (state.mode === 'slow' || state.delayMs > 0) return void setTimeout(respond, state.delayMs || 3000);

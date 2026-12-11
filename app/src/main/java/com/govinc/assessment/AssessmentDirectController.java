@@ -63,6 +63,14 @@ public class AssessmentDirectController {
     private DirectGuideRateLimiter directGuideRateLimiter;
 
     @Autowired
+    private AssessmentReviewInfo assessmentReviewInfo;
+    @Autowired
+    private CiaService ciaService;
+
+    @Autowired
+    private com.govinc.translation.DirectViewTranslations directViewTranslations;
+
+    @Autowired
     private com.govinc.i18n.Messages msg;
 
     private String t(String key, String fallback, Object... args) {
@@ -217,6 +225,23 @@ public class AssessmentDirectController {
 
             // Assessment is open only if status is OPEN
             out.put("isOpen", AssessmentStatus.OPEN.equals(assessment.getStatus()));
+
+            // CR-008 point 6: the note of the last return for rework, until the assessment is submitted again
+            assessmentReviewInfo.activeReturn(assessment).ifPresent(returned -> {
+                Map<String, Object> returnNote = new HashMap<>();
+                returnNote.put("note", returned.getNote());
+                returnNote.put("by", returned.getActorName());
+                returnNote.put("at", returned.getChangedAt().toString());
+                out.put("returnNote", returnNote);
+            });
+            // CR-008 point 3: the protection needs, read-only, only for catalogs with CIA enabled
+            if (CiaService.isEnabled(assessment)) {
+                out.put("cia", ciaService.view(assessment, false, false));
+            }
+
+            // CR-008 point 5: the texts in the content language of the request (the language switcher / browser language),
+            // next to the originals; the original texts above are unchanged because answers are exchanged by their stored text
+            out.putAll(directViewTranslations.payload(assessment.getSecurityCatalog(), controls, securityControlDomains, maturityAnswers));
 
             return org.springframework.http.ResponseEntity.ok(out);
         } else {

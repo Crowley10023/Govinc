@@ -27,6 +27,7 @@ public class ProcessRunRetentionJob {
 
     /** Runs every night, independent of the feature switch so old data never lingers after the feature was turned off. */
     @Scheduled(cron = "0 30 3 * * *")
+    @Transactional
     public void scheduledCleanup() {
         int deleted = deleteExpiredRuns();
         logger.info("Process run retention: {} run(s) older than {} days deleted", deleted, retentionDays);

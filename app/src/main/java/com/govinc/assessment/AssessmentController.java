@@ -58,6 +58,10 @@ public class AssessmentController {
     @Autowired
     private AssessmentStatusTransitionService statusTransitionService;
     @Autowired
+    private AssessmentReviewInfo assessmentReviewInfo;
+    @Autowired
+    private CiaService ciaService;
+    @Autowired
     private AssessmentCreatedPublisher assessmentCreatedPublisher;
     @Autowired
     private AssessmentCreationService assessmentCreationService;
@@ -108,6 +112,10 @@ public class AssessmentController {
 
     @Autowired
     private com.govinc.i18n.Messages reportMsg;
+
+    /** CR-008 point 5: translated catalog content for the Excel export (language of the requesting user or an explicit selection). */
+    @Autowired
+    private com.govinc.translation.ContentTexts contentTexts;
 
     @Autowired
     private OrganisationDetailsRepository organisationDetailsRepository;
@@ -160,6 +168,7 @@ public class AssessmentController {
         // --- Add org services to model ---
         List<OrgService> orgServices = orgServiceService.getAllOrgServices();
         model.addAttribute("orgServices", orgServices);
+        model.addAttribute("ciaConfigJson", ciaService.editorConfigJson());
         return "create-assessment";
     }
 
@@ -289,7 +298,10 @@ public class AssessmentController {
             @RequestParam(value = "orgServiceIds", required = false) List<Long> orgServiceIds,
             @RequestParam(value = "predecessorId", required = false) Long predecessorId,
             @RequestParam(value = "complianceCheckId", required = false) Long complianceCheckId,
-            @RequestParam(value = "guideVisibleInDirect", defaultValue = "false") boolean guideVisibleInDirect) {
+            @RequestParam(value = "guideVisibleInDirect", defaultValue = "false") boolean guideVisibleInDirect,
+            @RequestParam(value = "confidentiality", required = false) String confidentiality,
+            @RequestParam(value = "integrity", required = false) String integrity,
+            @RequestParam(value = "availability", required = false) String availability) {
         if (!authorizationService.canCreateAssessment()) {
             throw denied("srv.assessment.permCreate", "You do not have permission to create assessments.");
         }
@@ -301,7 +313,8 @@ public class AssessmentController {
         }
         Optional<Assessment> created = assessmentCreationService.create(new AssessmentCreationService.Request(
                 catalogId, providedName, orgUnitId, userIds, orgServiceIds, predecessorId, complianceCheckId,
-                guideVisibleInDirect), actor);
+                guideVisibleInDirect, ProtectionLevel.parse(confidentiality).orElse(null),
+                ProtectionLevel.parse(integrity).orElse(null), ProtectionLevel.parse(availability).orElse(null)), actor);
         if (created.isEmpty()) {
             return "redirect:/assessment/list";
         }
@@ -735,6 +748,8 @@ public class AssessmentController {
             model.addAttribute("isCreatorOrAssignedISM", isCreatorOrAssignedISM);
             model.addAttribute("isAssignedInterviewee", isAssignedInterviewee);
             model.addAttribute("canEditControls", canEditControls);
+            model.addAllAttributes(assessmentReviewInfo.detailsAttributes(assessment, isCreatorOrAssignedISM, isAdminOrISM));
+            model.addAllAttributes(ciaService.detailsAttributes(assessment));
             model.addAttribute("currentUserDisplayName",
                     finalCurrentUser != null && finalCurrentUser.getName() != null ? finalCurrentUser.getName() : "");
 
@@ -1029,7 +1044,8 @@ public class AssessmentController {
     // Change assessment status: OPENâ†’REVIEW (for creator/assigned ISM), REVIEWâ†’CLOSED (full close)
     @PostMapping("/{id}/change-status")
     public String changeAssessmentStatus(@PathVariable Long id,
-                                         @RequestParam(value = "newStatus", required = false) String newStatus) {
+                                         @RequestParam(value = "newStatus", required = false) String newStatus,
+                                         @RequestParam(value = "note", required = false) String note) {
         Optional<Assessment> assessmentOpt = assessmentRepository.findById(id);
         if (assessmentOpt.isEmpty()) return "redirect:/assessment/" + id;
         Assessment assessment = assessmentOpt.get();
@@ -1070,7 +1086,7 @@ public class AssessmentController {
             return "redirect:/assessment/" + id;
         }
 
-        statusTransitionService.changeStatus(assessment, targetStatus, transitionContext());
+        statusTransitionService.changeStatus(assessment, targetStatus, transitionContext().withNote(note));
         return "redirect:/assessment/" + id;
     }
 
@@ -1293,7 +1309,8 @@ public class AssessmentController {
 
     // Download Excel - proper XLSX with control details, answers, and comments
     @GetMapping("/{id}/excel")
-    public ResponseEntity<byte[]> downloadExcel(@PathVariable Long id) throws IOException {
+    public ResponseEntity<byte[]> downloadExcel(@PathVariable Long id,
+            @RequestParam(value = "contentLang", required = false) String contentLang) throws IOException {
         if (!authorizationService.canAccessAssessment(id) || authorizationService.isAssessor()) {
             throw denied("srv.assessment.permDownloadData", "You do not have permission to download this assessment data.");
         }
@@ -1302,6 +1319,10 @@ public class AssessmentController {
             return ResponseEntity.notFound().build();
         }
         Assessment assessment = assessmentOpt.get();
+        // CR-008 point 5: control, domain and answer texts in the content language of the requesting user, or in the language
+        // chosen with contentLang; the original wording is written when there is no translation
+        com.govinc.translation.ContentLookup contentLookup = contentTexts.lookup(assessment.getSecurityCatalog(),
+                contentLang != null && !contentLang.isBlank() ? contentLang : contentTexts.language());
 
         // Catalog controls sorted by domain then reference (uses frozen snapshot for closed assessments)
         List<SecurityControl> controls = new ArrayList<>(assessment.getEffectiveControls());
@@ -1355,7 +1376,9 @@ public class AssessmentController {
             String[][] metaRows = {
                 { reportMsg.getOrDefault("report.excel.meta.assessment", "Assessment"),   assessment.getName() != null ? assessment.getName() : "" },
                 { reportMsg.getOrDefault("report.excel.meta.orgUnit", "Org Unit"),     assessment.getOrgUnit() != null ? assessment.getOrgUnit().getName() : "-" },
-                { reportMsg.getOrDefault("report.excel.meta.catalog", "Catalog"),      assessment.getSecurityCatalog() != null ? assessment.getSecurityCatalog().getName() : "-" },
+                { reportMsg.getOrDefault("report.excel.meta.catalog", "Catalog"),      assessment.getSecurityCatalog() != null
+                        ? contentLookup.text(com.govinc.translation.TranslationTypes.CATALOG, assessment.getSecurityCatalog().getId(),
+                                com.govinc.translation.TranslationTypes.FIELD_NAME, assessment.getSecurityCatalog().getName()) : "-" },
                 { reportMsg.getOrDefault("report.excel.meta.status", "Status"),       assessment.getStatus() != null
                         ? reportMsg.getOrDefault("report.status." + assessment.getStatus().name(), assessment.getStatus().toString()) : "-" },
                 { reportMsg.getOrDefault("report.excel.meta.creationDate", "Creation Date"), assessment.getCreationDate() != null ? assessment.getCreationDate().format(excelDateFmt) : "-" },
@@ -1380,6 +1403,17 @@ public class AssessmentController {
                 Cell cell = headerRow.createCell(i);
                 cell.setCellValue(headers[i]);
                 cell.setCellStyle(headerStyle);
+            }
+
+            // Translated answer texts (the answers are looked up by their stored text; texts without a translation stay as they are)
+            Map<String, String> answerLabels = new HashMap<>();
+            if (assessment.getSecurityCatalog() != null && assessment.getSecurityCatalog().getMaturityModel() != null) {
+                for (MaturityAnswer modelAnswer : assessment.getSecurityCatalog().getMaturityModel().getMaturityAnswers()) {
+                    if (modelAnswer.getAnswer() != null) {
+                        answerLabels.put(modelAnswer.getAnswer(), contentLookup.text(com.govinc.translation.TranslationTypes.MATURITY_ANSWER,
+                                modelAnswer.getId(), com.govinc.translation.TranslationTypes.FIELD_ANSWER, modelAnswer.getAnswer()));
+                    }
+                }
             }
 
             // ---- Data rows ----
@@ -1443,13 +1477,20 @@ public class AssessmentController {
                 }
 
                 Row row = sheet.createRow(rowIdx++);
-                row.createCell(0).setCellValue(sc.getSecurityControlDomain() != null ? sc.getSecurityControlDomain().getName() : "");
+                SecurityControlDomain domainOfControl = sc.getSecurityControlDomain();
+                row.createCell(0).setCellValue(domainOfControl != null && domainOfControl.getName() != null
+                        ? contentLookup.text(com.govinc.translation.TranslationTypes.DOMAIN, domainOfControl.getId(),
+                                com.govinc.translation.TranslationTypes.FIELD_NAME, domainOfControl.getName()) : "");
                 row.createCell(1).setCellValue(sc.getReference() != null ? sc.getReference() : "");
-                row.createCell(2).setCellValue(sc.getName() != null ? sc.getName() : "");
+                row.createCell(2).setCellValue(sc.getName() != null
+                        ? contentLookup.text(com.govinc.translation.TranslationTypes.CONTROL, ctrlId,
+                                com.govinc.translation.TranslationTypes.FIELD_NAME, sc.getName()) : "");
                 Cell descCell = row.createCell(3);
-                descCell.setCellValue(sc.getDetail() != null ? sc.getDetail() : "");
+                descCell.setCellValue(sc.getDetail() != null
+                        ? contentLookup.text(com.govinc.translation.TranslationTypes.CONTROL, ctrlId,
+                                com.govinc.translation.TranslationTypes.FIELD_DETAIL, sc.getDetail()) : "");
                 if (sc.getDetail() != null && !sc.getDetail().isEmpty()) descCell.setCellStyle(wrapStyle);
-                row.createCell(4).setCellValue(answerText);
+                row.createCell(4).setCellValue(answerLabels.getOrDefault(answerText, answerText));
                 if (!answerText.isEmpty()) {
                     row.createCell(5).setCellValue(score);
                 } else {

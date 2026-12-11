@@ -3,6 +3,8 @@ package com.govinc.process.engine;
 import com.govinc.assessment.Assessment;
 import com.govinc.assessment.AssessmentControlAnswer;
 import com.govinc.assessment.AssessmentDetailsService;
+import com.govinc.assessment.CiaService;
+import com.govinc.assessment.ProtectionLevel;
 import com.govinc.governance.GovernanceTask;
 import com.govinc.process.definition.graph.ConditionField;
 import com.govinc.process.definition.graph.ConditionOperator;
@@ -107,6 +109,11 @@ public class ConditionEvaluator {
                         : EntityRef.of(EntityType.ORG_UNIT, assessment.getOrgUnit().getId()).toString();
             case ASSESSMENT_ANSWERED_RATIO:
                 return assessment == null ? null : answeredRatio(assessment);
+            case ASSESSMENT_CRITICALITY:
+            case ASSESSMENT_CONFIDENTIALITY:
+            case ASSESSMENT_INTEGRITY:
+            case ASSESSMENT_AVAILABILITY:
+                return protectionLevel(assessment, field);
             case TASK_STATUS:
                 return task == null ? null : task.getStatus().name();
             case TASK_DUE_IN_DAYS:
@@ -114,6 +121,20 @@ public class ConditionEvaluator {
             default:
                 return null;
         }
+    }
+
+    /** The CIA level (or the derived criticality) as text; null when the catalog has no CIA or the level is not set, so the rule is false. */
+    private static String protectionLevel(Assessment assessment, ConditionField field) {
+        if (!CiaService.isEnabled(assessment)) {
+            return null;
+        }
+        ProtectionLevel level = switch (field) {
+            case ASSESSMENT_CRITICALITY -> assessment.getCriticality();
+            case ASSESSMENT_CONFIDENTIALITY -> assessment.getConfidentiality();
+            case ASSESSMENT_INTEGRITY -> assessment.getIntegrity();
+            default -> assessment.getAvailability();
+        };
+        return level == null ? null : level.name();
     }
 
     private static Assessment assessmentOf(ProcessContext context) {

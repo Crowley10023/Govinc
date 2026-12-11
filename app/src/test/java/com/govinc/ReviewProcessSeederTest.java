@@ -8,6 +8,7 @@ import com.govinc.process.definition.ProcessDefinitionVersion;
 import com.govinc.process.definition.ProcessState;
 import com.govinc.process.definition.ProcessType;
 import com.govinc.process.definition.ReviewProcessSeeder;
+import com.govinc.process.definition.ReturnProcessSeeder;
 import com.govinc.process.definition.graph.GraphNode;
 import com.govinc.process.definition.graph.NodeKind;
 import com.govinc.process.definition.graph.ProcessGraph;
@@ -143,7 +144,8 @@ class ReviewProcessSeederTest {
         service.delete(definition.getId());
         assertThat(seeder.seedIfNeeded()).isEmpty();
         assertThat(definitions.findByTypeAndNameIgnoreCase(ProcessType.GENERAL, ReviewProcessSeeder.NAME)).isEmpty();
-        assertThat(definitions.findAll()).isEmpty();
+        assertThat(definitions.findAll()).as("only the process of CR-008 (returned for rework) is left")
+                .noneMatch(d -> !d.getName().startsWith(ReturnProcessSeeder.NAME));
     }
 
     @Test

@@ -73,6 +73,8 @@ public class SecurityConfig {
             "/title.png",
             "/theme-css",
             "/ui/**",
+            // Chart.js (library file only) for the read-only CIA radar chart of the direct view (CR-008 point 3)
+            "/webjars/chart.js/**",
             "/config/image-upload/preview",
 
             // Login and OAuth endpoints must be reachable without prior authentication
@@ -153,6 +155,9 @@ public class SecurityConfig {
                     // Read-only maturity model catalog needed to render the simple view's model dropdown.
                     "/maturitymodel/api/all"
                 ).authenticated()
+                // Task status change on the landing page (CR-008): every logged-in user reaches it; the controller
+                // allows only the assigned user of the task and users with the governance right.
+                .requestMatchers("/api/tasks/**").authenticated()
                 // Corp-dir lookup used from assessment-details e-mail flow.
                 // Keep narrow scope: allow only this endpoint for assessor role.
                 .requestMatchers("/users/api/find-by-email").hasAnyRole("ADMIN", "INFORMATION_SECURITY_MANAGER", "ASSESSOR")

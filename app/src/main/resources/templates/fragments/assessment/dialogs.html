@@ -86,6 +86,12 @@
                     </select>
                 </div>
                 <p class="gx-hint" th:text="#{assessmentDetails.status.hint(${#messages.msg('assessment.status.CLOSED')})}">Closing records the close date and locks all editing.</p>
+                <div class="gx-field" id="change-status-note-field" th:if="${assessment.isReview}" hidden>
+                    <label class="gx-label" for="change-status-note" th:text="#{assessmentDetails.status.noteLabel}">Note for the interviewees (required)</label>
+                    <textarea id="change-status-note" name="note" class="gx-textarea" rows="4" maxlength="2000" disabled
+                              aria-describedby="change-status-note-error"></textarea>
+                    <p id="change-status-note-error" class="gx-field-error" role="alert" hidden></p>
+                </div>
             </div>
             <div class="gx-modal__foot">
                 <button type="button" id="change-status-cancel-btn" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>

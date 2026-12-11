@@ -30,7 +30,7 @@ public class ProcessContextLoader {
     public Optional<ProcessContext> load(ProcessRun run) {
         User actor = run.getTriggerActorId() == null ? null : userRepository.findById(run.getTriggerActorId()).orElse(null);
         return load(run.getTriggerEntityType(), run.getTriggerEntityId(), actor)
-                .map(context -> context.withTrigger(run.getTriggerFrom(), run.getTriggerTo()));
+                .map(context -> context.withTrigger(run.getTriggerFrom(), run.getTriggerTo()).withNote(run.getTriggerNote()));
     }
 
     /** Context for a run or a dry run on the given entity ({@code ASSESSMENT} or {@code GOVERNANCE_TASK}). */

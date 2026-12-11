@@ -9,15 +9,17 @@
   'use strict';
 
   var BASE = '/config/openai';
-  var KNOWN_KEYS = ['apiKey', 'model', 'baseUrl'];
+  var KNOWN_KEYS = ['apiKey', 'model', 'baseUrl', 'supportsWebSearch'];
   var SECRET_NAME = /key|secret|token|password/i;
 
   // Provider families and the id suffixes of their fields inside a dialog (prefix 'create' / 'edit').
+  // web / webRow: the "Supports web search" checkbox (CR-008); only the types in WEB_SEARCH_TYPES have a web search adapter.
   var FAMILIES = {
-    openai: { section: 'OpenAISettings', key: 'OpenAIKey', model: 'OpenAIModel', url: 'OpenAIUrl', label: 'OpenAI' },
+    openai: { section: 'OpenAISettings', key: 'OpenAIKey', model: 'OpenAIModel', url: 'OpenAIUrl', web: 'OpenAIWebSearch', webRow: 'OpenAIWebSearchRow', label: 'OpenAI' },
     ollama: { section: 'OllamaSettings', model: 'OllamaModel', url: 'OllamaUrl', label: 'Ollama' },
-    anthropic: { section: 'AnthropicSettings', key: 'AnthropicKey', model: 'AnthropicModel', label: 'Anthropic' }
+    anthropic: { section: 'AnthropicSettings', key: 'AnthropicKey', model: 'AnthropicModel', web: 'AnthropicWebSearch', label: 'Anthropic' }
   };
+  var WEB_SEARCH_TYPES = ['openai', 'anthropic'];
 
   var editProviderId = null;
   var editProviderActive = false;
@@ -74,6 +76,13 @@
     });
   }
 
+  /** The OpenAI section is shared with OpenAI-compatible endpoints, which have no web search tool: the checkbox is only for type "openai". */
+  function showWebSearchRow(prefix, type) {
+    var row = $(prefix + FAMILIES.openai.webRow);
+    row.hidden = type !== 'openai';
+    $(prefix + FAMILIES.openai.web).disabled = type !== 'openai';
+  }
+
   function value(prefix, suffix) { return $(prefix + suffix).value.trim(); }
 
   /** Collects and validates the provider specific settings of a dialog; throws an Error with a readable message.
@@ -98,6 +107,10 @@
       var baseUrl = value(prefix, f.url);
       if (baseUrl) settings.baseUrl = baseUrl;
     }
+    // "Supports web search" (default off): written explicitly so that switching it off sticks
+    if (f.web && WEB_SEARCH_TYPES.indexOf(type) !== -1) {
+      settings.supportsWebSearch = $(prefix + f.web).checked ? 'true' : 'false';
+    }
     return settings;
   }
 
@@ -114,12 +127,14 @@
     createForm.reset();
     clearError('create');
     showSections('create', null);
+    showWebSearchRow('create', null);
     createDialog.showModal();
     $('providerName').focus();
   }
 
   $('providerName').addEventListener('change', function () {
     showSections('create', familyOf(this.value));
+    showWebSearchRow('create', this.value);
   });
 
   createForm.addEventListener('submit', function (event) {
@@ -219,6 +234,7 @@
     $('editProviderDescription').value = provider.description || '';
     $('editProviderType').value = name;
     showSections('edit', family);
+    showWebSearchRow('edit', name);
     settingsContainer.textContent = '';
 
     // Reset all typed fields first so values of another provider never linger.
@@ -227,6 +243,7 @@
         if (FAMILIES[n][part]) $('edit' + FAMILIES[n][part]).value = '';
       });
       if (FAMILIES[n].key) resetKeyField($('edit' + FAMILIES[n].key));
+      if (FAMILIES[n].web) $('edit' + FAMILIES[n].web).checked = false;
     });
     editSecretsSet = Array.isArray(provider.secretSettingsSet) ? provider.secretSettingsSet.slice() : [];
     if (family) {
@@ -240,6 +257,7 @@
       }
       $('edit' + f.model).value = settings.model || '';
       if (f.url) $('edit' + f.url).value = settings.baseUrl || '';
+      if (f.web) $('edit' + f.web).checked = String(settings.supportsWebSearch).toLowerCase() === 'true';
     }
     Object.keys(settings).forEach(function (key) {
       if (KNOWN_KEYS.indexOf(key) === -1) addSettingRow(key, settings[key]);

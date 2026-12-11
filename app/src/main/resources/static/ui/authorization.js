@@ -31,7 +31,9 @@
      * These are internal ping/keepalive endpoints where a 403 is non-critical.
      */
     var SILENT_403_PATTERNS = [
-        '/session/keepalive'
+        '/session/keepalive',
+        // the landing page task list shows its own message and rolls the status back
+        '/api/tasks/'
     ];
 
     function isSilent403(url) {

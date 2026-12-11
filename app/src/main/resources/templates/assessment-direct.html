@@ -8,6 +8,7 @@
     <title th:text="#{assessmentDirect.page.title}">Assessment</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
     <link rel="stylesheet" th:href="@{/ui/pages/assessment-direct.css(v=${appVersion})}">
+    <link rel="stylesheet" th:href="@{/ui/pages/assessment-cia.css(v=${appVersion})}">
 </head>
 
 <body class="gx-body"
@@ -99,6 +100,29 @@
                 </div>
             </div>
 
+            <!-- Content shown in the language of the visitor: machine translation notice with "Show original" (CR-008 point 5) -->
+            <div id="directTranslation" class="gx-alert gx-alert--info gx-tr-banner" role="status" hidden>
+                <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-globe"/></svg>
+                <div class="gx-alert__body">
+                    <span id="directTranslationBadge" class="gx-badge gx-badge--neutral" th:text="#{contentTranslation.badge}">Machine translated</span>
+                    <span id="directTranslationText" th:text="#{contentTranslation.banner.text}">Texts of the questionnaire are shown in your language where a machine translation exists.</span>
+                    <span id="directTranslationPending" th:text="#{contentTranslation.pending}" hidden>This questionnaire is not available in your language yet. The original texts are shown.</span>
+                </div>
+                <button type="button" id="directTranslationToggle" class="gx-btn gx-btn--secondary gx-btn--sm" data-gx-tr-toggle aria-pressed="false"
+                        th:data-label-original="#{contentTranslation.showOriginal}" th:data-label-translated="#{contentTranslation.showTranslation}"
+                        th:text="#{contentTranslation.showOriginal}">Show original</button>
+            </div>
+
+            <!-- Returned for rework: the note of the reviewer, shown while the assessment is open again (CR-008 point 6) -->
+            <div id="directReturned" class="gx-alert gx-alert--warning" role="status" hidden>
+                <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+                <div class="gx-alert__body">
+                    <span class="gx-alert__title" th:text="#{assessmentDirect.returned.title}">Returned for rework</span>
+                    <span id="directReturnedBy"></span>
+                    <span id="directReturnedNote" class="gx-direct-returned__note"></span>
+                </div>
+            </div>
+
             <!-- Filter + progress (sticky) -->
             <section class="gx-card gx-direct-bar" id="progress-bar-sticky">
                 <div class="gx-direct-bar__inner">
@@ -137,6 +161,42 @@
             </section>
 
             <div class="gx-direct-stack">
+                <!-- CIA protection needs, read-only (CR-008 point 3); filled from the "cia" part of the data when the catalog has CIA enabled -->
+                <section id="directCia" class="gx-card" aria-labelledby="directCiaTitle" hidden>
+                    <header class="gx-card__head">
+                        <div>
+                            <h2 class="gx-card__title" id="directCiaTitle" th:text="#{cia.title}">Protection needs (CIA)</h2>
+                            <p class="gx-card__subtitle" th:text="#{cia.direct.subtitle}">Set by the issuer of the assessment.</p>
+                        </div>
+                    </header>
+                    <div class="gx-card__body gx-card__body--pad gx-cia">
+                        <div class="gx-cia__chart">
+                            <div class="gx-chart gx-chart--min gx-chart--narrow gx-cia__canvas">
+                                <canvas data-cia-chart role="img" th:attr="aria-label=#{cia.chart.alt}"></canvas>
+                            </div>
+                            <details class="gx-stat-data">
+                                <summary th:text="#{cia.showTable}">Show data as table</summary>
+                                <div class="gx-table-wrap">
+                                    <table class="gx-table gx-table--compact">
+                                        <caption class="gx-sr-only" th:text="#{cia.title}">Protection needs (CIA)</caption>
+                                        <thead>
+                                        <tr>
+                                            <th scope="col" th:text="#{cia.table.attribute}">Attribute</th>
+                                            <th scope="col" th:text="#{cia.table.level}">Level</th>
+                                        </tr>
+                                        </thead>
+                                        <tbody data-cia-rows></tbody>
+                                    </table>
+                                </div>
+                            </details>
+                        </div>
+                        <div class="gx-cia__values">
+                            <ul class="gx-cia__chips" data-cia-chips></ul>
+                            <p class="gx-cia-chip gx-cia__criticality" data-cia-criticality></p>
+                        </div>
+                    </div>
+                </section>
+
                 <!-- Assessment details -->
                 <details class="gx-card gx-details" id="assessmentDetailsCard">
                     <summary>
@@ -231,7 +291,10 @@
         </dialog>
     </main>
 
+    <script defer th:src="@{/webjars/chart.js/3.9.1/dist/chart.min.js}"></script>
+    <script defer th:src="@{/ui/cia.js(v=${appVersion})}"></script>
     <script defer th:src="@{/ui/pages/assessment-direct-lang.js(v=${appVersion})}"></script>
+    <script defer th:src="@{/ui/content-translation.js(v=${appVersion})}"></script>
     <script defer th:src="@{/ui/pages/assessment-direct.js(v=${appVersion})}"></script>
 </body>
 

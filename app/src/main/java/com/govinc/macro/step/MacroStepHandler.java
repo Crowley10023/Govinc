@@ -30,8 +30,16 @@ public interface MacroStepHandler {
         return false;
     }
 
-    /** Rules that need the interviewees of the macro (an automatic e-mail needs some); called on save and on validity checks. */
-    default void checkInterviewees(StepPresets presets, MacroRecipients.Recipients interviewees, MacroIssues issues) {
+    /**
+     * Rules that need the presets of the latest {@code CREATE_ASSESSMENT} step before this one (null = none; an automatic
+     * e-mail needs interviewees there); called on save and on validity checks.
+     */
+    default void checkAssessmentStep(StepPresets presets, StepPresets assessmentPresets, MacroIssues issues) {
+    }
+
+    /** True when this step takes its people from the interviewees of the create step, so these must not stay empty at run time. */
+    default boolean needsAssessmentInterviewees(StepPresets presets) {
+        return false;
     }
 
     /** Fields that must be answered before the given field in the wizard. */

@@ -206,15 +206,16 @@ class MacroEmailStepTest {
         return node;
     }
 
+    /** The interviewees (if given) are set as fixed interviewees of every create step, where they now belong. */
     private String macroBody(String name, ObjectNode interviewees, ObjectNode... steps) {
         ObjectNode root = mapper.createObjectNode();
         root.put("name", name);
         root.put("active", true);
-        if (interviewees != null) {
-            root.set("interviewees", interviewees);
-        }
         ArrayNode array = root.putArray("steps");
         for (ObjectNode s : steps) {
+            if (interviewees != null && "CREATE_ASSESSMENT".equals(s.get("type").asText())) {
+                ((ObjectNode) s.get("presets").get("fields")).set("interviewees", field("FIXED", interviewees));
+            }
             array.add(s);
         }
         return root.toString();
@@ -296,21 +297,25 @@ class MacroEmailStepTest {
     // ---------------------------------------------------------------- 2. interviewees
 
     @Test
-    void aMacroHasInterviewees_usersAndFreeEntries() throws Exception {
+    void aCreateStepHasInterviewees_usersAndFreeEntries() throws Exception {
         long id = create(macroBody("With interviewees", people(List.of(userA), "Pat@Example.org", "Pat Partner", "second@example.org", null),
-                assessmentStep("x")));
+                assessmentStep("Interviewed {orgUnit}")));
         JsonNode detail = call(get(BASE + "/" + id).with(ism()), 200);
-        assertThat(detail.get("interviewees").get("users")).extracting(JsonNode::asLong).containsExactly(userA);
-        assertThat(detail.get("interviewees").get("emails")).hasSize(2);
-        assertThat(detail.get("interviewees").get("emails").get(0).get("name").asText()).isEqualTo("Pat Partner");
-        assertThat(detail.get("intervieweeLabels").get(String.valueOf(userA)).asText()).isEqualTo("em-user-a Tester");
+        JsonNode stored = detail.get("steps").get(0).get("presets").get("fields").get("interviewees").get("value");
+        assertThat(stored.get("users")).extracting(JsonNode::asLong).containsExactly(userA);
+        assertThat(stored.get("emails")).hasSize(2);
+        assertThat(stored.get("emails").get(0).get("name").asText()).isEqualTo("Pat Partner");
+        assertThat(detail.get("steps").get(0).get("labels").get("interviewees").get(String.valueOf(userA)).asText()).isEqualTo("em-user-a Tester");
         assertThat(detail.get("valid").asBoolean()).isTrue();
 
-        long without = create(macroBody("Without interviewees", null, assessmentStep("y")));
-        assertThat(call(get(BASE + "/" + without).with(ism()), 200).get("interviewees").get("users")).isEmpty();
-
-        JsonNode removed = call(json(put(BASE + "/" + id).with(ism()).with(csrf()), macroBody("With interviewees", null, assessmentStep("x"))), 200);
-        assertThat(removed.get("interviewees").get("emails")).isEmpty();
+        JsonNode result = run(id, answersOrgUnit(null), 201);
+        long assessmentId = result.get("steps").get(0).get("data").get("assessmentId").asLong();
+        new TransactionTemplate(transactionManager).executeWithoutResult(s -> {
+            Assessment created = assessments.findById(assessmentId).orElseThrow();
+            assertThat(created.getInterviewees()).extracting(User::getId).containsExactly(userA);
+            assertThat(created.getExternalInterviewees()).extracting(e -> e.getEmail().toLowerCase())
+                    .containsExactlyInAnyOrder("pat@example.org", "second@example.org");
+        });
     }
 
     @Test
@@ -325,14 +330,14 @@ class MacroEmailStepTest {
         invalid.add(many);
         ObjectNode longName = people(List.of(), "ok@example.org", "n".repeat(101));
         invalid.add(longName);
+        ObjectNode unknownProperty = people(List.of());
+        unknownProperty.put("phone", "123");
+        invalid.add(unknownProperty);
         for (ObjectNode interviewees : invalid) {
             JsonNode error = call(json(post(BASE).with(ism()).with(csrf()), macroBody("Bad people", interviewees, assessmentStep("x"))), 422);
             assertThat(error.get("issues").get(0).get("field").asText()).isEqualTo("interviewees");
-            assertThat(error.get("issues").get(0).get("step").isNull()).isTrue();
+            assertThat(error.get("issues").get(0).get("step").asInt()).isEqualTo(1);
         }
-        ObjectNode unknownProperty = people(List.of());
-        unknownProperty.put("phone", "123");
-        call(json(post(BASE).with(ism()).with(csrf()), macroBody("Bad people", unknownProperty, assessmentStep("x"))), 422);
         assertThat(macros.count()).isZero();
     }
 
@@ -343,8 +348,51 @@ class MacroEmailStepTest {
         users.deleteById(doomed);
         JsonNode detail = call(get(BASE + "/" + id).with(ism()), 200);
         assertThat(detail.get("valid").asBoolean()).isFalse();
-        assertThat(detail.get("issues").get(0).get("key").asText()).isEqualTo("macro.validation.intervieweeMissing");
+        assertThat(detail.get("issues").get(0).get("key").asText()).isEqualTo("macro.validation.entityMissing");
         assertThat(detail.get("issues").get(0).get("field").asText()).isEqualTo("interviewees");
+    }
+
+    @Test
+    void automaticRecipientsNeedInterviewees_askedOrSetInTheCreateStep() throws Exception {
+        ObjectNode ownText = ownContent("Subject", "Dear {recipientName}");
+        for (String mode : List.of("ASK", "FIXED_VALUE", "DEFAULT_VALUE")) {
+            ObjectNode create = assessmentStep("Mode " + mode);
+            ObjectNode createFields = (ObjectNode) create.get("presets").get("fields");
+            createFields.set("interviewees", mode.equals("ASK") ? field("ASK", null)
+                    : field(mode.substring(0, mode.indexOf('_')), people(List.of(userA))));
+            create(macroBody("Automatic " + mode, null, create, emailStep("FIXED", "external", ownText, "FIXED")));
+        }
+        // empty (FIXED without value) or no field at all: refused
+        ObjectNode empty = assessmentStep("x");
+        ((ObjectNode) empty.get("presets").get("fields")).set("interviewees", field("FIXED", null));
+        JsonNode error = call(json(post(BASE).with(ism()).with(csrf()),
+                macroBody("Automatic empty", null, empty, emailStep("FIXED", "external", ownText, "FIXED"))), 422);
+        assertThat(issueKeys(error)).contains("macro.validation.recipientsNeedInterviewees");
+    }
+
+    @Test
+    void whenTheIntervieweesAreAskedAndTheRecipientsAreAutomaticAtLeastOneIntervieweeIsRequired() throws Exception {
+        ObjectNode create = assessmentStep("Asked {orgUnit}");
+        ((ObjectNode) create.get("presets").get("fields")).set("interviewees", field("ASK", null));
+        long id = create(macroBody("Asked interviewees", null, create, emailStep("FIXED", "external", ownContent("S", "B {assessmentLink}"), "FIXED")));
+
+        JsonNode wizard = call(get(BASE + "/" + id + "/wizard").with(ism()), 200);
+        JsonNode question = StreamSupport.stream(wizard.get("questions").spliterator(), false)
+                .filter(q -> q.get("field").asText().equals("interviewees")).findFirst().orElseThrow();
+        assertThat(question.get("required").asBoolean()).isTrue();
+        assertThat(StreamSupport.stream(wizard.get("questions").spliterator(), false).map(q -> q.get("field").asText()))
+                .as("the automatic recipients are not asked").doesNotContain("recipients");
+
+        JsonNode none = run(id, "{\"answers\":{\"1\":{\"orgUnit\":" + unitNorth + ",\"interviewees\":{\"users\":[],\"emails\":[]}}}}", 422);
+        assertThat(issueKeys(none)).contains("macro.validation.intervieweesRequired");
+        assertThat(assessmentsNamed("Asked")).isEmpty();
+
+        JsonNode result = run(id, "{\"answers\":{\"1\":{\"orgUnit\":" + unitNorth + ",\"interviewees\":{\"users\":[" + userA + "," + userB
+                + "],\"emails\":[{\"email\":\"guest@example.org\"}]}}}}", 201);
+        assertThat(result.get("steps").get(1).get("data").get("recipientCount").asInt()).isEqualTo(3);
+        verify(emailService).sendEmail(eq("em-ism@local"), eq(List.of("em-user-a@local")), anyString(), anyString());
+        verify(emailService).sendEmail(eq("em-ism@local"), eq(List.of("em-user-b@local")), anyString(), anyString());
+        verify(emailService).sendEmail(eq("em-ism@local"), eq(List.of("guest@example.org")), anyString(), anyString());
     }
 
     // ---------------------------------------------------------------- 3. validation of the e-mail step
@@ -433,7 +481,7 @@ class MacroEmailStepTest {
     }
 
     @Test
-    void anAskedRecipientListIsProposedFromTheIntervieweesAndOwnTextIsEscaped() throws Exception {
+    void anAskedRecipientListIsNotPrefilledByTheServerAndOwnTextIsEscaped() throws Exception {
         long id = create(macroBody("Asked mails", people(List.of(userA, userB)),
                 assessmentStep("Asked {orgUnit}"), emailStep("ASK", "internal", ownContent("Hello <b>{recipientName}</b>",
                         "Hi {recipientName} <script>alert(1)</script> & {assessmentName}\nLink: {assessmentLink}"), "FIXED")));
@@ -443,8 +491,11 @@ class MacroEmailStepTest {
                 .filter(q -> q.get("field").asText().equals("recipients")).findFirst().orElseThrow();
         assertThat(recipientsQuestion.get("mode").asText()).isEqualTo("ASK");
         assertThat(recipientsQuestion.get("kind").asText()).isEqualTo("RECIPIENTS");
-        assertThat(recipientsQuestion.get("default").get("users")).extracting(JsonNode::asLong).containsExactly(userA, userB);
-        assertThat(recipientsQuestion.get("defaultLabels").get(String.valueOf(userA)).asText()).isEqualTo("em-user-a Tester");
+        assertThat(recipientsQuestion.get("default").isNull()).as("the wizard proposes the interviewees of the create step").isTrue();
+        JsonNode fixedInterviewees = StreamSupport.stream(wizard.get("fixed").spliterator(), false)
+                .filter(q -> q.get("field").asText().equals("interviewees")).findFirst().orElseThrow();
+        assertThat(fixedInterviewees.get("value").get("users")).extracting(JsonNode::asLong).containsExactly(userA, userB);
+        assertThat(fixedInterviewees.get("labels").get(String.valueOf(userA)).asText()).isEqualTo("em-user-a Tester");
         JsonNode link = StreamSupport.stream(wizard.get("fixed").spliterator(), false)
                 .filter(q -> q.get("field").asText().equals("linkType")).findFirst().orElseThrow();
         assertThat(link.get("options")).extracting(o -> o.get("value").asText()).containsExactly("internal", "external");

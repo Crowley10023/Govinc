@@ -22,7 +22,7 @@ import java.util.Set;
 public class MacroRequestParser {
 
     private static final int MAX_BODY_CHARS = 400_000;
-    private static final Set<String> DRAFT_KEYS = Set.of("name", "description", "icon", "active", "steps", "interviewees");
+    private static final Set<String> DRAFT_KEYS = Set.of("name", "description", "icon", "active", "steps");
     private static final Set<String> STEP_KEYS = Set.of("type", "presets");
 
     private final ObjectMapper mapper;
@@ -55,7 +55,7 @@ public class MacroRequestParser {
             throw malformed();
         }
         return new MacroDraft(text(root, "name"), text(root, "description"), text(root, "icon"),
-                active == null || active.isNull() || active.booleanValue(), steps, root.get("interviewees"));
+                active == null || active.isNull() || active.booleanValue(), steps);
     }
 
     /** Request of the AI draft: {@code {"step": 3, "purpose": "assessment", "answers": {...}}}. */
@@ -100,6 +100,19 @@ public class MacroRequestParser {
             answers.put(Integer.valueOf(step.getKey()), values);
         }
         return answers;
+    }
+
+    /** New organizational unit of the create step: {@code {"name": "...", "parentId": 3}}; the parent is optional. */
+    public record OrgUnitRequest(String name, Long parentId) { }
+
+    public OrgUnitRequest orgUnit(String body) {
+        JsonNode root = object(body, Set.of("name", "parentId"));
+        String name = text(root, "name");
+        JsonNode parent = root.get("parentId");
+        if (parent != null && !parent.isNull() && !(parent.isIntegralNumber() && parent.canConvertToLong())) {
+            throw malformed();
+        }
+        return new OrgUnitRequest(name, parent == null || parent.isNull() ? null : parent.longValue());
     }
 
     /** {@code {"macroIds": [1, 2]}} */

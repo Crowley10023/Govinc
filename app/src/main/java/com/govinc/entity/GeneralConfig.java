@@ -37,6 +37,27 @@ public class GeneralConfig {
     @Column(name = "summary_prompt_migrated", nullable = false, columnDefinition = "BOOLEAN NOT NULL DEFAULT FALSE")
     private boolean summaryPromptMigrated = false;
 
+    /** CR-008 point 6: set once the built-in "Assessment returned for rework" process was seeded; never seeded again. */
+    @Column(name = "return_process_seeded", nullable = false, columnDefinition = "BOOLEAN NOT NULL DEFAULT FALSE")
+    private boolean returnProcessSeeded = false;
+
+    /** CR-008 point 3: own texts of the CIA protection levels; blank = the translated default text of the level. */
+    @Column(name = "cia_description_low", length = 500)
+    private String ciaDescriptionLow;
+    @Column(name = "cia_description_medium", length = 500)
+    private String ciaDescriptionMedium;
+    @Column(name = "cia_description_high", length = 500)
+    private String ciaDescriptionHigh;
+    @Column(name = "cia_description_critical", length = 500)
+    private String ciaDescriptionCritical;
+
+    /** CR-008 point 5: content languages (subset of the UI languages, comma separated) the catalog content is translated to automatically. */
+    @Column(name = "content_languages", length = 60)
+    private String contentLanguages;
+
+    public String getContentLanguages() { return contentLanguages; }
+    public void setContentLanguages(String contentLanguages) { this.contentLanguages = contentLanguages; }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -63,4 +84,16 @@ public class GeneralConfig {
 
     public boolean isSummaryPromptMigrated() { return summaryPromptMigrated; }
     public void setSummaryPromptMigrated(boolean summaryPromptMigrated) { this.summaryPromptMigrated = summaryPromptMigrated; }
+
+    public boolean isReturnProcessSeeded() { return returnProcessSeeded; }
+    public void setReturnProcessSeeded(boolean returnProcessSeeded) { this.returnProcessSeeded = returnProcessSeeded; }
+
+    public String getCiaDescriptionLow() { return ciaDescriptionLow; }
+    public void setCiaDescriptionLow(String text) { this.ciaDescriptionLow = text; }
+    public String getCiaDescriptionMedium() { return ciaDescriptionMedium; }
+    public void setCiaDescriptionMedium(String text) { this.ciaDescriptionMedium = text; }
+    public String getCiaDescriptionHigh() { return ciaDescriptionHigh; }
+    public void setCiaDescriptionHigh(String text) { this.ciaDescriptionHigh = text; }
+    public String getCiaDescriptionCritical() { return ciaDescriptionCritical; }
+    public void setCiaDescriptionCritical(String text) { this.ciaDescriptionCritical = text; }
 }

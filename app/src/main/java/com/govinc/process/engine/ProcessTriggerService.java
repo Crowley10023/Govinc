@@ -118,6 +118,7 @@ public class ProcessTriggerService {
         run.setTriggerActorId(info.actorId());
         run.setTriggerFrom(info.from());
         run.setTriggerTo(info.to());
+        run.setTriggerNote(info.note());
         run.setStatus(RunStatus.PENDING);
         run.setStartedAt(LocalDateTime.now());
         return run;

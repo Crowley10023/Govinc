@@ -6,6 +6,7 @@
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <title th:text="#{assessmentCreate.pageTitle}">Create assessment</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/pages/assessment-cia.css(v=${appVersion})}">
 </head>
 <body class="gx-body">
     <div th:replace="~{navigation :: mainNav}"></div>
@@ -51,6 +52,7 @@
                                 <option value="" disabled selected th:text="#{assessmentCreate.field.catalog.placeholder}">Select a catalog</option>
                                 <option th:each="catalog: ${catalogs}"
                                         th:value="${catalog.id}"
+                                        th:attr="data-cia=${catalog.ciaEnabled}"
                                         th:text="${catalog.name}"></option>
                             </select>
                             <span id="catalogError" class="gx-field-error" role="alert" hidden th:text="#{assessmentCreate.error.catalog}">Please select a catalog.</span>
@@ -97,6 +99,15 @@
                                 </button>
                             </div>
                             <span class="gx-hint" th:text="#{assessmentCreate.field.predecessor.hint}"></span>
+                        </div>
+
+                        <div class="gx-field gx-field--wide" id="ciaGroup" role="group" aria-labelledby="ciaGroupLabel" th:data-cia="${ciaConfigJson}" hidden>
+                            <span class="gx-label" id="ciaGroupLabel" th:text="#{cia.title}">Protection needs (CIA)</span>
+                            <p class="gx-hint" th:text="#{cia.create.hint}">Optional. You can change the values later on the assessment.</p>
+                            <div id="ciaEditor" class="gx-cia-create"></div>
+                            <input type="hidden" name="confidentiality" id="ciaConfidentiality" disabled>
+                            <input type="hidden" name="integrity" id="ciaIntegrity" disabled>
+                            <input type="hidden" name="availability" id="ciaAvailability" disabled>
                         </div>
 
                         <div class="gx-field gx-field--wide">
@@ -158,6 +169,7 @@
     </dialog>
 
     <script th:src="@{/org-unit-wizard.js(v=${appVersion})}"></script>
+    <script th:src="@{/ui/cia.js(v=${appVersion})}"></script>
     <script th:src="@{/ui/pages/assessment-create.js(v=${appVersion})}"></script>
 </body>
 </html>

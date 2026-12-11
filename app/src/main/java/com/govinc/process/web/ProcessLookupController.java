@@ -55,6 +55,7 @@ public class ProcessLookupController {
         json.put("executionModes", Arrays.stream(ExecutionMode.values()).map(m -> option(m.name(), "process.mode." + m.name())).toList());
         json.put("assessmentStatuses", Arrays.stream(AssessmentStatus.values()).map(s -> option(s.name(), "assessment.status." + s.name())).toList());
         json.put("taskStatuses", Arrays.stream(TaskStatus.values()).map(s -> option(s.name(), "task.status." + s.name())).toList());
+        json.put("protectionLevels", Arrays.stream(com.govinc.assessment.ProtectionLevel.values()).map(l -> option(l.name(), "cia.level." + l.name())).toList());
         json.put("conditionOperators", Arrays.stream(ConditionOperator.values()).map(o -> option(o.name(), "process.operator." + o.name())).toList());
         json.put("conditionFields", Arrays.stream(ConditionField.values()).map(this::field).toList());
         json.put("placeholders", TemplateSyntax.PLACEHOLDERS.stream().sorted().toList());

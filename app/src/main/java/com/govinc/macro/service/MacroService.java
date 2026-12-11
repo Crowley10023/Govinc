@@ -1,6 +1,5 @@
 package com.govinc.macro.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.govinc.macro.model.Macro;
 import com.govinc.macro.model.MacroRepository;
 import com.govinc.macro.model.MacroStep;
@@ -9,10 +8,8 @@ import com.govinc.macro.model.UserLandingMacroRepository;
 import com.govinc.macro.step.MacroIcons;
 import com.govinc.macro.step.MacroIssue;
 import com.govinc.macro.step.MacroIssues;
-import com.govinc.macro.step.MacroLookup;
 import com.govinc.macro.step.MacroPresetCodec;
 import com.govinc.macro.step.MacroPresetException;
-import com.govinc.macro.step.MacroRecipients;
 import com.govinc.macro.step.MacroStepHandler;
 import com.govinc.macro.step.MacroStepHandlers;
 import com.govinc.macro.step.StepPresets;
@@ -36,15 +33,9 @@ public class MacroService {
     public static final int MAX_STEPS = 10;
     public static final int MAX_NAME = 200;
     public static final int MAX_DESCRIPTION = 2000;
-    /** The stored interviewees document must fit the column. */
-    public static final int MAX_INTERVIEWEES_JSON = 8000;
-    static final String INTERVIEWEES = "interviewees";
 
     /** A step that passed validation: its type, parsed presets and the canonical JSON to store. */
     private record PreparedStep(MacroStepType type, StepPresets presets, String json) { }
-
-    /** The validated steps and the canonical interviewees document (null = none) of a draft. */
-    private record Prepared(List<PreparedStep> steps, String intervieweesJson) { }
 
     @Autowired
     private MacroRepository macros;
@@ -54,8 +45,6 @@ public class MacroService {
     private MacroStepHandlers handlers;
     @Autowired
     private MacroPresetCodec codec;
-    @Autowired
-    private MacroLookupService lookups;
 
     // ---------------------------------------------------------------- read
 
@@ -73,43 +62,24 @@ public class MacroService {
     @Transactional(readOnly = true)
     public List<MacroIssue> validity(Macro macro) {
         List<MacroIssue> issues = new ArrayList<>();
-        MacroRecipients.Recipients interviewees = interviewees(macro.getIntervieweesJson(), issues);
         List<MacroStepType> earlier = new ArrayList<>();
+        StepPresets assessmentPresets = null;
         for (MacroStep step : macro.getSteps()) {
-            issues.addAll(checkStep(step.getPosition(), step.getType(), step.getPresetsJson(), earlier, interviewees, null));
+            issues.addAll(checkStep(step.getPosition(), step.getType(), step.getPresetsJson(), earlier, assessmentPresets, null));
             earlier.add(step.getType());
+            if (step.getType() == MacroStepType.CREATE_ASSESSMENT) {
+                assessmentPresets = parseQuietly(step.getPresetsJson());
+            }
         }
         return issues;
     }
 
-    /** The stored interviewees; findings (unreadable document, a user that no longer exists) are added to {@code issues}. */
-    private MacroRecipients.Recipients interviewees(String json, List<MacroIssue> issues) {
-        if (json == null || json.isBlank()) {
-            return MacroRecipients.Recipients.EMPTY;
-        }
+    private StepPresets parseQuietly(String presetsJson) {
         try {
-            return checkInterviewees(codec.readTree(json), issues);
+            return codec.parse(presetsJson);
         } catch (MacroPresetException e) {
-            issues.add(new MacroIssue(e.messageKey(), null, INTERVIEWEES, e.args()));
-            return MacroRecipients.Recipients.EMPTY;
+            return null;
         }
-    }
-
-    private MacroRecipients.Recipients checkInterviewees(JsonNode node, List<MacroIssue> issues) {
-        MacroRecipients.Recipients recipients;
-        try {
-            recipients = MacroRecipients.parse(node);
-        } catch (MacroPresetException e) {
-            issues.add(new MacroIssue(e.messageKey(), null, INTERVIEWEES, e.args()));
-            return MacroRecipients.Recipients.EMPTY;
-        }
-        for (Long id : recipients.userIds()) {
-            if (!lookups.exists(MacroLookup.USER, id)) {
-                issues.add(new MacroIssue("macro.validation.intervieweeMissing", null, INTERVIEWEES, List.of()));
-                break;
-            }
-        }
-        return recipients;
     }
 
     /** Whether the current user may perform every step of the macro. */
@@ -141,7 +111,7 @@ public class MacroService {
         return issues;
     }
 
-    private Prepared prepare(MacroDraft draft, Long selfId, List<MacroIssue> issues) {
+    private List<PreparedStep> prepare(MacroDraft draft, Long selfId, List<MacroIssue> issues) {
         String name = draft.name() == null ? "" : draft.name().trim();
         if (name.isEmpty()) {
             issues.add(MacroIssue.of("macro.validation.nameRequired"));
@@ -163,19 +133,9 @@ public class MacroService {
         } else if (steps.size() > MAX_STEPS) {
             issues.add(MacroIssue.of("macro.validation.tooManySteps", String.valueOf(MAX_STEPS)));
         }
-        MacroRecipients.Recipients interviewees = MacroRecipients.Recipients.EMPTY;
-        String intervieweesJson = null;
-        if (draft.interviewees() != null && !draft.interviewees().isNull()) {
-            interviewees = checkInterviewees(draft.interviewees(), issues);
-            if (!interviewees.isEmpty()) {
-                intervieweesJson = interviewees.toJson().toString();
-                if (intervieweesJson.length() > MAX_INTERVIEWEES_JSON) {
-                    issues.add(new MacroIssue("macro.validation.intervieweesTooLarge", null, INTERVIEWEES, List.of()));
-                }
-            }
-        }
         List<PreparedStep> prepared = new ArrayList<>();
         List<MacroStepType> earlier = new ArrayList<>();
+        StepPresets assessmentPresets = null;
         for (int i = 0; i < Math.min(steps.size(), MAX_STEPS); i++) {
             MacroDraft.StepDraft step = steps.get(i);
             int position = i + 1;
@@ -190,15 +150,18 @@ public class MacroService {
                 continue;
             }
             String json = step.presets() == null ? null : step.presets().toString();
-            issues.addAll(checkStep(position, type, json, earlier, interviewees, prepared));
+            issues.addAll(checkStep(position, type, json, earlier, assessmentPresets, prepared));
             earlier.add(type);
+            if (type == MacroStepType.CREATE_ASSESSMENT) {
+                assessmentPresets = parseQuietly(json);
+            }
         }
-        return new Prepared(prepared, intervieweesJson);
+        return prepared;
     }
 
     /** Validates one step; a valid step is added to {@code out} (when given). */
     private List<MacroIssue> checkStep(int position, MacroStepType type, String presetsJson, List<MacroStepType> earlier,
-                                       MacroRecipients.Recipients interviewees, List<PreparedStep> out) {
+                                       StepPresets assessmentPresets, List<PreparedStep> out) {
         MacroStepHandler handler = type == null ? null : handlers.get(type);
         if (handler == null) {
             return List.of(new MacroIssue("macro.validation.stepTypeUnknown", position, null, List.of()));
@@ -212,7 +175,7 @@ public class MacroService {
         MacroIssues issues = new MacroIssues(position);
         handler.validatePresets(presets, earlier, issues);
         if (issues.isEmpty()) {
-            handler.checkInterviewees(presets, interviewees, issues);
+            handler.checkAssessmentStep(presets, assessmentPresets, issues);
         }
         if (issues.isEmpty() && out != null) {
             out.add(new PreparedStep(type, presets, codec.toJson(presets)));
@@ -225,7 +188,7 @@ public class MacroService {
     @Transactional
     public Macro create(MacroDraft draft, User actor) {
         List<MacroIssue> issues = new ArrayList<>();
-        Prepared prepared = prepare(draft, null, issues);
+        List<PreparedStep> prepared = prepare(draft, null, issues);
         failOn(issues);
         Macro macro = new Macro();
         apply(macro, draft, prepared);
@@ -241,7 +204,7 @@ public class MacroService {
     public Macro update(Long id, MacroDraft draft, User actor) {
         Macro macro = find(id);
         List<MacroIssue> issues = new ArrayList<>();
-        Prepared prepared = prepare(draft, id, issues);
+        List<PreparedStep> prepared = prepare(draft, id, issues);
         failOn(issues);
         apply(macro, draft, prepared);
         macro.setModifiedBy(actor);
@@ -272,9 +235,7 @@ public class MacroService {
     }
 
     /** Copies the draft; existing step rows are reused by position, so reordering never violates the unique position. */
-    private static void apply(Macro macro, MacroDraft draft, Prepared prepare) {
-        List<PreparedStep> prepared = prepare.steps();
-        macro.setIntervieweesJson(prepare.intervieweesJson());
+    private static void apply(Macro macro, MacroDraft draft, List<PreparedStep> prepared) {
         macro.setName(draft.name().trim());
         String description = draft.description() == null ? null : draft.description().trim();
         macro.setDescription(description == null || description.isEmpty() ? null : description);

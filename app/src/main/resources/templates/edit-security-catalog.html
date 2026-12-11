@@ -57,6 +57,18 @@
                     </div>
 
                     <div class="gx-field">
+                        <label class="gx-label" for="sourceLanguage" th:text="#{securityCatalogEdit.field.sourceLanguage}">Language of the content</label>
+                        <select class="gx-select" name="sourceLanguage" id="sourceLanguage" aria-describedby="sourceLanguageHint">
+                            <option value="" th:text="#{securityCatalogEdit.field.sourceLanguage.none}" th:selected="${securityCatalog.sourceLanguage == null}">Not set</option>
+                            <option th:each="lang : ${@i18n.languages()}" th:value="${lang.code}" th:text="${lang.nativeName}" th:lang="${lang.code}"
+                                    th:selected="${securityCatalog.sourceLanguage == lang.code}">English</option>
+                        </select>
+                        <span class="gx-hint" id="sourceLanguageHint" th:text="#{securityCatalogEdit.field.sourceLanguage.hint}">The language the texts of this catalog are written in. Translations are made from it; nothing is translated while it is not set.</span>
+                        <a class="gx-link" th:if="${securityCatalog.id != null}" th:href="@{/security-catalog/{id}/translations(id=${securityCatalog.id})}"
+                           th:text="#{securityCatalogEdit.field.sourceLanguage.manage}">Manage translations</a>
+                    </div>
+
+                    <div class="gx-field">
                         <label class="gx-label" for="revision"><span th:text="#{securityCatalogEdit.field.revision}">Revision</span><span class="gx-required" aria-hidden="true">*</span></label>
                         <input class="gx-input" type="text" th:field="*{revision}" id="revision" required />
                     </div>
@@ -109,6 +121,15 @@
                             <span class="gx-switch__track" aria-hidden="true"></span>
                             <span th:text="#{securityCatalogEdit.field.qualifiedFeedback}">Qualified feedback</span>
                         </label>
+                    </div>
+
+                    <div class="gx-field">
+                        <label class="gx-switch" for="ciaEnabled">
+                            <input type="checkbox" th:field="*{ciaEnabled}" id="ciaEnabled" aria-describedby="ciaEnabledHint" />
+                            <span class="gx-switch__track" aria-hidden="true"></span>
+                            <span th:text="#{securityCatalogEdit.field.cia}">Enable CIA protection needs</span>
+                        </label>
+                        <span class="gx-hint" id="ciaEnabledHint" th:text="#{securityCatalogEdit.field.cia.hint}">Assessments of this catalog record confidentiality, integrity and availability. Stored values are kept when this is switched off.</span>
                     </div>
                 </div>
             </section>

@@ -291,14 +291,15 @@
     }
 
     function populateMaturityFilter() {
-        var maturitySet = new Set();
+        // CR-008 point 5: the filter works on the stored answer text; a translated option only changes the label
+        var maturityLabels = {};
         document.querySelectorAll('.answer-select').forEach(function (select) {
             select.querySelectorAll('option').forEach(function (option) {
-                var text = option.text.trim();
-                if (option.value && text) maturitySet.add(text);
+                var key = (option.getAttribute('data-gx-original') || option.text).trim();
+                if (option.value && key) maturityLabels[key] = option.text.trim();
             });
         });
-        filterState.maturityAnswers = Array.from(maturitySet).sort();
+        filterState.maturityAnswers = Object.keys(maturityLabels).sort();
 
         var filterSelect = document.getElementById('filter-maturity-select');
         if (filterSelect && filterState.maturityAnswers.length > 0) {
@@ -306,7 +307,7 @@
             filterState.maturityAnswers.forEach(function (level) {
                 var option = document.createElement('option');
                 option.value = level;
-                option.textContent = level;
+                option.textContent = maturityLabels[level];
                 filterSelect.appendChild(option);
             });
         }
@@ -543,7 +544,7 @@
             if (isRowNotApplicable(sel.closest('tr'))) return;
             var selected = sel.options[sel.selectedIndex];
             if (!selected || !selected.value) return;
-            var label = (selected.textContent || '').trim();
+            var label = (selected.getAttribute('data-gx-original') || selected.textContent || '').trim();
             if (!label) return;
             counts[label] = (counts[label] || 0) + 1;
         });
@@ -583,7 +584,7 @@
             if (row && row.getAttribute('data-not-applicable') === 'true') return;
             Array.from(sel.options).forEach(function (opt) {
                 var r = parseFloat(opt.getAttribute('data-rating'));
-                var t = (opt.textContent || '').trim();
+                var t = (opt.getAttribute('data-gx-original') || opt.textContent || '').trim();
                 if (opt.value && !isNaN(r) && t) ratingToLabel[r] = t;
             });
             var domainId = sel.getAttribute('data-domain-id');
@@ -740,9 +741,14 @@
         currentGuide.controlName = controlName;
         currentGuide.securityCatalogId = securityCatalogId;
 
+        // CR-008 point 5: the dialog shows the control as the page shows it (translated or original); the AI gets the stored texts
+        var $shown = answerSelect(controlId).closest('tr');
+        var $shownName = $shown.find('.gx-ctrl__name').first();
+        var $shownDetail = $shown.find('.gx-ctrl__detail').first();
         var $name = $('#answering-guide-control-name').empty();
-        $name.append($('<h3 class="gx-guide__controlname"/>').text(controlName || ''));
-        if (controlDetail) $name.append($('<p/>').text(controlDetail));
+        $name.append($('<h3 class="gx-guide__controlname"/>').text($shownName.length ? $shownName.text().trim() : (controlName || ''))
+            .attr('lang', $shownName.attr('lang') || null));
+        if (controlDetail) $name.append($('<p/>').text($shownDetail.length ? $shownDetail.text().trim() : controlDetail).attr('lang', $shownDetail.attr('lang') || null));
         $('#answering-guide-questions').empty();
         ui.openDialog('answering-guide-dialog');
         guideShowOverlay(GX.t('assessmentDetails.guide.generatingQuestions', 'Generating questions…'));
@@ -815,7 +821,7 @@
             if (!val) return;
             answers.push({
                 id: val,
-                answer: $(this).text(),
+                answer: $(this).attr('data-gx-original') || $(this).text(),
                 rating: $(this).attr('data-rating') !== undefined ? Number($(this).attr('data-rating')) : null,
                 description: $(this).attr('data-description') || ''
             });
@@ -891,7 +897,8 @@
         $select.find('option').each(function () {
             var val = $(this).val();
             if (!val) return;
-            items.push({ id: val, text: $(this).text().trim(), desc: $(this).attr('data-description') || '' });
+            items.push({ id: val, text: ($(this).attr('data-gx-original') || $(this).text()).trim(), label: $(this).text().trim(),
+                desc: $(this).attr('data-description-tr') || $(this).attr('data-description') || '' });
         });
         if (items.length === 0) {
             $list.append($('<p class="gx-hint"/>').text(GX.t('assessmentDetails.guide.noAnswersFound', 'No maturity answers found.')));
@@ -900,7 +907,7 @@
         items.forEach(function (item) {
             var $card = $('<button type="button" class="gx-guide__answer"/>')
                 .attr('data-answer-id', item.id).attr('data-answer-text', item.text);
-            $card.append($('<span class="gx-guide__answername"/>').text(item.text));
+            $card.append($('<span class="gx-guide__answername"/>').text(item.label));
             if (item.desc) $card.append($('<span class="gx-guide__answerdesc"/>').text(item.desc));
             $card.on('click', function () { applyAnswerFromGuide(item.id, item.text); });
             $list.append($card);
@@ -1379,7 +1386,10 @@
 
                         // data-selected-answer is used by charts and filters
                         var $tr = select.closest('tr');
-                        if ($tr.length > 0) $tr.attr('data-selected-answer', (select.find('option:selected').text() || '').trim());
+                        if ($tr.length > 0) {
+                            var $chosen = select.find('option:selected');
+                            $tr.attr('data-selected-answer', ($chosen.attr('data-gx-original') || $chosen.text() || '').trim());
+                        }
                         if (isOverride) {
                             var $ovcb = $tr.find('.gx-override-toggle[data-control-id="' + controlId + '"]');
                             if ($ovcb.length > 0 && !$ovcb.prop('checked')) $ovcb.prop('checked', true);

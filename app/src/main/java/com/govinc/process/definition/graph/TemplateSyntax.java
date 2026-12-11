@@ -13,6 +13,7 @@ public final class TemplateSyntax {
 
     public static final Set<String> PLACEHOLDERS = Set.of(
             "assessment.name", "assessment.link", "assessment.status", "assessment.catalog", "assessment.orgUnit",
+            "assessment.id", "assessment.directLink", "trigger.note",
             "task.title", "task.link", "task.status", "trigger.from", "trigger.to",             "actor.name", "process.name");
 
     private static final Pattern NAME = Pattern.compile("[a-zA-Z][a-zA-Z0-9_.]*");

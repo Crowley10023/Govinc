@@ -28,7 +28,10 @@ Nothing in `app/` or the Gradle files references this folder.
 | `users-team-leader.spec.ts` | CR-007 point 9: lead organisation units are editable when creating and editing a team leader; a unit of another leader is taken over after the confirmation list |
 | `macros-email.spec.ts` | CR-007 section 1a (macro amendment): mode "Empty" for optional fields, interviewees, the step "Send e-mail" in the editor; wizard runs with own text (automatic recipients), AI preview with the `{recipientName}` placeholder and asked recipients (the AI draft is mocked with `page.route`), and a delivery error after the commit. The spec starts an SMTP server of its own and points the application at it (`POST /config/email`, it stays configured afterwards); axe checks of the new pages |
 | `macros.spec.ts` | CR-007 point 1 (macros): editor (two steps, server validation, ordering rules, save / reload, try, delete with confirmation), list (filter, state, sort, `?q=`), landing section (above "My tasks", hidden without macros, tiles), customise dialog (selection, order, "new macros" hint, reset), keyboard-only wizard run (Enter through all steps, Shift+Enter back, Esc asks before discarding, result page with copy button), per-step validation with the server message, a refused / failed run creates nothing, invalid macro (deleted catalog), rights of a non-manager (needs an extra local user, see "Macros" below), full-page wizard at 320 px. `a11y.spec.ts` additionally scans the macro pages, the landing section, the customise dialog and every wizard page type (also `/macros` and `/macros/new` are in `pages.ts`) |
-| `ai-flows.spec.ts` | every AI dependent flow against a local mock AI provider (see "AI flows" below): provider setup, answering guide, wizard, e-mail drafts in the sender language, management summary, CSV import (language detection, translation, similarity), theme proposal failures, deviation analysis, public direct guide, org service e-mail + guide, the "no AI configured" behaviour, and the assessment import from a document (long document, background job with progress, result report, confidence tiers, review filters, apply, cancel, provider failure) |
+| `ai-flows.spec.ts` | every AI dependent flow against a local mock AI provider (see "AI flows" below): provider setup, answering guide, wizard, e-mail drafts in the sender language, management summary, CSV import (language detection, translation, similarity), theme proposal failures, deviation analysis, public direct guide, org service e-mail + guide, the "no AI configured" behaviour, and the assessment update from a document (long document, background job with progress, result list, "Undo this run", cancel, provider failure) |
+| `ai-update-sources.spec.ts` | CR-008 point 1 against the mock AI (which also answers the OpenAI Responses API with the `web_search` tool): provider setting "Supports web search" (OpenAI / Anthropic only, default off, saved), "Check internet" disabled with the reason, the subject dialog (org unit on, assessment name off, free text of at most 200 characters, server-side refusal of an e-mail address), grounded result list with the "not confirmed by the interviewee" label and "Undo this run", several documents in one run (progress per file, the compile request carries the current answer and comment and the findings of all documents), translation in the five languages, 320 px reflow, axe scans of every step |
+
+| `assessment-id-return-cia.spec.ts` | CR-008 points 2, 6, 3: the assessment ID with copy button in the top bar (no ID in the direct view, 320 px); "Return for rework" (required note, banner on the details and in the direct view in English / German, history popup, generic status dialog asks for the note, e-mail template from the note, axe checks); CIA protection needs (catalog switch, dialog with keyboard-only radio groups and live chart preview, radar chart text alternative and table, read-only direct view without write endpoint, create form block, hidden-not-deleted when switched off, axe in light/dark, 320 px) and the level texts in the general configuration. The spec switches the CIA flag of the dev seed catalog on and off again and returns assessment 2 to review at the end |
 
 Tests are independent and repeatable on the same instance: records created by a test get a timestamped unique name,
 and tests that change the (profile-stored) UI language switch back to English.
@@ -111,8 +114,13 @@ npx playwright test tests/ai-flows.spec.ts --output=test-results-ai
   "Reset to saved values" restores the rendered values.
 * The public direct guide is limited to 30 AI calls per link and client address per 10 minutes (HTTP 429); a spec run needs about
   8 of them. For many repeated runs raise it, e.g. `--govinc.direct-guide.rate-limit.max-calls=200` (or restart the instance).
-  The AI Word-template hints and the Anthropic provider (the application has no Anthropic client yet) are not covered either.
+  The AI Word-template hints are not covered either (the Anthropic provider now has a client; only its web search path is
+  tested, with a mock HTTP server in the Java tests).
 * Other agents/people may run Playwright in the same folder: `--output=test-results-ai` keeps the artefacts of this spec apart.
+* CR-008 "update from sources": the mock also answers `POST /v1/responses` (OpenAI Responses API with the `web_search` tool,
+  citations as `url_citation` annotations) and the Anthropic `web_search` server tool on `POST /v1/messages`, and recognises the
+  compile prompt of an update run (log kinds `update-compile` and `web-update`, whole prompt logged). `tests/ai-update-sources.spec.ts`
+  uses it (`MOCK_AI_PORT=9103` if the default port is taken); its runs write into the dev-seed assessment 1 and undo themselves.
 
 ## Macros (`tests/macros.spec.ts`)
 
@@ -132,6 +140,17 @@ npx playwright test tests/macros.spec.ts
 ```
 
 Without `E2E_ASSESSOR_USER` / `E2E_ASSESSOR_PASSWORD` that one test is skipped (the role matrix of the API is covered by `MacroApiTest`).
+
+## Content translation (`tests/content-translation.spec.ts`)
+
+CR-008 point 5. Uses the mock AI server like the AI flows (it answers the batch translation prompt and the comment prompt: every text becomes
+`[de] <text>`); `MOCK_AI_PORT=9104` for a second instance. The spec works on the dev-seed catalog (id 1) and assessment 1: it creates the
+provider "E2E Translation OpenAI" (and activates it), adds German (and, through the general configuration, French) to the catalog and deletes
+those languages again. It covers the Translations page (source language and detection, estimate and privacy note, progress, coverage, edit,
+regenerate, review, glossary, 320 px reflow), the direct view and the assessment details in German (lang attribute, badge, "Show original",
+answers still saved by their stored text), the on-demand translation of a comment (sent only on the click, cached, not in the direct view),
+the enabled content languages in the general configuration, and axe checks of all of it. `/security-catalog/1/translations` is also part of
+`KEY_PAGES` (accessibility and "no untranslated keys" specs).
 
 ## Lighthouse (opt-in, `npm run lighthouse`)
 

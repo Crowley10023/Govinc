@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- CR-008 point 6: "Return for rework" and the status history popup. Behaviour: static/ui/pages/assessment-review.js -->
+<th:block th:fragment="reviewDialogs">
+
+    <!-- Return for rework -->
+    <dialog th:if="${canReturnForRework}" id="return-dialog" class="gx gx-modal" aria-labelledby="return-dialog-title">
+        <form id="return-form" novalidate th:data-max-note="${returnMaxNote}">
+            <div class="gx-modal__head">
+                <h2 class="gx-modal__title" id="return-dialog-title" th:text="#{assessmentDetails.return.title}">Return for rework</h2>
+                <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+            </div>
+            <div class="gx-modal__body">
+                <p class="gx-hint" th:text="#{assessmentDetails.return.intro}">The assessment returns to Open so that the interviewees can revise it.</p>
+                <div class="gx-field">
+                    <label class="gx-label" for="return-note" th:text="#{assessmentDetails.return.noteLabel}">Note for the interviewees (required)</label>
+                    <textarea id="return-note" class="gx-textarea" rows="5" required aria-required="true"
+                              th:maxlength="${returnMaxNote}" aria-describedby="return-note-hint return-note-error"></textarea>
+                    <p id="return-note-hint" class="gx-hint">
+                        <span th:text="#{assessmentDetails.return.noteHint}">The note is shown in the direct view and sent by e-mail if the process is active.</span>
+                        <span id="return-note-count" class="gx-ad-count" aria-hidden="true"></span>
+                    </p>
+                    <p id="return-note-error" class="gx-field-error" role="alert" hidden></p>
+                </div>
+                <fieldset class="gx-ad-fieldset" th:if="${returnOfferExtend}">
+                    <legend class="gx-label" th:text="#{assessmentDetails.return.link.legend}">Direct link</legend>
+                    <p class="gx-hint" id="return-link-state">
+                        <span th:if="${returnLinkMissing}" th:text="#{assessmentDetails.return.link.missing}">There is no direct link yet.</span>
+                        <span th:if="${!returnLinkMissing and returnLinkExpired}" th:text="#{assessmentDetails.return.link.expired}">The direct link has expired.</span>
+                        <span th:if="${!returnLinkMissing and !returnLinkExpired and returnLinkExpiry != null}"
+                              th:text="#{assessmentDetails.return.link.validUntil(${#temporals.format(returnLinkExpiry, #messages.msg('format.date'))})}">The direct link is valid until 1 Jan 2030.</span>
+                    </p>
+                    <div class="gx-ad-inline">
+                        <label class="gx-check-row">
+                            <input type="checkbox" id="return-extend" th:checked="${returnExtendDefault}">
+                            <span th:text="${returnLinkMissing} ? #{assessmentDetails.return.link.createFor} : #{assessmentDetails.return.link.extendBy}">Extend the direct link by</span>
+                        </label>
+                        <label class="gx-sr-only" for="return-days" th:text="#{assessmentDetails.return.link.days}">Days</label>
+                        <input type="number" id="return-days" class="gx-input gx-ad-days" min="1" th:max="${returnMaxDays}" th:value="${returnDefaultDays}">
+                        <span th:text="#{assessmentDetails.return.link.daysUnit}">days</span>
+                    </div>
+                </fieldset>
+                <p class="gx-hint" th:if="${returnFeedbackHint}" th:text="#{assessmentDetails.return.feedbackHint}">For remarks on single controls use the qualified feedback.</p>
+                <p id="return-error" class="gx-field-error" role="alert" hidden></p>
+            </div>
+            <div class="gx-modal__foot">
+                <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+                <button type="submit" id="return-confirm-btn" class="gx-btn gx-btn--primary" th:text="#{assessmentDetails.return.confirm}">Return for rework</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Status history -->
+    <dialog id="status-history-dialog" class="gx gx-modal gx-modal--lg" aria-labelledby="status-history-title">
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="status-history-title" th:text="#{assessmentDetails.history.title}">Status history</h2>
+            <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+        </div>
+        <div class="gx-modal__body">
+            <p id="status-history-status" class="gx-hint" role="status" aria-live="polite"></p>
+            <div class="gx-table-wrap" id="status-history-wrap" hidden>
+                <table class="gx-table gx-ad-history">
+                    <caption class="gx-sr-only" th:text="#{assessmentDetails.history.title}">Status history</caption>
+                    <thead>
+                    <tr>
+                        <th scope="col" th:text="#{assessmentDetails.history.date}">Date and time</th>
+                        <th scope="col" th:text="#{assessmentDetails.history.change}">Change</th>
+                        <th scope="col" th:text="#{assessmentDetails.history.by}">By</th>
+                        <th scope="col" th:text="#{assessmentDetails.history.note}">Note</th>
+                    </tr>
+                    </thead>
+                    <tbody id="status-history-body"></tbody>
+                </table>
+            </div>
+        </div>
+        <div class="gx-modal__foot">
+            <button type="button" class="gx-btn gx-btn--primary" data-gx-close th:text="#{common.close}">Close</button>
+        </div>
+    </dialog>
+</th:block>
+</body>
+</html>

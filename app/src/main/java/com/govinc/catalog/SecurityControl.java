@@ -8,6 +8,7 @@ import jakarta.persistence.*;
 // Import SecurityControlDomain
 
 @Entity
+@EntityListeners(com.govinc.translation.ContentSourceListener.class)
 @Table(name = "security_controls")
 public class SecurityControl {
     @Id
