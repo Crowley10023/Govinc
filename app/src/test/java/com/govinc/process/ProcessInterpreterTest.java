@@ -429,6 +429,37 @@ class ProcessInterpreterTest {
     }
 
     @Test
+    void theDryRunWalksTheChosenBranchAndPassesApprovalNodesWithoutAskingAnyone() {
+        ProcessGraph graph = graph(List.of(trigger("t", "ASSESSMENT_STATUS_CHANGED", null), node("c", "CONDITION", "{\"rules\":[]}"),
+                node("ap", "APPROVAL", "{\"approver\":\"ROLE:ADMIN\"}"), TestGraphs.createTask("a", "AUTOMATIC", "Yes"), end("e1"), end("e2")),
+                List.of(edge("t", "c", null), edge("c", "ap", "true"), edge("c", "e2", "false"), edge("ap", "a", null), edge("a", "e1", null)));
+        when(conditions.evaluate(any(), any(), any())).thenReturn(true);
+        ProcessSimulator simulator = new ProcessSimulator();
+        ReflectionTestUtils.setField(simulator, "interpreter", interpreter);
+
+        ProcessSimulator.Report report = simulator.simulate(graph, "Process", owner, context, false);
+
+        assertThat(report.result()).isEqualTo(ProcessInterpreter.Result.COMPLETED);
+        assertThat(report.steps()).extracting(ProcessSimulator.SimulatedStep::nodeId).containsExactly("c", "ap", "a", "e1");
+        assertThat(report.steps().get(1).description()).contains("Would ask ROLE:ADMIN for approval");
+        assertThat(approvals).isEmpty();
+        assertThat(createTask.executed).isEmpty();
+    }
+
+    @Test
+    void aConditionBranchWithoutAConnectionEndsThePathWithoutFailing() {
+        ProcessGraph graph = graph(List.of(trigger("t", "ASSESSMENT_STATUS_CHANGED", null), node("c", "CONDITION", "{\"rules\":[]}"),
+                TestGraphs.createTask("yes", "AUTOMATIC", "Yes"), end("e")),
+                List.of(edge("t", "c", null), edge("c", "yes", "true"), edge("yes", "e", null)));
+        when(conditions.evaluate(any(), any(), any())).thenReturn(false);
+        Log log = new Log();
+
+        assertThat(interpreter.interpret(graph, context, run(), real(null), log).result()).isEqualTo(ProcessInterpreter.Result.COMPLETED);
+        assertThat(log.nodeIds()).containsExactly("c");
+        assertThat(createTask.executed).isEmpty();
+    }
+
+    @Test
     void theTaskContextIsUsableToo() {
         GovernanceTask task = new GovernanceTask();
         task.setId(9L);

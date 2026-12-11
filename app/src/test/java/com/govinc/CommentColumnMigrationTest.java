@@ -14,7 +14,11 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -88,5 +92,34 @@ class CommentColumnMigrationTest {
             assertThat(m.get("toVersion")).isEqualTo("1.6");
             assertThat(m.get("available")).isEqualTo(true);
         });
+    }
+
+    @Test
+    void upgradingFrom15To17RunsBothStepsInOrder() throws Exception {
+        when(jdbc.queryForList(contains("assessment_control_answer")))
+                .thenReturn(List.of(Map.<String, Object>of("DATA_TYPE", "varchar", "CHARACTER_MAXIMUM_LENGTH", 4096L)));
+        when(jdbc.queryForList(contains("macro_steps")))
+                .thenReturn(List.of(Map.<String, Object>of("DATA_TYPE", "enum")));
+
+        service.executeMigration("1.7");
+
+        var ordered = inOrder(jdbc);
+        ordered.verify(jdbc).execute("ALTER TABLE assessment_control_answer MODIFY COLUMN `comment` VARCHAR(10000) NULL");
+        ordered.verify(jdbc).execute("ALTER TABLE macro_steps MODIFY COLUMN `type` VARCHAR(32) NOT NULL");
+        assertThat(service.getCurrentVersion()).isEqualTo("1.7");
+    }
+
+    @Test
+    void aFailedFirstStepDoesNotRunTheSecondStepOrAdvanceTheVersion() {
+        when(jdbc.queryForList(contains("assessment_control_answer")))
+                .thenReturn(List.of(Map.<String, Object>of("DATA_TYPE", "varchar", "CHARACTER_MAXIMUM_LENGTH", 4096L)));
+        doThrow(new IllegalStateException("ALTER failed")).when(jdbc)
+                .execute("ALTER TABLE assessment_control_answer MODIFY COLUMN `comment` VARCHAR(10000) NULL");
+
+        assertThatThrownBy(() -> service.executeMigration("1.7"))
+                .hasMessageContaining("Migration to 1.6 failed");
+
+        verify(jdbc, never()).queryForList(contains("macro_steps"));
+        assertThat(service.getCurrentVersion()).isEqualTo("1.5");
     }
 }

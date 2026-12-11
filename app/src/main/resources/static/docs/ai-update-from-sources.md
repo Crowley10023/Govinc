@@ -109,4 +109,19 @@ with `app.database.auto-migrate.target-version=1.6`). It runs `ALTER TABLE asses
 (MariaDB), is skipped when the column is already wide enough or a TEXT type, and loses no data. Until it ran, writing a comment longer than
 4096 characters fails (the control is reported as failed). Take a backup first, as for every migration.
 
+For an upgrade from schema **1.5** to the current **1.7**, first stop the old application and take a full database backup.
+Test the upgrade and restore on a copy before upgrading the live installation. On first start the new application uses
+Hibernate's schema update to add the new tables and columns. With automatic migration disabled (the default), open
+Administration > Database and select **Update** for 1.7; this runs 1.6 and then 1.7. Alternatively, configure
+`app.database.auto-migrate=true` and `app.database.auto-migrate.target-version=1.7` before starting the application.
+When using `build-setup.sh`, accept its database update prompt to run both schema steps before the Gradle tests.
+Step 1.7 converts `macro_steps.type` from ENUM to VARCHAR(32) when necessary. Confirm the database page shows 1.7 and
+check the startup log for schema-update, migration and seeding errors. These steps have not been verified against a
+MariaDB 1.5 backup; a reported schema version alone does not verify the upgrade.
+
+CR-007 creates the review process on first start; if there is no administrator it is inactive and must be activated.
+Active processes with the removed manual trigger are deactivated. The return-for-rework process is also seeded and the
+former global AI summary prompt is copied to catalogs without their own prompt. Check the startup log and these settings
+after upgrading. With processes disabled, the kill switch on, or the review process inactive, review tasks are not created.
+
 The new table `ai_update_audit` is created automatically.

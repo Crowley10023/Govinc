@@ -129,9 +129,9 @@ execute_mysql_with_config() {
     fi
     
     if [ -n "$timeout_cmd" ]; then
-        result=$($timeout_cmd mysql --defaults-file="$temp_config" -e "$mysql_command" 2>&1)
+        result=$($timeout_cmd mysql --defaults-file="$temp_config" --batch --skip-column-names -e "$mysql_command" 2>&1)
     else
-        result=$(mysql --defaults-file="$temp_config" -e "$mysql_command" 2>&1)
+        result=$(mysql --defaults-file="$temp_config" --batch --skip-column-names -e "$mysql_command" 2>&1)
     fi
     local exit_code=$?
     
@@ -201,7 +201,7 @@ set_db_schema_version() {
     sql+="INSERT INTO database_config (version_key, current_version, description) VALUES ('schema_version', '${version}', '${description}') "
     sql+="ON DUPLICATE KEY UPDATE current_version=VALUES(current_version), description=VALUES(description);"
 
-    execute_mysql_with_config "$host" "$port" "$user" "$password" "USE \`$database\`; $sql" >/dev/null
+    execute_mysql_with_config "$host" "$port" "$user" "$password" "USE \`$database\`; $sql"
 }
 
 perform_external_migration_to_latest() {
@@ -212,6 +212,7 @@ perform_external_migration_to_latest() {
     local database="$5"
     local current_version="$6"
     local target_version="$7"
+    local metadata data_type column_length result table_count
 
     echo -e "${BLUE}Running database migration in build-setup (outside app startup)...${NC}"
 
@@ -256,6 +257,84 @@ perform_external_migration_to_latest() {
                 fi
                 set_db_schema_version "$host" "$port" "$user" "$password" "$database" "1.5" "Convert assessments.status to VARCHAR"
                 current_version="1.5"
+                ;;
+            "1.5")
+                echo -e "${YELLOW}  Applying migration 1.5 -> 1.6${NC}"
+                if ! metadata=$(execute_mysql_with_config "$host" "$port" "$user" "$password" \
+                    "USE \`$database\`; SELECT CONCAT(LOWER(DATA_TYPE), ':', COALESCE(CHARACTER_MAXIMUM_LENGTH, '')) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'assessment_control_answer' AND COLUMN_NAME = 'comment';"); then
+                    echo -e "${RED}✗ Could not inspect assessment_control_answer.comment: $metadata${NC}" >&2
+                    return 1
+                fi
+                if [[ ! "$metadata" =~ ^([a-z]+):([0-9]*)$ ]]; then
+                    echo -e "${RED}✗ Column assessment_control_answer.comment not found or invalid metadata: $metadata${NC}" >&2
+                    return 1
+                fi
+                data_type="${BASH_REMATCH[1]}"
+                column_length="${BASH_REMATCH[2]}"
+                case "$data_type" in
+                    text|mediumtext|longtext) ;;
+                    varchar|char|tinytext)
+                        if [[ ! "$column_length" =~ ^[0-9]+$ ]]; then
+                            echo -e "${RED}✗ Missing length for assessment_control_answer.comment${NC}" >&2
+                            return 1
+                        fi
+                        if [ "$column_length" -lt 10000 ]; then
+                            if ! result=$(execute_mysql_with_config "$host" "$port" "$user" "$password" \
+                                "USE \`$database\`; ALTER TABLE assessment_control_answer MODIFY COLUMN \`comment\` VARCHAR(10000) NULL;"); then
+                                echo -e "${RED}✗ Migration 1.5 -> 1.6 failed: $result${NC}" >&2
+                                return 1
+                            fi
+                        fi
+                        ;;
+                    *)
+                        echo -e "${RED}✗ Unsupported assessment_control_answer.comment type: $data_type${NC}" >&2
+                        return 1
+                        ;;
+                esac
+                if ! set_db_schema_version "$host" "$port" "$user" "$password" "$database" "1.6" "Widen assessment_control_answer.comment to 10000 characters"; then
+                    echo -e "${RED}✗ Could not record schema version 1.6${NC}" >&2
+                    return 1
+                fi
+                current_version="1.6"
+                ;;
+            "1.6")
+                echo -e "${YELLOW}  Applying migration 1.6 -> 1.7${NC}"
+                if ! metadata=$(execute_mysql_with_config "$host" "$port" "$user" "$password" \
+                    "USE \`$database\`; SELECT LOWER(DATA_TYPE) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'macro_steps' AND COLUMN_NAME = 'type';"); then
+                    echo -e "${RED}✗ Could not inspect macro_steps.type: $metadata${NC}" >&2
+                    return 1
+                fi
+                case "$metadata" in
+                    enum)
+                        if ! result=$(execute_mysql_with_config "$host" "$port" "$user" "$password" \
+                            "USE \`$database\`; ALTER TABLE macro_steps MODIFY COLUMN \`type\` VARCHAR(32) NOT NULL;"); then
+                            echo -e "${RED}✗ Migration 1.6 -> 1.7 failed: $result${NC}" >&2
+                            return 1
+                        fi
+                        ;;
+                    varchar) ;;
+                    "")
+                        if ! table_count=$(execute_mysql_with_config "$host" "$port" "$user" "$password" \
+                            "USE \`$database\`; SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'macro_steps';"); then
+                            echo -e "${RED}✗ Could not inspect macro_steps: $table_count${NC}" >&2
+                            return 1
+                        fi
+                        if [ "$table_count" != "0" ]; then
+                            echo -e "${RED}✗ Column macro_steps.type not found or invalid table metadata: $table_count${NC}" >&2
+                            return 1
+                        fi
+                        echo -e "${YELLOW}  macro_steps does not exist yet; Hibernate will create it on startup${NC}"
+                        ;;
+                    *)
+                        echo -e "${RED}✗ Unsupported macro_steps.type metadata: $metadata${NC}" >&2
+                        return 1
+                        ;;
+                esac
+                if ! set_db_schema_version "$host" "$port" "$user" "$password" "$database" "1.7" "Convert macro_steps.type from ENUM to VARCHAR(32)"; then
+                    echo -e "${RED}✗ Could not record schema version 1.7${NC}" >&2
+                    return 1
+                fi
+                current_version="1.7"
                 ;;
             *)
                 echo -e "${RED}✗ Unknown/unsupported current schema version: $current_version${NC}"
@@ -303,6 +382,7 @@ check_database_version_and_prompt_update() {
 
     if version_lt "$DETECTED_SCHEMA_VERSION" "$LATEST_SCHEMA_VERSION"; then
         echo -e "${YELLOW}Database schema is behind the application version.${NC}"
+        echo -e "${YELLOW}Stop the application and verify a restorable database backup before updating.${NC}"
         read -p "Perform automated update to $LATEST_SCHEMA_VERSION now (required before Gradle tests)? (Y/n): " do_update
         do_update=${do_update:-Y}
         if [[ $do_update =~ ^[Yy]$ ]]; then
@@ -1232,17 +1312,18 @@ main() {
     fi
 }
 
-# Ensure this script is executable
-chmod +x "$0" 2>/dev/null || true
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    # Ensure this script is executable
+    chmod +x "$0" 2>/dev/null || true
 
-# Set up signal handling
-trap 'echo -e "\n${YELLOW}Script interrupted by user${NC}"; exit 130' INT TERM
+    # Set up signal handling
+    trap 'echo -e "\n${YELLOW}Script interrupted by user${NC}"; exit 130' INT TERM
 
-# Run main function
-if main "$@"; then
-    echo -e "${GREEN}Script completed successfully!${NC}"
-    exit 0
-else
-    echo -e "${RED}✗ Script completed with errors.${NC}"
-    exit 1
+    if main "$@"; then
+        echo -e "${GREEN}Script completed successfully!${NC}"
+        exit 0
+    else
+        echo -e "${RED}✗ Script completed with errors.${NC}"
+        exit 1
+    fi
 fi
