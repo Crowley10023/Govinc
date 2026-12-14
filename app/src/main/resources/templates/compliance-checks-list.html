@@ -1,75 +1,92 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
     <meta charset="UTF-8">
-    <title>Compliance Checks Management</title>
-    <th:block th:replace="~{navigation :: navHead}"></th:block></head>
-<body>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{complianceChecks.pageTitle}">Compliance checks</title>
+    <th:block th:replace="~{navigation :: navHead}"></th:block>
+</head>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title">Compliance Checks</h1>
-    <div class="mb-2em">
-        <a href="/compliance/create" class="btn-action">Create New Compliance Check</a>
-    </div>
-    <table class="table card">
-        <thead>
-            <tr>
-                <th>Name</th>
-                <th>Catalog</th>
-                <th>Description</th>
-                <th>Thresholds</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr th:each="check : ${checks}">
-                <td th:text="${check.name}"></td>
-                <td th:text="${check.securityCatalog?.name}"></td>
-                <td th:text="${check.description}"></td>
-                <td>
-                    <ul>
-                        <li th:each="threshold : ${check.thresholds}" th:text="${threshold.ruleDescription} + ' (' + threshold.type + ' ' + threshold.value + ')'">
-                        </li>
-                    </ul>
-                </td>
-                <td>
-                    <a th:href="@{'/compliance/edit/' + ${check.id}}" class="btn-edit">Edit</a>
-                    <button type="button" class="btn-danger"
-                        th:data-id="${check.id}"
-                        th:data-name="${check.name}"
-                        onclick="openDeleteModal(this)">Delete</button>
-                </td>
-            </tr>
-        </tbody>
-    </table>
-</div>
 
-<!-- Delete Confirmation Modal -->
-<div id="complianceDeleteModal" class="modal-bg" style="display:none;">
-    <div class="modal-popup-confirmation">
-        <h3>Delete Compliance Check?</h3>
-        <p>Are you sure you want to delete <strong id="complianceDeleteName"></strong>?</p>
-        <p>This action cannot be undone.</p>
-        <div class="modal-btn-row">
-            <button type="button" class="btn-cancel" onclick="closeDeleteModal()">Cancel</button>
-            <form id="complianceDeleteForm" method="post" style="display:inline;">
-                <button type="submit" class="btn-danger">Delete</button>
-            </form>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{complianceChecks.pageTitle}">Compliance checks</h1>
+            <p class="gx-page-header__subtitle" th:text="#{complianceChecks.subtitle}">Compliance checks define the maturity thresholds that assessments are evaluated against.</p>
         </div>
-    </div>
-</div>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--primary" href="/compliance/create">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{complianceChecks.action.create}">Create compliance check</span>
+            </a>
+        </div>
+    </header>
 
-<script>
-    function openDeleteModal(btn) {
-        var id = btn.getAttribute('data-id');
-        var name = btn.getAttribute('data-name');
-        document.getElementById('complianceDeleteName').textContent = name;
-        document.getElementById('complianceDeleteForm').action = '/compliance/delete/' + id;
-        document.getElementById('complianceDeleteModal').style.display = 'flex';
-    }
-    function closeDeleteModal() {
-        document.getElementById('complianceDeleteModal').style.display = 'none';
-    }
-</script>
+    <section class="gx-card" aria-labelledby="complianceChecksTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="complianceChecksTitle" th:text="#{complianceChecks.list.title}">Defined compliance checks</h2>
+            </div>
+            <span class="gx-toolbar__meta" th:text="#{complianceChecks.count(${#lists.size(checks)})}"></span>
+        </div>
+
+        <div th:if="${#lists.isEmpty(checks)}" class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-check-circle"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{complianceChecks.empty.title}">No compliance checks defined yet</h3>
+            <p th:text="#{complianceChecks.empty.text}">Create a compliance check to evaluate assessments against maturity thresholds.</p>
+            <a class="gx-btn gx-btn--primary" href="/compliance/create" th:text="#{complianceChecks.empty.action}">Create the first compliance check</a>
+        </div>
+
+        <div th:if="${not #lists.isEmpty(checks)}" class="gx-table-wrap">
+            <table class="gx-table" id="complianceChecksTable" data-gx-sortable>
+                <caption class="gx-sr-only" th:text="#{complianceChecks.list.title}">Defined compliance checks</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" data-sort="text" th:text="#{complianceChecks.col.name}">Name</th>
+                        <th scope="col" data-sort="text" th:text="#{complianceChecks.col.catalog}">Catalog</th>
+                        <th scope="col" data-sort="text" th:text="#{complianceChecks.col.description}">Description</th>
+                        <th scope="col" th:text="#{complianceChecks.col.thresholds}">Thresholds</th>
+                        <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="check : ${checks}">
+                        <td class="gx-table__primary" th:text="${check.name}"></td>
+                        <td th:text="${check.securityCatalog != null ? check.securityCatalog.name : '—'}"></td>
+                        <td th:text="${check.description}"></td>
+                        <td>
+                            <ul th:if="${not #lists.isEmpty(check.thresholds)}">
+                                <li th:each="threshold : ${check.thresholds}"
+                                    th:with="typeLabel=${threshold.type == 'ALL_ABOVE' ? #messages.msg('complianceCheckEdit.type.ALL_ABOVE') : (threshold.type == 'AVERAGE_ABOVE' ? #messages.msg('complianceCheckEdit.type.AVERAGE_ABOVE') : threshold.type)}"
+                                    th:text="#{complianceChecks.threshold.summary(${threshold.ruleDescription}, ${typeLabel}, ${threshold.value})}"></li>
+                            </ul>
+                            <span th:if="${#lists.isEmpty(check.thresholds)}" th:text="#{complianceChecks.thresholds.none}">No thresholds</span>
+                        </td>
+                        <td class="gx-table__actions">
+                            <a class="gx-btn gx-btn--ghost gx-btn--sm" th:href="@{'/compliance/edit/' + ${check.id}}"
+                               th:aria-label="#{complianceChecks.action.editNamed(${check.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>
+                                <span th:text="#{common.edit}">Edit</span>
+                            </a>
+                            <form method="post" th:action="@{'/compliance/delete/' + ${check.id}}"
+                                  data-gx-confirm-danger
+                                  th:data-gx-confirm="#{complianceChecks.delete.text(${check.name})}"
+                                  th:data-gx-confirm-title="#{complianceChecks.delete.title}"
+                                  th:data-gx-confirm-label="#{common.delete}">
+                                <button type="submit" class="gx-btn gx-btn--danger-ghost gx-btn--sm"
+                                        th:aria-label="#{complianceChecks.action.deleteNamed(${check.name})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                                    <span th:text="#{common.delete}">Delete</span>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
 </body>
 </html>

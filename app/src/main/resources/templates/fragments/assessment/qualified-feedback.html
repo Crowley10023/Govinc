@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  Shared <option> lists for the qualified-feedback rating (used by assessment-details, wizard and assessment-step-controls).
+  filterOptions: filter drop-down (value UNSET = not rated).  ratingOptions(selected): per-control rating drop-down.
+-->
+<th:block th:fragment="filterOptions">
+    <option value="" th:text="#{common.all}">All</option>
+    <option value="UNSET" th:text="#{qualifiedFeedback.rating.UNSET}">Not rated</option>
+    <option value="MORE_DETAIL_NEEDED" th:text="#{qualifiedFeedback.rating.MORE_DETAIL_NEEDED}">More detail needed</option>
+    <option value="REVISION_NEEDED" th:text="#{qualifiedFeedback.rating.REVISION_NEEDED}">Revision needed</option>
+    <option value="ACCEPTED" th:text="#{qualifiedFeedback.rating.ACCEPTED}">Accepted</option>
+</th:block>
+
+<th:block th:fragment="ratingOptions(selected)">
+    <option value="" th:text="#{qualifiedFeedback.rating.UNSET}">Not rated</option>
+    <option value="MORE_DETAIL_NEEDED" th:selected="${selected == 'MORE_DETAIL_NEEDED'}" th:text="#{qualifiedFeedback.rating.MORE_DETAIL_NEEDED}">More detail needed</option>
+    <option value="REVISION_NEEDED" th:selected="${selected == 'REVISION_NEEDED'}" th:text="#{qualifiedFeedback.rating.REVISION_NEEDED}">Revision needed</option>
+    <option value="ACCEPTED" th:selected="${selected == 'ACCEPTED'}" th:text="#{qualifiedFeedback.rating.ACCEPTED}">Accepted</option>
+</th:block>
+</body>
+</html>

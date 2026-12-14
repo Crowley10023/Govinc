@@ -23,6 +23,9 @@ public class AuthConfigController {
     
     @Autowired
     private AuthProviderHealthService healthService;
+
+    @Autowired
+    private com.govinc.i18n.Messages msg;
     
     @GetMapping
     public String authConfigPage(Model model) {
@@ -88,17 +91,41 @@ public class AuthConfigController {
         }
         return value.substring(0, 2) + "****" + value.substring(value.length() - 2);
     }
+
+    /**
+     * Blank or masked values (as returned by {@link #maskString}) mean "keep the stored value";
+     * returns null when there is nothing stored either.
+     */
+    private String keepExistingIfBlankOrMasked(String submitted, String existing) {
+        if (submitted == null || submitted.isBlank() || submitted.equals("***") || submitted.contains("****")) {
+            return existing == null || existing.isBlank() ? null : existing;
+        }
+        return submitted;
+    }
+
+    private ResponseEntity<Map<String, String>> missingCredentials() {
+        Map<String, String> response = new HashMap<>();
+        response.put("status", "error");
+        response.put("message", msg.getOrDefault("secrets.auth.credentialsRequired", "Client ID and client secret are required."));
+        return ResponseEntity.badRequest().body(response);
+    }
     
     @PostMapping("/keycloak")
     @ResponseBody
     public ResponseEntity<Map<String, String>> configureKeycloak(
-            @RequestParam String clientId,
-            @RequestParam String clientSecret,
+            @RequestParam(required = false) String clientId,
+            @RequestParam(required = false) String clientSecret,
             @RequestParam String issuerUri) {
         
         logger.info("Configuring Keycloak provider via web interface");
         
         try {
+            var existing = authConfigService.getProvider("keycloak");
+            clientId = keepExistingIfBlankOrMasked(clientId, existing == null ? null : existing.getClientId());
+            clientSecret = keepExistingIfBlankOrMasked(clientSecret, existing == null ? null : existing.getClientSecret());
+            if (clientId == null || clientSecret == null) {
+                return missingCredentials();
+            }
             AuthConfigService.AuthProvider keycloak = new AuthConfigService.AuthProvider(
                 "keycloak",
                 "Keycloak",
@@ -116,7 +143,7 @@ public class AuthConfigController {
             
             Map<String, String> response = new HashMap<>();
             response.put("status", "success");
-            response.put("message", "Keycloak provider configured successfully. Application restart may be required for full integration.");
+            response.put("message", msg.getOrDefault("srv.config.auth.keycloakConfigured", "Keycloak provider configured successfully. Application restart may be required for full integration."));
             
             return ResponseEntity.ok(response);
             
@@ -124,7 +151,7 @@ public class AuthConfigController {
             logger.error("Failed to configure Keycloak provider", e);
             Map<String, String> response = new HashMap<>();
             response.put("status", "error");
-            response.put("message", "Failed to configure Keycloak: " + e.getMessage());
+            response.put("message", msg.getOrDefault("srv.config.auth.keycloakFailed", "Failed to configure Keycloak: {0}", e.getMessage()));
             return ResponseEntity.badRequest().body(response);
         }
     }
@@ -132,13 +159,19 @@ public class AuthConfigController {
     @PostMapping("/azure")
     @ResponseBody
     public ResponseEntity<Map<String, String>> configureAzure(
-            @RequestParam String clientId,
-            @RequestParam String clientSecret,
+            @RequestParam(required = false) String clientId,
+            @RequestParam(required = false) String clientSecret,
             @RequestParam String tenantId) {
         
         logger.info("Configuring Azure provider via web interface");
         
         try {
+            var existing = authConfigService.getProvider("azure");
+            clientId = keepExistingIfBlankOrMasked(clientId, existing == null ? null : existing.getClientId());
+            clientSecret = keepExistingIfBlankOrMasked(clientSecret, existing == null ? null : existing.getClientSecret());
+            if (clientId == null || clientSecret == null) {
+                return missingCredentials();
+            }
             AuthConfigService.AuthProvider azure = new AuthConfigService.AuthProvider(
                 "azure",
                 "Microsoft Azure",
@@ -156,7 +189,7 @@ public class AuthConfigController {
             
             Map<String, String> response = new HashMap<>();
             response.put("status", "success");
-            response.put("message", "Azure provider configured successfully. Application restart may be required for full integration.");
+            response.put("message", msg.getOrDefault("srv.config.auth.azureConfigured", "Azure provider configured successfully. Application restart may be required for full integration."));
             
             return ResponseEntity.ok(response);
             
@@ -164,7 +197,7 @@ public class AuthConfigController {
             logger.error("Failed to configure Azure provider", e);
             Map<String, String> response = new HashMap<>();
             response.put("status", "error");
-            response.put("message", "Failed to configure Azure: " + e.getMessage());
+            response.put("message", msg.getOrDefault("srv.config.auth.azureFailed", "Failed to configure Azure: {0}", e.getMessage()));
             return ResponseEntity.badRequest().body(response);
         }
     }
@@ -179,7 +212,7 @@ public class AuthConfigController {
             
             Map<String, String> response = new HashMap<>();
             response.put("status", "success");
-            response.put("message", "Provider removed successfully. Application restart may be required.");
+            response.put("message", msg.getOrDefault("srv.config.auth.providerRemoved", "Provider removed successfully. Application restart may be required."));
             
             return ResponseEntity.ok(response);
             
@@ -187,7 +220,7 @@ public class AuthConfigController {
             logger.error("Failed to remove provider {}", providerId, e);
             Map<String, String> response = new HashMap<>();
             response.put("status", "error");
-            response.put("message", "Failed to remove provider: " + e.getMessage());
+            response.put("message", msg.getOrDefault("srv.config.auth.providerRemoveFailed", "Failed to remove provider: {0}", e.getMessage()));
             return ResponseEntity.badRequest().body(response);
         }
     }
@@ -205,7 +238,7 @@ public class AuthConfigController {
             
             Map<String, Object> response = new HashMap<>();
             response.put("status", "success");
-            response.put("message", "Health check completed");
+            response.put("message", msg.getOrDefault("srv.config.auth.healthCompleted", "Health check completed"));
             
             // Include detailed results
             Map<String, Object> results = new HashMap<>();
@@ -230,7 +263,7 @@ public class AuthConfigController {
             logger.error("Health check failed", e);
             Map<String, Object> response = new HashMap<>();
             response.put("status", "error");
-            response.put("message", "Health check failed: " + e.getMessage());
+            response.put("message", msg.getOrDefault("srv.config.auth.healthFailed", "Health check failed: {0}", e.getMessage()));
             return ResponseEntity.badRequest().body(response);
         }
     }
@@ -243,7 +276,7 @@ public class AuthConfigController {
         if (healthResult == null) {
             Map<String, Object> response = new HashMap<>();
             response.put("status", "error");
-            response.put("message", "No health check data available for provider: " + providerId);
+            response.put("message", msg.getOrDefault("srv.config.auth.noHealthData", "No health check data available for provider: {0}", providerId));
             return ResponseEntity.notFound().build();
         }
         
@@ -271,7 +304,7 @@ public class AuthConfigController {
             if (existingProvider == null) {
                 Map<String, String> response = new HashMap<>();
                 response.put("status", "error");
-                response.put("message", "Provider not found: " + providerId);
+                response.put("message", msg.getOrDefault("srv.config.auth.providerNotFound", "Provider not found: {0}", providerId));
                 return ResponseEntity.notFound().build();
             }
             
@@ -291,7 +324,7 @@ public class AuthConfigController {
             
             Map<String, String> response = new HashMap<>();
             response.put("status", "success");
-            response.put("message", "Redirect URI updated successfully for " + providerId + ". Application restart may be required for full integration.");
+            response.put("message", msg.getOrDefault("srv.config.auth.redirectUpdated", "Redirect URI updated successfully for {0}. Application restart may be required for full integration.", providerId));
             
             return ResponseEntity.ok(response);
             
@@ -299,7 +332,7 @@ public class AuthConfigController {
             logger.error("Failed to update redirect URI for provider {}", providerId, e);
             Map<String, String> response = new HashMap<>();
             response.put("status", "error");
-            response.put("message", "Failed to update redirect URI: " + e.getMessage());
+            response.put("message", msg.getOrDefault("srv.config.auth.redirectUpdateFailed", "Failed to update redirect URI: {0}", e.getMessage()));
             return ResponseEntity.badRequest().body(response);
         }
     }

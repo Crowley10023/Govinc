@@ -1,98 +1,87 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta name="_csrf" th:content="${_csrf.token}" />
     <meta name="_csrf_header" th:content="${_csrf.headerName}" />
-    <title>Simple Assessment View</title>
+    <title th:text="#{osaSimple.page.title}">Simple assessment view</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
-    <!-- Quill rich-text editor -->
     <link rel="stylesheet" href="/webjars/quill/1.3.7/dist/quill.snow.css">
-    <style>
-        .simple-assessment-header { margin-bottom: 1.5em; }
-        .simple-assessment-header h2 { font-size: 1.1em; color: #555; font-weight: normal; margin: 0.2em 0; }
-        .simple-controls-table { width: 100%; border-collapse: collapse; }
-        .simple-controls-table th { background: #f5f6fa; font-weight: 600; padding: 0.6em 0.8em; text-align: left; border-bottom: 2px solid #d0d4e0; }
-        .simple-controls-table td { padding: 0.7em 0.8em; border-bottom: 1px solid #e8eaf0; vertical-align: top; }
-        .simple-controls-table tr:hover td { background: #fafbff; }
-        .control-name-simple { font-weight: 600; margin-bottom: 0.2em; }
-        .control-detail-simple { font-size: 0.88em; color: #555; }
-        .simple-answer-cell { width: 220px; }
-        .simple-comment-cell { min-width: 180px; }
-        .control-comment-simple { width: 100%; min-height: 52px; padding: 5px 7px; border: 1px solid #ccc; border-radius: 4px; font-size: 0.9em; resize: vertical; box-sizing: border-box; }
-        .control-percent-simple { width: 70px; padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; }
-        .control-answer-simple { width: 100%; padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; }
-        .org-answer-row-simple { display: flex; align-items: center; gap: 6px; }
-        .simple-filter-bar { display: flex; gap: 1em; flex-wrap: wrap; align-items: flex-end; margin-bottom: 1em; padding: 0.8em 1em; background: #f5f6fa; border-radius: 6px; }
-        .simple-filter-bar label { font-size: 0.88em; display: block; margin-bottom: 2px; color: #555; }
-        .simple-filter-bar input[type=search], .simple-filter-bar select { padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 0.9em; }
-        .no-controls-msg { padding: 2em; text-align: center; color: #888; }
-        /* Make Quill fill available height in OSA email modal */
-        #osa-email-body-editor { display: flex; flex-direction: column; }
-        #osa-email-body-editor .ql-container { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-        #osa-email-body-editor .ql-editor { flex: 1; min-height: 200px; overflow-y: auto; }
-    </style>
+    <link rel="stylesheet" th:href="@{/ui/pages/org-assessment.css(v=${appVersion})}">
 </head>
 
-<body>
-    <div th:replace="~{navigation :: mainNav}"></div>
-    <div class="container">
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
 
-        <div class="simple-assessment-header assessment-header">
-            <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:0.5em;">
-                <div>
-                    <h1 class="page-title">Org Service Assessment</h1>
-                    <h2 th:text="${assessment.orgService.name}"></h2>
-                    <p style="color:#888;font-size:0.88em;margin-top:0.2em;">Simple view &mdash; showing only applicable security controls</p>
-                </div>
-                <div style="flex-shrink:0;padding-top:0.3em;display:flex;gap:0.5em;flex-wrap:wrap;align-items:flex-start;">
-                    <button type="button" class="btn-action" onclick="openOsaEmailModal()"
-                            title="Send an e-mail to responsible persons"
-                            style="display:inline-flex;align-items:center;gap:6px;font-size:0.88em;">
-                        &#9993; Send E-Mail
-                    </button>
-                    <a class="btn-action" th:href="@{/orgservice-assessment/simple/{id}/export(id=${assessment.orgService.id},version=${viewVersion})}"
-                       title="Download this view as an Excel file"
-                       style="display:inline-flex;align-items:center;gap:6px;font-size:0.88em;text-decoration:none;">
-                        &#128196; Download XLS
-                    </a>
-                </div>
-            </div>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{osaSimple.page.title}">Simple assessment view</h1>
+            <p class="gx-page-header__subtitle gx-osa-service" th:text="${assessment.orgService.name}"></p>
+            <p class="gx-hint" th:text="#{osaSimple.page.subtitle}">Showing only applicable security controls.</p>
+        </div>
+        <div class="gx-page-header__actions">
+            <button type="button" class="gx-btn gx-btn--secondary" data-osa-email-open th:title="#{osaSimple.action.email.title}">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-mail"/></svg>
+                <span th:text="#{osaSimple.action.email}">Send e-mail</span>
+            </button>
+            <a class="gx-btn gx-btn--secondary"
+               th:href="@{/orgservice-assessment/simple/{id}/export(id=${assessment.orgService.id},version=${viewVersion})}"
+               th:title="#{osaSimple.action.download.title}">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-download"/></svg>
+                <span th:text="#{osaSimple.action.download}">Download XLS</span>
+            </a>
+        </div>
+    </header>
+
+    <section class="gx-card" aria-labelledby="osaSummaryTitle">
+        <div class="gx-card__body">
+            <h2 class="gx-sr-only" id="osaSummaryTitle" th:text="#{osaSimple.summary.title}">Assessment version</h2>
             <div th:replace="~{orgservice-assessment-version-bar :: bar}"></div>
         </div>
+    </section>
 
-        <form id="assessmentForm">
-            <input type="hidden" name="id" th:value="${assessment.id}" />
-            <input type="hidden" name="orgServiceId" th:value="${assessment.orgService.id}" />
-            <input type="hidden" name="assessmentDate" th:value="${assessment.assessmentDate}" />
+    <form id="assessmentForm" class="gx-section">
+        <input type="hidden" name="id" th:value="${assessment.id}" />
+        <input type="hidden" name="orgServiceId" th:value="${assessment.orgService.id}" />
+        <input type="hidden" name="assessmentDate" th:value="${assessment.assessmentDate}" />
 
-            <!-- Filter / Model Bar -->
-            <div class="simple-filter-bar">
+        <section class="gx-card" aria-labelledby="osaControlsTitle">
+            <div class="gx-card__head">
                 <div>
-                    <label for="filterText">Search</label>
-                    <input type="search" id="filterText" placeholder="Filter controls&hellip;" style="min-width:200px;" />
+                    <h2 class="gx-card__title" id="osaControlsTitle" th:text="#{osaSimple.controls.title}">Applicable security controls</h2>
+                    <p class="gx-card__subtitle" th:text="#{osaSimple.controls.subtitle}">Answers are saved automatically.</p>
                 </div>
-                <div>
-                    <label for="maturityModelSelect">Maturity Model</label>
-                    <select id="maturityModelSelect" style="min-width:180px;">
-                        <option value="">-- Select a model --</option>
-                    </select>
+                <span id="osaSaveStatus" class="gx-osa-status" role="status" aria-live="polite"></span>
+            </div>
+
+            <div class="gx-toolbar" role="search">
+                <div class="gx-toolbar__row">
+                    <div class="gx-field">
+                        <label class="gx-label" for="filterText" th:text="#{osaSimple.filter.text}">Search</label>
+                        <input type="search" id="filterText" class="gx-input" th:placeholder="#{osaSimple.filter.text.placeholder}" autocomplete="off" />
+                    </div>
+                    <div class="gx-field">
+                        <label class="gx-label" for="maturityModelSelect" th:text="#{osaSimple.filter.model}">Maturity model</label>
+                        <select id="maturityModelSelect" class="gx-select">
+                            <option value="" th:text="#{osaSimple.filter.model.none}">Select a model</option>
+                        </select>
+                    </div>
+                    <span class="gx-toolbar__meta" id="visibleCount" role="status" aria-live="polite"
+                          th:text="#{osaSimple.count(${controls.size()}, ${controls.size()})}">0 of 0</span>
                 </div>
             </div>
 
-            <div id="noControls" class="no-controls-msg" th:classappend="${controls.size() > 0} ? 'd-none' : ''">
-                No applicable security controls found for this service.
-            </div>
-
-            <div class="form-table-wrapper" th:if="${not #lists.isEmpty(controls)}">
-                <table class="simple-controls-table">
+            <div class="gx-table-wrap" th:if="${not #lists.isEmpty(controls)}">
+                <table class="gx-table gx-osa-table">
+                    <caption class="gx-sr-only" th:text="#{osaSimple.controls.title}">Applicable security controls</caption>
                     <thead>
                         <tr>
-                            <th>Security Control</th>
-                            <th class="simple-answer-cell">Answer / Score</th>
-                            <th class="simple-comment-cell">Comment</th>
+                            <th scope="col" class="gx-osa-col-control" th:text="#{osaSimple.col.control}">Security control</th>
+                            <th scope="col" class="gx-osa-col-answer" th:text="#{osaSimple.col.answer}">Answer / score</th>
+                            <th scope="col" class="gx-osa-col-comment" th:text="#{osaSimple.col.comment}">Comment</th>
                         </tr>
                     </thead>
                     <tbody id="controlsTableBody">
@@ -103,926 +92,126 @@
                             th:data-prev-version="${prevVersion >= 1} ? ${prevVersion} : null"
                             class="control-row">
                             <td>
-                                <div class="control-name-simple" th:text="${control.securityControl.name}"></div>
-                                <div class="control-detail-simple" th:text="${control.securityControl.detail}"></div>
+                                <div class="control-name gx-osa-name" th:text="${control.securityControl.name}"></div>
+                                <div class="control-detail gx-osa-detail" th:text="${control.securityControl.detail}"></div>
                                 <div th:if="${control.securityControl.reference != null and !#strings.isEmpty(control.securityControl.reference)}"
-                                     class="ctrl-reference">Reference: <span th:text="${control.securityControl.reference}"></span></div>
+                                     class="gx-osa-ref" th:text="#{osaSimple.row.reference(${control.securityControl.reference})}">Reference: -</div>
                             </td>
-                            <td class="simple-answer-cell">
-                                <!-- Percent input (shown when no maturity model) -->
-                                <input type="number" min="0" max="100" class="control-percent-simple control-percent"
-                                    th:value="${control.percent}" />
-                                <!-- Answer select + AI guide button (shown when maturity model active) -->
-                                <div class="org-answer-row-simple" style="display:none;">
-                                    <select class="control-answer-simple control-answer d-none"></select>
-                                    <button type="button" class="answering-guide-btn org-guide-btn" style="display:none;"
-                                            onclick="openOrgGuide(this)" title="Get AI-powered answering guide">&#128161;</button>
+                            <td>
+                                <input type="number" min="0" max="100" class="gx-input gx-osa-percent control-percent"
+                                       th:value="${control.percent}"
+                                       th:aria-label="#{osaSimple.row.percent.label(${control.securityControl.name})}" />
+                                <div class="gx-osa-answer" data-osa-answers hidden>
+                                    <select class="gx-select control-answer"
+                                            th:aria-label="#{osaSimple.row.answer.label(${control.securityControl.name})}"></select>
+                                    <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" data-osa-guide hidden
+                                            th:title="#{osaSimple.row.guide.title}"
+                                            th:aria-label="#{osaSimple.row.guide.label(${control.securityControl.name})}">
+                                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-sparkles"/></svg>
+                                    </button>
                                 </div>
                             </td>
-                            <td class="simple-comment-cell">
-                                <textarea class="control-comment-simple control-comment"
-                                    th:attr="data-control-id=${control.securityControl.id}"
-                                    placeholder="Add comment (optional)"
-                                    th:text="${control.comment}"></textarea>
+                            <td>
+                                <textarea class="gx-textarea gx-osa-comment control-comment"
+                                          th:attr="data-control-id=${control.securityControl.id}"
+                                          th:placeholder="#{osaSimple.row.comment.placeholder}"
+                                          th:aria-label="#{osaSimple.row.comment.label(${control.securityControl.name})}"
+                                          th:text="${control.comment}"></textarea>
                             </td>
                         </tr>
                     </tbody>
                 </table>
             </div>
-        </form>
-    </div>
 
-    <!-- Save Notification -->
-    <div id="saveNotification" class="save-notification">
-        <span class="checkmark">&#10003;</span>
-        <span class="notification-text">Changes saved successfully</span>
-    </div>
+            <div id="noControls" class="gx-empty gx-empty--compact" th:hidden="${not #lists.isEmpty(controls)}">
+                <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-shield"/></svg></span>
+                <h3 class="gx-empty__title" th:text="#{osaSimple.empty.title}">No applicable security controls found for this service.</h3>
+                <p th:text="#{osaSimple.empty.text}">Controls become visible here once they are marked as applicable.</p>
+            </div>
+        </section>
+    </form>
+</main>
 
-    <!-- Answering Guide Modal -->
-    <div class="modal-bg" id="org-guide-modal-bg" style="display:none;">
-        <div class="modal-popup answering-guide-popup">
-            <!-- Loading overlay -->
-            <div class="guide-overlay" id="org-guide-overlay">
-                <div class="guide-overlay-spinner"></div>
-                <div class="guide-overlay-label" id="org-guide-overlay-label">Generating questions&hellip;</div>
+<!-- Responsible persons offered as e-mail recipients -->
+<div id="osa-email-candidate-data" hidden>
+    <span th:each="u : ${assessment.orgService.responsiblePersons}"
+          class="osa-email-cand"
+          th:attr="data-id=${u.id},data-name=${u.name},data-email=${u.email ?: ''}"></span>
+</div>
+
+<th:block th:replace="~{fragments/osa-guide :: guideDialog}"></th:block>
+
+<!-- Send e-mail -->
+<dialog id="osa-email-dialog" class="gx gx-modal gx-modal--email" aria-labelledby="osa-email-title">
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" id="osa-email-title">
+            <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-mail"/></svg>
+            <span th:text="#{osaSimple.email.title}">Send e-mail</span>
+        </h2>
+        <button type="button" class="gx-iconbtn" data-osa-close th:aria-label="#{common.close}">
+            <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+        </button>
+    </div>
+    <div class="gx-osa-email">
+        <div class="gx-osa-email__side">
+            <div class="gx-field">
+                <label class="gx-label" for="osa-email-recipients" th:text="#{osaSimple.email.recipients}">Recipients</label>
+                <select id="osa-email-recipients" class="gx-select" multiple aria-describedby="osa-email-recipients-hint"></select>
+                <span class="gx-hint" id="osa-email-recipients-hint" th:text="#{osaSimple.email.recipients.hint}">Ctrl / Cmd for multiple. Select entries, then click Remove to delete them.</span>
             </div>
-            <div class="answering-guide-header">
-                <h3>Answering Guide</h3>
-                <button type="button" class="modal-close-btn" onclick="closeOrgGuide()">X</button>
+            <div class="gx-osa-email__buttons">
+                <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-osa-pick="local">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-users"/></svg>
+                    <span th:text="#{osaSimple.email.responsible}">Responsible persons</span>
+                </button>
+                <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-osa-pick="corp">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-building"/></svg>
+                    <span th:text="#{osaSimple.email.corpDir}">Corporate directory</span>
+                </button>
+                <button type="button" class="gx-btn gx-btn--danger-ghost gx-btn--sm" id="osa-email-remove-btn">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                    <span th:text="#{osaSimple.email.remove}">Remove</span>
+                </button>
             </div>
-            <div class="answering-guide-body">
-                <div class="guide-left-panel">
-                    <div class="answering-guide-content">
-                        <div id="org-guide-control-name" class="guide-control-name"></div>
-                        <div id="org-guide-loading" class="guide-loading guide-loading-initial">
-                            <div class="loading-spinner"></div>
-                            <p>Generating questions from AI...</p>
-                        </div>
-                        <div id="org-guide-questions" class="guide-questions"></div>
-                        <div id="org-guide-generating" class="guide-loading guide-loading-submit" style="display:none;">
-                            <div class="loading-spinner"></div>
-                            <p>Generating answer from AI...</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="guide-right-panel">
-                    <h4 class="guide-right-panel-title">Maturity Answers</h4>
-                    <div id="org-guide-maturity-list" class="guide-maturity-answers-list"></div>
-                </div>
+            <div class="gx-field">
+                <span class="gx-label" th:text="#{osaSimple.email.ai}">Generate with AI</span>
+                <button type="button" class="gx-btn gx-btn--secondary gx-btn--block" id="osa-email-gen-btn">
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-sparkles"/></svg>
+                    <span th:text="#{osaSimple.email.generate}">Generate e-mail</span>
+                </button>
+                <span id="osa-email-gen-status" class="gx-hint" role="status" aria-live="polite"></span>
             </div>
-            <div class="modal-btn-row">
-                <button type="button" class="btn-cancel" onclick="closeOrgGuide()">Close</button>
+        </div>
+        <div class="gx-osa-email__main">
+            <div class="gx-field">
+                <label class="gx-label" for="osa-email-subject" th:text="#{osaSimple.email.subject}">Subject</label>
+                <input type="text" id="osa-email-subject" class="gx-input" th:placeholder="#{osaSimple.email.subject.placeholder}" />
+            </div>
+            <div class="gx-field gx-osa-email__editor">
+                <span class="gx-label" id="osa-email-body-label" th:text="#{osaSimple.email.message}">Message</span>
+                <div id="osa-email-body-editor" aria-labelledby="osa-email-body-label"></div>
             </div>
         </div>
     </div>
-
-    <script th:inline="javascript">window.OSA_READONLY = /*[[${readOnly}]]*/ false; window.OSA_HISTORY = JSON.parse(/*[[${historyJson}]]*/ '{}');</script>
-    <script src="/osa-versions.js"></script>
-    <script>
-        var assessmentId   = document.querySelector('input[name="id"]').value;
-        var orgServiceId   = document.querySelector('input[name="orgServiceId"]').value;
-        var assessmentDate = document.querySelector('input[name="assessmentDate"]').value;
-
-        var csrfToken  = '';
-        var csrfHeader = '';
-        var csrfMetaEl = document.querySelector('meta[name="_csrf"]');
-        var csrfHeaderEl = document.querySelector('meta[name="_csrf_header"]');
-        if (csrfMetaEl) { csrfToken = csrfMetaEl.getAttribute('content'); csrfHeader = csrfHeaderEl ? csrfHeaderEl.getAttribute('content') : 'X-CSRF-TOKEN'; }
-
-        var currentMaturityModel = null;
-        var maturityModels = [];
-
-        // ---- Maturity model loading ----
-        function loadMaturityModels() {
-            fetch('/maturitymodel/api/all')
-                .then(function(r) { return r.json(); })
-                .then(function(data) {
-                    maturityModels = data;
-                    var sel = document.getElementById('maturityModelSelect');
-                    maturityModels.forEach(function(m) {
-                        var opt = document.createElement('option');
-                        opt.value = m.id;
-                        opt.textContent = m.name;
-                        sel.appendChild(opt);
-                    });
-                })
-                .catch(function(e) { console.error('Error loading maturity models:', e); });
-        }
-
-        document.getElementById('maturityModelSelect').addEventListener('change', function() {
-            var modelId = this.value;
-            if (!modelId) { currentMaturityModel = null; switchToInputMode(); }
-            else {
-                currentMaturityModel = maturityModels.find(function(m) { return m.id == modelId; });
-                switchToAnswerMode(currentMaturityModel);
-            }
-        });
-
-        function switchToInputMode() {
-            document.querySelectorAll('.control-row').forEach(function(row) {
-                var pct = row.querySelector('.control-percent');
-                var sel = row.querySelector('.control-answer');
-                var btn = row.querySelector('.org-guide-btn');
-                var ansRow = row.querySelector('.org-answer-row-simple');
-                pct.style.display = 'block';
-                sel.style.display = 'none'; sel.classList.add('d-none'); sel.value = '';
-                if (btn) btn.style.display = 'none';
-                if (ansRow) ansRow.style.display = 'none';
-            });
-        }
-
-        function switchToAnswerMode(model) {
-            document.querySelectorAll('.control-row').forEach(function(row) {
-                var pct = row.querySelector('.control-percent');
-                var sel = row.querySelector('.control-answer');
-                var btn = row.querySelector('.org-guide-btn');
-                var ansRow = row.querySelector('.org-answer-row-simple');
-
-                sel.innerHTML = '';
-                var defOpt = document.createElement('option');
-                defOpt.value = ''; defOpt.textContent = '-- Select an answer --';
-                sel.appendChild(defOpt);
-
-                if (model.maturityAnswers && Array.isArray(model.maturityAnswers)) {
-                    var sorted = model.maturityAnswers.slice().sort(function(a, b) { return (a.rating || 0) - (b.rating || 0); });
-                    sorted.forEach(function(ans) {
-                        var opt = document.createElement('option');
-                        opt.value = ans.rating;
-                        opt.textContent = ans.answer;
-                        sel.appendChild(opt);
-                    });
-                }
-
-                var curPct = pct.value;
-                if (curPct && curPct !== '0') sel.value = curPct;
-
-                pct.style.display = 'none';
-                sel.classList.remove('d-none'); sel.style.display = 'block';
-                sel.removeEventListener('change', handleAnswerChange);
-                sel.addEventListener('change', handleAnswerChange);
-
-                if (ansRow) ansRow.style.display = 'flex';
-                if (btn && !btn.disabled) btn.style.display = 'inline-block';
-            });
-        }
-
-        function handleAnswerChange(e) {
-            var row = e.target.closest('.control-row');
-            var controlId = row.getAttribute('data-control-id');
-            var percentValue = e.target.value;
-            row.querySelector('.control-percent').value = percentValue;
-            saveControlChange(controlId, true, percentValue);
-        }
-
-        // ---- Filter ----
-        document.getElementById('filterText').addEventListener('input', function() {
-            var q = this.value.toLowerCase();
-            var visible = 0;
-            document.querySelectorAll('.control-row').forEach(function(row) {
-                var name = (row.querySelector('.control-name-simple') || {}).textContent || '';
-                var detail = (row.querySelector('.control-detail-simple') || {}).textContent || '';
-                var show = !q || name.toLowerCase().indexOf(q) !== -1 || detail.toLowerCase().indexOf(q) !== -1;
-                row.style.display = show ? '' : 'none';
-                if (show) visible++;
-            });
-            document.getElementById('noControls').style.display = visible === 0 ? 'block' : 'none';
-        });
-
-        // ---- Save ----
-        var saveNotification = document.getElementById('saveNotification');
-
-        function showSaveNotification(isSuccess) {
-            saveNotification.classList.remove('hide', 'error');
-            var txt = saveNotification.querySelector('.notification-text');
-            if (!isSuccess) { saveNotification.classList.add('error'); txt.textContent = 'Failed to save changes'; }
-            else { txt.textContent = 'Changes saved successfully'; }
-            saveNotification.classList.add('show');
-            setTimeout(function() {
-                saveNotification.classList.add('hide');
-                setTimeout(function() { saveNotification.classList.remove('show', 'hide'); }, 300);
-            }, 2500);
-        }
-
-        function saveControlChange(controlId, applicable, percent) {
-            var fd = new FormData();
-            fd.append('id', assessmentId);
-            fd.append('orgServiceId', orgServiceId);
-            fd.append('assessmentDate', assessmentDate);
-            fd.append('controlId', controlId);
-            fd.append('applicable', applicable);
-            fd.append('percent', percent);
-            var hdrs = {};
-            if (csrfToken) hdrs[csrfHeader] = csrfToken;
-            fetch('/orgservice-assessment/save-control', { method: 'POST', body: fd, headers: hdrs })
-                .then(function(r) { return r.json(); })
-                .then(function(d) { showSaveNotification(d.success); })
-                .catch(function() { showSaveNotification(false); });
-        }
-
-        function saveControlComment(controlId, comment) {
-            var hdrs = { 'Content-Type': 'application/json' };
-            if (csrfToken) hdrs[csrfHeader] = csrfToken;
-            fetch('/orgservice-assessment/save-control-comment', {
-                method: 'PUT',
-                body: JSON.stringify({ id: assessmentId, controlId: controlId, comment: comment }),
-                headers: hdrs
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(d) { showSaveNotification(d.success); })
-            .catch(function() { showSaveNotification(false); });
-        }
-
-        // Percent input change
-        document.querySelectorAll('.control-percent').forEach(function(inp) {
-            inp.addEventListener('change', function() {
-                var row = this.closest('.control-row');
-                var controlId = row.getAttribute('data-control-id');
-                saveControlChange(controlId, true, this.value);
-            });
-        });
-
-        // Comment debounce
-        var debounceTimers = {};
-        document.querySelectorAll('.control-comment').forEach(function(ta) {
-            ta.addEventListener('input', function() {
-                var controlId = this.getAttribute('data-control-id');
-                if (debounceTimers[controlId]) clearTimeout(debounceTimers[controlId]);
-                var val = this.value;
-                this.style.background = '#fffbe8';
-                debounceTimers[controlId] = setTimeout(function() { saveControlComment(controlId, val); }, 650);
-            });
-        });
-
-        loadMaturityModels();
-    </script>
-
-
-    <!-- Responsible Persons email candidate data -->
-    <div id="osa-email-candidate-data" style="display:none">
-        <span th:each="u : ${assessment.orgService.responsiblePersons}"
-              class="osa-email-cand"
-              th:attr="data-id=${u.id},data-name=${u.name},data-email=${u.email ?: ''}"></span>
+    <div class="gx-osa-email-foot">
+        <p id="osa-email-modal-error" class="gx-field-error" role="alert"></p>
+        <p id="osa-email-modal-success" class="gx-alert gx-alert--success" role="status" hidden></p>
     </div>
-
-    <script th:inline="none">
-        // =================== Answering Guide (same logic as orgservice-assessment.html) ===================
-        function _orgGuideShowOverlay(label) {
-            var el = document.getElementById('org-guide-overlay');
-            var lbl = document.getElementById('org-guide-overlay-label');
-            if (lbl) lbl.textContent = label || 'Loading…';
-            if (el) el.classList.add('active');
-        }
-        function _orgGuideHideOverlay() {
-            var el = document.getElementById('org-guide-overlay');
-            if (el) el.classList.remove('active');
-        }
-
-        var _orgGuideState = { controlId: null, controlName: null, questions: [], guideAnswers: [], proposedAnswer: null };
-
-        function escapeOrgGuideHtml(str) {
-            var d = document.createElement('div');
-            d.appendChild(document.createTextNode(str || ''));
-            return d.innerHTML;
-        }
-
-        function _orgGuideFetchHeaders() {
-            var h = { 'Content-Type': 'application/json' };
-            if (csrfToken && csrfHeader) h[csrfHeader] = csrfToken;
-            return h;
-        }
-
-        function openOrgGuide(btn) {
-            var row = btn.closest('.control-row');
-            var controlId = row.getAttribute('data-control-id');
-            var controlName = (row.querySelector('.control-name-simple') || {}).textContent || '';
-            var controlDetail = (row.querySelector('.control-detail-simple') || {}).textContent || '';
-
-            _orgGuideState = { controlId: controlId, controlName: controlName, questions: [], guideAnswers: [], proposedAnswer: null };
-
-            document.getElementById('org-guide-control-name').innerHTML =
-                '<h4>' + escapeOrgGuideHtml(controlName) + '</h4><p>' + escapeOrgGuideHtml(controlDetail) + '</p>';
-            document.getElementById('org-guide-questions').innerHTML = '';
-            document.getElementById('org-guide-questions').style.display = '';
-            document.getElementById('org-guide-generating').style.display = 'none';
-            document.getElementById('org-guide-loading').style.display = 'none';
-            document.getElementById('org-guide-modal-bg').style.display = 'flex';
-            _orgGuideShowOverlay('Generating questions…');
-
-            populateOrgGuideMaturity();
-
-            fetch('/assessment/generate-answering-guide-questions', {
-                method: 'POST',
-                headers: _orgGuideFetchHeaders(),
-                body: JSON.stringify({ controlId: controlId, controlName: controlName, controlDetail: controlDetail, securityCatalogId: 0 })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(resp) {
-                document.getElementById('org-guide-loading').style.display = 'none';
-                _orgGuideHideOverlay();
-                if (resp && resp.questions && Array.isArray(resp.questions)) {
-                    _orgGuideState.questions = resp.questions;
-                    renderOrgGuideQuestions(resp.questions);
-                } else {
-                    document.getElementById('org-guide-questions').innerHTML = '<p style="color:red;">' + escapeOrgGuideHtml(resp.message || 'Could not load questions.') + '</p>';
-                    document.getElementById('org-guide-questions').style.display = 'block';
-                }
-            })
-            .catch(function() {
-                _orgGuideHideOverlay();
-                document.getElementById('org-guide-loading').style.display = 'none';
-                document.getElementById('org-guide-questions').innerHTML = '<p style="color:red;">Error generating questions. Please try again.</p>';
-                document.getElementById('org-guide-questions').style.display = 'block';
-            });
-        }
-
-        function renderOrgGuideQuestions(questions) {
-            var noModel = !currentMaturityModel;
-            var html = '<div class="questions-container">';
-            questions.forEach(function(q, i) {
-                html += '<div class="question-item">';
-                html += '<div class="question-label">' + (i + 1) + '. ' + escapeOrgGuideHtml(q) + '</div>';
-                html += '<div class="question-answer-options">';
-                html += '<button type="button" class="question-pill" data-qi="' + i + '" data-val="Yes" onclick="selectOrgGuidePill(this)">Yes</button>';
-                html += '<button type="button" class="question-pill" data-qi="' + i + '" data-val="No" onclick="selectOrgGuidePill(this)">No</button>';
-                html += '</div></div>';
-            });
-            if (noModel) {
-                html += '<p style="color:#e07800;font-size:0.88em;margin:0.5em 0;">&#9888; Select a maturity model to enable answer suggestions.</p>';
-            }
-            html += '<button type="button" class="guide-submit-answers-btn"' + (noModel ? ' disabled title="Select a maturity model first"' : '') + ' onclick="submitOrgGuideAnswers()">Submit Answers</button>';
-            html += '</div>';
-            var el = document.getElementById('org-guide-questions');
-            el.innerHTML = html;
-            el.style.display = 'flex';
-        }
-
-        function selectOrgGuidePill(btn) {
-            var qi = btn.getAttribute('data-qi');
-            document.querySelectorAll('#org-guide-questions .question-pill[data-qi="' + qi + '"]').forEach(function(p) { p.classList.remove('question-pill-selected'); });
-            btn.classList.add('question-pill-selected');
-        }
-
-        function submitOrgGuideAnswers() {
-            var answers = [];
-            var allAnswered = true;
-            for (var i = 0; i < _orgGuideState.questions.length; i++) {
-                var sel = document.querySelector('#org-guide-questions .question-pill[data-qi="' + i + '"].question-pill-selected');
-                if (!sel) { allAnswered = false; break; }
-                answers.push(sel.getAttribute('data-val'));
-            }
-            if (!allAnswered) { alert('Please answer all questions before submitting.'); return; }
-            _orgGuideState.guideAnswers = answers;
-            if (!currentMaturityModel || !currentMaturityModel.maturityAnswers) {
-                alert('Please select a maturity model to enable answer suggestions.'); return;
-            }
-            var maturityModelAnswers = currentMaturityModel.maturityAnswers.map(function(a) {
-                return { id: a.id, answer: a.answer, rating: a.rating, description: a.description || '' };
-            });
-            document.getElementById('org-guide-questions').style.display = 'none';
-            document.getElementById('org-guide-generating').style.display = 'none';
-            _orgGuideShowOverlay('Generating answer…');
-
-            fetch('/assessment/generate-answer-from-guide', {
-                method: 'POST',
-                headers: _orgGuideFetchHeaders(),
-                body: JSON.stringify({
-                    controlId: _orgGuideState.controlId,
-                    securityCatalogId: 0,
-                    questions: _orgGuideState.questions,
-                    answers: answers,
-                    maturityModelAnswers: maturityModelAnswers
-                })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(resp) {
-                _orgGuideHideOverlay();
-                document.getElementById('org-guide-generating').style.display = 'none';
-                if (resp && resp.proposedAnswer) {
-                    _orgGuideState.proposedAnswer = resp.proposedAnswer;
-                    document.getElementById('org-guide-questions').style.display = 'flex';
-                    highlightOrgGuideAnswer(resp.proposedAnswer);
-                } else {
-                    alert('Error generating answer. Please try again.');
-                    document.getElementById('org-guide-questions').style.display = 'flex';
-                }
-            })
-            .catch(function() {
-                _orgGuideHideOverlay();
-                document.getElementById('org-guide-generating').style.display = 'none';
-                document.getElementById('org-guide-questions').style.display = 'flex';
-                alert('Error generating answer. Please try again.');
-            });
-        }
-
-        function showOrgGuideTakeoverBtn(proposedAnswer) {
-            var existing = document.getElementById('org-guide-takeover-row');
-            if (existing) existing.remove();
-            var container = document.querySelector('#org-guide-questions .questions-container');
-            if (!container) return;
-            var div = document.createElement('div');
-            div.id = 'org-guide-takeover-row';
-            div.style.cssText = 'margin-top:1em;display:flex;gap:0.5em;align-items:center;flex-wrap:wrap;border-top:1px solid #e0e0e0;padding-top:0.75em;';
-            div.innerHTML =
-                '<span style="font-size:0.9em;color:#333;">Suggested: <strong>' + escapeOrgGuideHtml(proposedAnswer) + '</strong></span>' +
-                '<button type="button" class="btn-primary" onclick="applyOrgGuideProposedAnswer()" style="font-size:0.85em;padding:4px 12px;">&#10004; Apply</button>' +
-                '<button type="button" class="btn-cancel" onclick="discardOrgGuideProposal()" style="font-size:0.85em;padding:4px 8px;">&#8617; Retry</button>';
-            container.appendChild(div);
-        }
-
-        function applyOrgGuideProposedAnswer() {
-            if (!_orgGuideState.proposedAnswer || !currentMaturityModel) return;
-            var match = (currentMaturityModel.maturityAnswers || []).find(function(a) { return a.answer === _orgGuideState.proposedAnswer; });
-            if (match) { applyOrgGuideAnswer(match.rating, match.answer); }
-            else { alert('Could not match proposed answer. Please apply manually from the right panel.'); }
-        }
-
-        function discardOrgGuideProposal() {
-            _orgGuideState.proposedAnswer = null;
-            document.querySelectorAll('#org-guide-maturity-list .maturity-answer-card').forEach(function(c) { c.classList.remove('maturity-answer-suggested'); });
-            var row = document.getElementById('org-guide-takeover-row');
-            if (row) row.remove();
-        }
-
-        function highlightOrgGuideAnswer(proposedAnswer) {
-            var matched = null;
-            document.querySelectorAll('#org-guide-maturity-list .maturity-answer-card').forEach(function(card) {
-                if (card.getAttribute('data-answer') === proposedAnswer) { card.classList.add('maturity-answer-suggested'); matched = card; }
-                else { card.classList.remove('maturity-answer-suggested'); }
-            });
-            if (matched) { var list = document.getElementById('org-guide-maturity-list'); list.scrollTop = (matched.offsetTop || 0) - 30; }
-        }
-
-        function populateOrgGuideMaturity() {
-            var list = document.getElementById('org-guide-maturity-list');
-            list.innerHTML = '';
-            if (!currentMaturityModel || !currentMaturityModel.maturityAnswers) {
-                list.innerHTML = '<p style="color:#888;font-size:0.88em;padding:0.5em 0;">Select a maturity model to see available answers here.</p>';
-                return;
-            }
-            currentMaturityModel.maturityAnswers.forEach(function(a) {
-                var card = document.createElement('div');
-                card.className = 'maturity-answer-card';
-                card.setAttribute('data-answer', a.answer || '');
-                card.innerHTML = '<span class="maturity-answer-name">' + escapeOrgGuideHtml(a.answer || '') + '</span>';
-                card.addEventListener('click', function() { applyOrgGuideAnswer(a.rating, a.answer); });
-                list.appendChild(card);
-            });
-        }
-
-        function applyOrgGuideAnswer(rating, answerText) {
-            var controlId = _orgGuideState.controlId;
-            var controlName = _orgGuideState.controlName || '';
-            var capturedQuestions = (_orgGuideState.questions || []).slice();
-            var capturedAnswers = (_orgGuideState.guideAnswers || []).slice();
-            if (!controlId) return;
-            var row = document.querySelector('.control-row[data-control-id="' + controlId + '"]');
-            if (!row) return;
-            var answerSelect = row.querySelector('.control-answer');
-            var percentInput = row.querySelector('.control-percent');
-            if (percentInput) percentInput.value = String(rating);
-            if (answerSelect && currentMaturityModel) answerSelect.value = String(rating);
-            saveControlChange(controlId, true, String(rating));
-            closeOrgGuide();
-            // Generate AI guide summary and populate comment
-            fetch('/assessment/generate-answer-summary', {
-                method: 'POST',
-                headers: _orgGuideFetchHeaders(),
-                body: JSON.stringify({ controlName: controlName, questions: capturedQuestions, answers: capturedAnswers, proposedAnswer: answerText || '' })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(resp) {
-                if (resp && resp.success && resp.summary) {
-                    var ta = row.querySelector('.control-comment');
-                    if (ta && !ta.disabled) {
-                        ta.value = resp.summary;
-                        ta.dispatchEvent(new Event('input', { bubbles: true }));
-                    }
-                }
-            })
-            .catch(function() { /* summary is optional */ });
-        }
-
-        function closeOrgGuide() {
-            document.getElementById('org-guide-modal-bg').style.display = 'none';
-            _orgGuideHideOverlay();
-            _orgGuideState = { controlId: null, controlName: null, questions: [], guideAnswers: [], proposedAnswer: null };
-            document.getElementById('org-guide-loading').style.display = 'flex';
-            document.getElementById('org-guide-questions').innerHTML = '';
-            document.getElementById('org-guide-questions').style.display = '';
-            document.getElementById('org-guide-generating').style.display = 'none';
-            document.getElementById('org-guide-maturity-list').innerHTML = '';
-        }
-
-        document.addEventListener('DOMContentLoaded', function() {
-            var bg = document.getElementById('org-guide-modal-bg');
-            if (bg) bg.addEventListener('mousedown', function(e) { if (e.target === this) closeOrgGuide(); });
-        });
-
-        // ---- OSA E-Mail Modal ----
-        var osaEmailQuill = null;
-        var osaCorpDirResults = [];
-        var osaCorpDirPendingRecipients = [];
-
-        function openOsaEmailModal() {
-            document.getElementById('osa-email-modal-bg').style.display = 'flex';
-            document.getElementById('osa-email-modal-error').textContent = '';
-            document.getElementById('osa-email-modal-success').style.display = 'none';
-            document.getElementById('osa-email-recipients').innerHTML = '';
-            osaCorpDirPendingRecipients = [];
-            var quillIsNew = !osaEmailQuill;
-            if (!osaEmailQuill) {
-                osaEmailQuill = new Quill('#osa-email-body-editor', {
-                    theme: 'snow',
-                    modules: { toolbar: [['bold','italic','underline'],[{'list':'ordered'},{'list':'bullet'}],['link','clean']] }
-                });
-            }
-            // Pre-populate with the simple-view link if body is empty
-            var currentBody = osaEmailQuill.root.innerHTML.trim();
-            if (!currentBody || currentBody === '<p><br></p>') {
-                var simpleUrl = window.location.origin + '/orgservice-assessment/simple/' + orgServiceId;
-                var linkHtml = '<p>Please access the assessment here: <a href="' + simpleUrl + '">' + simpleUrl + '</a></p>';
-                osaEmailQuill.clipboard.dangerouslyPasteHTML(linkHtml);
-            }
-        }
-
-        function closeOsaEmailModal() {
-            document.getElementById('osa-email-modal-bg').style.display = 'none';
-        }
-
-        function sendOsaEmail() {
-            var errorEl   = document.getElementById('osa-email-modal-error');
-            var successEl = document.getElementById('osa-email-modal-success');
-            errorEl.textContent = '';
-            successEl.style.display = 'none';
-            var subject = document.getElementById('osa-email-subject').value.trim();
-            var body    = osaEmailQuill ? osaEmailQuill.root.innerHTML.trim() : '';
-            if (!subject) { errorEl.textContent = 'Subject must not be empty.'; return; }
-            if (!body || body === '<p><br></p>') { errorEl.textContent = 'E-mail body must not be empty.'; return; }
-            var select = document.getElementById('osa-email-recipients');
-            var recipientUserIds = [];
-            var corpDirRecipients = [];
-            Array.from(select.options).forEach(function(opt) {
-                if (opt.value.startsWith('cd:')) {
-                    var mail = opt.value.slice(3);
-                    var pending = osaCorpDirPendingRecipients.find(function(p) {
-                        return (p.mail || p.userPrincipalName || '').toLowerCase() === mail;
-                    });
-                    if (pending) corpDirRecipients.push(pending);
-                } else {
-                    recipientUserIds.push(parseInt(opt.value));
-                }
-            });
-            if (recipientUserIds.length === 0 && corpDirRecipients.length === 0) {
-                errorEl.textContent = 'No recipients selected.'; return;
-            }
-            var sendBtn = document.getElementById('osa-email-send-btn');
-            if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = 'Sending…'; }
-            fetch('/orgservice-assessment/' + orgServiceId + '/email/send', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', [csrfHeader]: csrfToken },
-                body: JSON.stringify({ recipientUserIds: recipientUserIds, corpDirRecipients: corpDirRecipients, subject: subject, body: body })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = 'Send'; }
-                if (data.success) {
-                    successEl.textContent = data.message || 'E-mail sent successfully.';
-                    successEl.style.display = 'block';
-                    errorEl.textContent = '';
-                    setTimeout(function() { closeOsaEmailModal(); }, 2500);
-                } else {
-                    errorEl.textContent = data.error || 'Failed to send e-mail.';
-                }
-            })
-            .catch(function(err) {
-                if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = 'Send'; }
-                errorEl.textContent = 'Request failed: ' + err;
-            });
-        }
-
-        function generateOsaEmailContent() {
-            var statusEl = document.getElementById('osa-email-gen-status');
-            var genBtn   = document.getElementById('osa-email-gen-btn');
-            statusEl.textContent = 'Generating…';
-            genBtn.disabled = true;
-            fetch('/orgservice-assessment/' + orgServiceId + '/email/generate', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', [csrfHeader]: csrfToken },
-                body: JSON.stringify({ baseUrl: window.location.origin })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                genBtn.disabled = false;
-                statusEl.textContent = '';
-                if (data.error) { statusEl.textContent = 'Error: ' + data.error; return; }
-                if (data.subject) document.getElementById('osa-email-subject').value = data.subject;
-                if (data.body && osaEmailQuill) osaEmailQuill.clipboard.dangerouslyPasteHTML(data.body);
-            })
-            .catch(function() {
-                genBtn.disabled = false;
-                statusEl.textContent = 'Request failed.';
-            });
-        }
-
-        // ---- Responsible Persons Pick Modal ----
-        function openOsaEmailUserPickModal() {
-            var list = document.getElementById('osa-email-user-pick-list');
-            list.innerHTML = '';
-            var candidates = Array.from(document.querySelectorAll('#osa-email-candidate-data .osa-email-cand'))
-                .map(function(el) {
-                    return { id: el.getAttribute('data-id'), name: el.getAttribute('data-name') || '', email: el.getAttribute('data-email') || '' };
-                });
-            if (candidates.length === 0) {
-                list.innerHTML = '<p style="color:#888;">No responsible persons found for this org service.</p>';
-            } else {
-                candidates.forEach(function(u) {
-                    var label = document.createElement('label');
-                    label.style.cssText = 'display:flex;align-items:center;gap:0.5em;margin-bottom:3px;cursor:pointer;';
-                    var cb = document.createElement('input');
-                    cb.type = 'checkbox';
-                    cb.className = 'osa-email-user-pick-cb';
-                    cb.setAttribute('data-id', u.id);
-                    cb.setAttribute('data-name', u.name);
-                    cb.setAttribute('data-email', u.email);
-                    var span = document.createElement('span');
-                    span.textContent = (u.name || '(unknown)') + (u.email ? ' (' + u.email + ')' : ' (no e-mail)');
-                    label.appendChild(cb);
-                    label.appendChild(span);
-                    list.appendChild(label);
-                });
-            }
-            document.getElementById('osa-email-user-pick-modal-bg').style.display = 'flex';
-        }
-
-        function closeOsaEmailUserPickModal() {
-            document.getElementById('osa-email-user-pick-modal-bg').style.display = 'none';
-        }
-
-        function osaAddPickedUsersToRecipients() {
-            var selectEl = document.getElementById('osa-email-recipients');
-            document.querySelectorAll('.osa-email-user-pick-cb:checked').forEach(function(cb) {
-                var uid   = String(cb.getAttribute('data-id'));
-                var name  = cb.getAttribute('data-name') || '';
-                var email = cb.getAttribute('data-email') || '';
-                var existing = Array.from(selectEl.options).find(function(o) { return String(o.value) === uid; });
-                if (!existing) {
-                    var opt = document.createElement('option');
-                    opt.value = uid;
-                    opt.textContent = name + (email ? ' (' + email + ')' : ' (no e-mail)');
-                    opt.selected = true;
-                    selectEl.appendChild(opt);
-                } else {
-                    existing.selected = true;
-                }
-            });
-            closeOsaEmailUserPickModal();
-        }
-
-        // ---- Corp Directory (OSA) ----
-        function openOsaCorpDirModal() {
-            document.getElementById('osa-corp-dir-modal-bg').style.display = 'flex';
-            document.getElementById('osa-corp-dir-query').value = '';
-            document.getElementById('osa-corp-dir-status').textContent = '';
-            document.getElementById('osa-corp-dir-import-status').textContent = '';
-            document.getElementById('osa-corp-dir-table').style.display = 'none';
-            document.getElementById('osa-corp-dir-no-results').style.display = 'none';
-            document.getElementById('osa-corp-dir-add-btn').disabled = true;
-            document.getElementById('osa-corp-dir-select-all').checked = false;
-            document.getElementById('osa-corp-dir-body').innerHTML = '';
-            osaCorpDirResults = [];
-            setTimeout(function() { document.getElementById('osa-corp-dir-query').focus(); }, 50);
-        }
-
-        function closeOsaCorpDirModal() {
-            document.getElementById('osa-corp-dir-modal-bg').style.display = 'none';
-        }
-
-        function osaCorpDirSearch() {
-            var query = document.getElementById('osa-corp-dir-query').value.trim();
-            if (!query) { document.getElementById('osa-corp-dir-status').textContent = 'Please enter a search term.'; return; }
-            var statusEl  = document.getElementById('osa-corp-dir-status');
-            var searchBtn = document.getElementById('osa-corp-dir-search-btn');
-            searchBtn.disabled = true;
-            statusEl.style.color = '#555';
-            statusEl.textContent = 'Searching\u2026';
-            document.getElementById('osa-corp-dir-table').style.display = 'none';
-            document.getElementById('osa-corp-dir-no-results').style.display = 'none';
-            document.getElementById('osa-corp-dir-add-btn').disabled = true;
-            document.getElementById('osa-corp-dir-import-status').textContent = '';
-            fetch('/users/azure/search', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', [csrfHeader]: csrfToken },
-                body: JSON.stringify({ query: query })
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                searchBtn.disabled = false;
-                if (data.error) { statusEl.style.color = '#c00'; statusEl.textContent = data.error; return; }
-                osaCorpDirResults = data.results || [];
-                statusEl.style.color = '#555';
-                statusEl.textContent = osaCorpDirResults.length + ' result(s) found.';
-                osaCorpDirRender(osaCorpDirResults);
-            })
-            .catch(function(err) {
-                searchBtn.disabled = false;
-                statusEl.style.color = '#c00';
-                statusEl.textContent = 'Request failed: ' + err;
-            });
-        }
-
-        function osaCorpDirRender(results) {
-            var tbody = document.getElementById('osa-corp-dir-body');
-            tbody.innerHTML = '';
-            document.getElementById('osa-corp-dir-select-all').checked = false;
-            if (!results || results.length === 0) {
-                document.getElementById('osa-corp-dir-no-results').style.display = 'block';
-                document.getElementById('osa-corp-dir-table').style.display = 'none';
-                return;
-            }
-            document.getElementById('osa-corp-dir-no-results').style.display = 'none';
-            document.getElementById('osa-corp-dir-table').style.display = '';
-            results.forEach(function(u, idx) {
-                var mail = u.mail || u.userPrincipalName || '\u2014';
-                var row = document.createElement('tr');
-                row.innerHTML =
-                    '<td><input type="checkbox" class="osa-corp-dir-cb" data-idx="' + idx + '" onchange="osaCorpDirUpdateBtn()" /></td>' +
-                    '<td>' + osaCorpDirEsc(u.displayName) + '</td>' +
-                    '<td>' + osaCorpDirEsc(mail) + '</td>';
-                tbody.appendChild(row);
-            });
-        }
-
-        function osaCorpDirToggleAll(cb) {
-            document.querySelectorAll('.osa-corp-dir-cb').forEach(function(el) { el.checked = cb.checked; });
-            osaCorpDirUpdateBtn();
-        }
-
-        function osaCorpDirUpdateBtn() {
-            var any = Array.from(document.querySelectorAll('.osa-corp-dir-cb')).some(function(el) { return el.checked; });
-            document.getElementById('osa-corp-dir-add-btn').disabled = !any;
-        }
-
-        function osaCorpDirAddSelected() {
-            var selected = Array.from(document.querySelectorAll('.osa-corp-dir-cb:checked'))
-                .map(function(el) { return osaCorpDirResults[parseInt(el.getAttribute('data-idx'))]; });
-            if (selected.length === 0) return;
-            var importStatusEl = document.getElementById('osa-corp-dir-import-status');
-            var selectEl = document.getElementById('osa-email-recipients');
-            var added = 0;
-            var errors = [];
-            selected.forEach(function(u) {
-                var mail = (u.mail || u.userPrincipalName || '').trim();
-                var displayName = u.displayName || mail;
-                if (!mail || !mail.includes('@')) { errors.push('"' + displayName + '" has no valid e-mail address.'); return; }
-                var marker = 'cd:' + mail.toLowerCase();
-                if (osaCorpDirPendingRecipients.some(function(p) { return (p.mail || p.userPrincipalName || '').toLowerCase() === mail.toLowerCase(); })) return;
-                if (Array.from(selectEl.options).find(function(o) { return o.value === marker; })) return;
-                osaCorpDirPendingRecipients.push(u);
-                var opt = document.createElement('option');
-                opt.value = marker;
-                opt.textContent = displayName + ' (' + mail + ') [new]';
-                opt.selected = true;
-                selectEl.appendChild(opt);
-                added++;
-            });
-            if (errors.length > 0) {
-                importStatusEl.style.color = '#c00';
-                importStatusEl.textContent = errors.join(' ');
-            } else if (added > 0) {
-                importStatusEl.style.color = 'green';
-                importStatusEl.textContent = added + ' user(s) added to recipients.';
-                setTimeout(function() { closeOsaCorpDirModal(); }, 800);
-            } else {
-                importStatusEl.style.color = '#555';
-                importStatusEl.textContent = 'Selected users already in recipients list.';
-            }
-        }
-
-        function osaCorpDirEsc(str) {
-            if (!str) return '';
-            return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-        }
-
-        document.addEventListener('DOMContentLoaded', function() {
-            var emailBg = document.getElementById('osa-email-modal-bg');
-            if (emailBg) emailBg.addEventListener('mousedown', function(e) { if (e.target === this) closeOsaEmailModal(); });
-            var pickBg = document.getElementById('osa-email-user-pick-modal-bg');
-            if (pickBg) pickBg.addEventListener('mousedown', function(e) { if (e.target === this) closeOsaEmailUserPickModal(); });
-            var corpBg = document.getElementById('osa-corp-dir-modal-bg');
-            if (corpBg) corpBg.addEventListener('mousedown', function(e) { if (e.target === this) closeOsaCorpDirModal(); });
-        });
-    </script>
-
-    <!-- Send E-Mail Modal -->
-    <div class="modal-bg" id="osa-email-modal-bg" style="display:none;">
-        <div class="modal-popup" style="width:min(1300px,97vw);min-width:80vw;display:flex;flex-direction:column;max-height:95vh;height:95vh;">
-            <h3 style="flex-shrink:0;margin-bottom:0.6em;">&#9993; Send E-Mail</h3>
-
-            <!-- Two-column body -->
-            <div style="display:grid;grid-template-columns:220px 1fr;gap:1em;flex:1;min-height:0;overflow:hidden;">
-
-                <!-- LEFT: recipients + AI generate -->
-                <div style="display:flex;flex-direction:column;gap:0.6em;min-height:0;">
-                    <div class="form-group" style="flex:1;display:flex;flex-direction:column;min-height:0;">
-                        <label style="margin-bottom:2px;">Recipients</label>
-                        <select id="osa-email-recipients" multiple
-                                style="flex:1;min-height:80px;max-height:140px;border:1px solid #ccc;border-radius:4px;padding:4px;font-size:0.88em;"></select>
-                        <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;">
-                            <span class="help-text text-sm" style="width:100%;margin-bottom:1px;">Ctrl / Cmd for multiple. Select then click Remove to delete.</span>
-                            <button type="button" class="btn-action" style="font-size:0.78em;padding:2px 7px;"
-                                    onclick="openOsaEmailUserPickModal()">&#128101; Responsible Persons</button>
-                            <button type="button" class="btn-action" style="font-size:0.78em;padding:2px 7px;"
-                                    onclick="openOsaCorpDirModal()">&#9729; Corp Directory</button>
-                            <button type="button" class="btn-cancel" style="font-size:0.78em;padding:2px 7px;"
-                                    onclick="document.querySelectorAll('#osa-email-recipients option:checked').forEach(function(o){o.remove();})">&#10060; Remove</button>
-                        </div>
-                    </div>
-
-                    <div class="form-group" style="flex-shrink:0;">
-                        <label style="margin-bottom:4px;">Generate with AI</label>
-                        <div style="display:flex;flex-direction:column;gap:4px;">
-                            <button type="button" class="btn-action" style="width:100%;"
-                                    id="osa-email-gen-btn" onclick="generateOsaEmailContent()">&#9889; Generate E-Mail</button>
-                            <span id="osa-email-gen-status" class="text-muted text-sm"></span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- RIGHT: subject + body -->
-                <div style="display:flex;flex-direction:column;gap:0.6em;min-height:0;">
-                    <div class="form-group" style="flex-shrink:0;">
-                        <label for="osa-email-subject" style="margin-bottom:2px;">Subject</label>
-                        <input type="text" id="osa-email-subject" class="form-control"
-                               placeholder="E-mail subject" style="width:100%;box-sizing:border-box;" />
-                    </div>
-                    <div class="form-group" style="flex:1;display:flex;flex-direction:column;min-height:0;">
-                        <label style="margin-bottom:2px;">Message</label>
-                        <div id="osa-email-body-editor" style="width:100%;box-sizing:border-box;flex:1;min-height:0;"></div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Footer -->
-            <div style="flex-shrink:0;margin-top:0.6em;">
-                <div id="osa-email-modal-error" style="color:#c00;font-size:0.9em;min-height:1.2em;"></div>
-                <div id="osa-email-modal-success" style="color:green;font-weight:600;display:none;"></div>
-                <div class="modal-btn-row" style="margin-top:0.4em;">
-                    <button type="button" class="btn-action" id="osa-email-send-btn" onclick="sendOsaEmail()">Send</button>
-                    <button type="button" class="btn-cancel" onclick="closeOsaEmailModal()">Cancel</button>
-                </div>
-            </div>
-        </div>
+    <div class="gx-modal__foot">
+        <button type="button" class="gx-btn gx-btn--secondary" data-osa-close th:text="#{common.cancel}">Cancel</button>
+        <button type="button" class="gx-btn gx-btn--primary" id="osa-email-send-btn" th:text="#{osaSimple.email.send}">Send</button>
     </div>
+</dialog>
 
-    <!-- Responsible Persons Pick Modal -->
-    <div class="modal-bg" id="osa-email-user-pick-modal-bg" style="display:none;z-index:10100;">
-        <div class="modal-popup" style="width:min(520px,96vw);display:flex;flex-direction:column;max-height:82vh;">
-            <h3 style="flex-shrink:0;margin-bottom:0.7em;">&#128101; Add Recipients</h3>
-            <div id="osa-email-user-pick-list" style="flex:1;overflow-y:auto;min-height:0;padding-right:4px;"></div>
-            <div style="flex-shrink:0;margin-top:0.7em;">
-                <div class="modal-btn-row">
-                    <button type="button" class="btn-action" onclick="osaAddPickedUsersToRecipients()">Add to Recipients</button>
-                    <button type="button" class="btn-cancel" onclick="closeOsaEmailUserPickModal()">Cancel</button>
-                </div>
-            </div>
-        </div>
-    </div>
+<!-- Recipient picker (responsible persons + corporate directory), opened over the e-mail dialog -->
+<th:block th:replace="~{fragments/user-picker :: multiPicker(id='osa-email-picker', title=#{osaSimple.pick.title}, confirmLabel=#{osaSimple.pick.add}, localTab=#{osaSimple.email.responsible}, emptyLabel=#{osaSimple.pick.none})}"></th:block>
 
-    <!-- Corporate Directory sub-modal -->
-    <div class="modal-bg" id="osa-corp-dir-modal-bg" style="display:none;z-index:10100;">
-        <div class="modal-popup" style="width:min(680px,96vw);display:flex;flex-direction:column;max-height:82vh;">
-            <h3 style="flex-shrink:0;margin-bottom:0.7em;">&#9729; Select from Corporate Directory</h3>
-            <div style="display:flex;gap:0.5em;flex-shrink:0;margin-bottom:0.6em;">
-                <input type="text" id="osa-corp-dir-query" class="form-control"
-                       placeholder="Search by name or e-mail&hellip;" style="flex:1;"
-                       onkeydown="if(event.key==='Enter') osaCorpDirSearch()" />
-                <button type="button" class="btn-action" id="osa-corp-dir-search-btn" onclick="osaCorpDirSearch()">Search</button>
-            </div>
-            <div id="osa-corp-dir-status" style="font-size:0.88em;color:#555;min-height:1.1em;flex-shrink:0;"></div>
-            <div style="flex:1;overflow-y:auto;min-height:0;margin-top:0.4em;">
-                <table id="osa-corp-dir-table" class="table" style="display:none;width:100%;">
-                    <thead>
-                        <tr>
-                            <th style="width:2em;"><input type="checkbox" id="osa-corp-dir-select-all" onchange="osaCorpDirToggleAll(this)" title="Select all" /></th>
-                            <th>Name</th>
-                            <th>E-Mail</th>
-                        </tr>
-                    </thead>
-                    <tbody id="osa-corp-dir-body"></tbody>
-                </table>
-                <div id="osa-corp-dir-no-results" style="display:none;color:#888;padding:0.4em 0;">No users found.</div>
-            </div>
-            <div style="flex-shrink:0;margin-top:0.7em;">
-                <div id="osa-corp-dir-import-status" style="font-size:0.88em;min-height:1.1em;"></div>
-                <div class="modal-btn-row" style="margin-top:0.4em;">
-                    <button type="button" class="btn-action" id="osa-corp-dir-add-btn" onclick="osaCorpDirAddSelected()" disabled>Add to Recipients</button>
-                    <button type="button" class="btn-cancel" onclick="closeOsaCorpDirModal()">Cancel</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <script src="/webjars/quill/1.3.7/dist/quill.min.js"></script>
+<script th:inline="javascript">window.OSA_READONLY = /*[[${readOnly}]]*/ false; window.OSA_HISTORY = JSON.parse(/*[[${historyJson}]]*/ '{}');</script>
+<script src="/webjars/quill/1.3.7/dist/quill.min.js"></script>
+<script th:src="@{/ui/pages/osa-common.js(v=${appVersion})}"></script>
+<script th:src="@{/osa-versions.js(v=${appVersion})}"></script>
+<script th:src="@{/ui/pages/orgservice-assessment-simple.js(v=${appVersion})}"></script>
+<script th:src="@{/ui/user-picker.js(v=${appVersion})}"></script>
+<script th:src="@{/ui/pages/osa-email.js(v=${appVersion})}"></script>
 </body>
-
 </html>

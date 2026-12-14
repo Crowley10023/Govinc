@@ -1,90 +1,100 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title th:text="${report.id != null} ? 'Edit Capability Report' : 'Create Capability Report'"></title>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="${report.id != null} ? #{capabilityReportEdit.edit.title} : #{capabilityReportEdit.create.title}">Capability report</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title"
-        th:text="${report.id != null} ? 'Edit Capability Report' : 'Create Capability Report'"></h1>
 
-    <form th:action="@{'/capability-report/save'}" method="post">
-        <input type="hidden" name="id" th:value="${report.id}" />
-        <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
-
-        <div class="form-group">
-            <label for="name">Report Name <span class="text-danger">*</span></label>
-            <input type="text" id="name" name="name" th:value="${report.name}" required />
+<main id="gx-main" class="gx gx-page gx-form-page">
+    <header class="gx-page-header">
+        <div>
+            <nav th:aria-label="#{common.breadcrumb}">
+                <ol class="gx-breadcrumb">
+                    <li><a href="/capability-report/list" th:text="#{capabilityReports.pageTitle}">Capability reports</a></li>
+                    <li aria-current="page" th:text="${report.id != null} ? #{capabilityReportEdit.edit.title} : #{capabilityReportEdit.create.title}">Capability report</li>
+                </ol>
+            </nav>
+            <h1 class="gx-page-header__title" th:text="${report.id != null} ? #{capabilityReportEdit.edit.title} : #{capabilityReportEdit.create.title}">Capability report</h1>
+            <p class="gx-page-header__subtitle" th:text="#{capabilityReportEdit.subtitle}">Choose the scope and the security capabilities that this report calculates.</p>
         </div>
+    </header>
 
-        <div class="form-group">
-            <label for="description">Description</label>
-            <textarea id="description" name="description" rows="3"
-                      th:text="${report.description}"></textarea>
-        </div>
+    <section class="gx-card gx-card--narrow">
+        <form class="gx-form gx-card__body gx-card__body--pad" th:action="@{'/capability-report/save'}" method="post">
+            <input type="hidden" name="id" th:value="${report.id}" />
 
-        <div class="form-row">
-            <div class="form-group">
-                <label for="catalogId">Related Security Catalog</label>
-                <select id="catalogId" name="catalogId">
-                    <option value="">(none — all catalogs)</option>
+            <div class="gx-field">
+                <label class="gx-label" for="name"><span th:text="#{capabilityReportEdit.field.name}">Report name</span><span class="gx-required" aria-hidden="true">*</span></label>
+                <input class="gx-input" type="text" id="name" name="name" required
+                       th:value="${report.name}" th:placeholder="#{capabilityReportEdit.field.name.placeholder}" />
+            </div>
+
+            <div class="gx-field">
+                <label class="gx-label" for="description" th:text="#{capabilityReportEdit.field.description}">Description</label>
+                <textarea class="gx-textarea" id="description" name="description" rows="3"
+                          th:placeholder="#{capabilityReportEdit.field.description.placeholder}"
+                          th:text="${report.description}"></textarea>
+            </div>
+
+            <div class="gx-field">
+                <label class="gx-label" for="catalogId" th:text="#{capabilityReportEdit.field.catalog}">Related security catalog</label>
+                <select class="gx-select" id="catalogId" name="catalogId" aria-describedby="catalogHint">
+                    <option value="" th:text="#{capabilityReportEdit.field.catalog.none}">(none — all catalogs)</option>
                     <option th:each="cat : ${allCatalogs}"
                             th:value="${cat.id}"
                             th:text="${cat.name}"
-                            th:selected="${report.securityCatalog != null and cat.id == report.securityCatalog.id}">
-                    </option>
+                            th:selected="${report.securityCatalog != null and cat.id == report.securityCatalog.id}"></option>
                 </select>
-                <span class="help-text">Restricts scoring to assessments and controls from this catalog</span>
+                <span class="gx-hint" id="catalogHint" th:text="#{capabilityReportEdit.field.catalog.hint}">Restricts scoring to assessments and controls from this catalog.</span>
             </div>
 
-            <div class="form-group">
-                <label for="maturityModelId">Maturity Model</label>
-                <select id="maturityModelId" name="maturityModelId">
-                    <option value="">(none)</option>
+            <div class="gx-field">
+                <label class="gx-label" for="maturityModelId" th:text="#{capabilityReportEdit.field.maturityModel}">Maturity model</label>
+                <select class="gx-select" id="maturityModelId" name="maturityModelId" aria-describedby="maturityModelHint">
+                    <option value="" th:text="#{capabilityReportEdit.field.none}">(none)</option>
                     <option th:each="mm : ${allMaturityModels}"
                             th:value="${mm.id}"
                             th:text="${mm.name}"
-                            th:selected="${report.maturityModel != null and mm.id == report.maturityModel.id}">
-                    </option>
+                            th:selected="${report.maturityModel != null and mm.id == report.maturityModel.id}"></option>
                 </select>
-                <span class="help-text">If set, score numbers are replaced by nearest maturity level labels</span>
+                <span class="gx-hint" id="maturityModelHint" th:text="#{capabilityReportEdit.field.maturityModel.hint}">If set, score numbers are replaced by the nearest maturity level labels.</span>
             </div>
 
-            <div class="form-group">
-                <label for="orgUnitId">Org Unit (Scope)</label>
-                <select id="orgUnitId" name="orgUnitId">
-                    <option value="">(none)</option>
+            <div class="gx-field">
+                <label class="gx-label" for="orgUnitId" th:text="#{capabilityReportEdit.field.orgUnit}">Org unit (scope)</label>
+                <select class="gx-select" id="orgUnitId" name="orgUnitId" aria-describedby="orgUnitHint">
+                    <option value="" th:text="#{capabilityReportEdit.field.none}">(none)</option>
                     <option th:each="ou : ${allOrgUnits}"
                             th:value="${ou.id}"
                             th:text="${ou.name}"
-                            th:selected="${report.orgUnit != null and ou.id == report.orgUnit.id}">
-                    </option>
+                            th:selected="${report.orgUnit != null and ou.id == report.orgUnit.id}"></option>
                 </select>
-                <span class="help-text">The calculation includes this org unit and all its children</span>
+                <span class="gx-hint" id="orgUnitHint" th:text="#{capabilityReportEdit.field.orgUnit.hint}">The calculation includes this org unit and all its children.</span>
             </div>
-        </div>
 
-        <div class="form-group">
-            <label for="capabilityIds">Security Capabilities</label>
-            <select id="capabilityIds" name="capabilityIds" multiple size="8">
-                <option th:each="cap : ${allCapabilities}"
-                        th:value="${cap.id}"
-                        th:text="${cap.name}"
-                        th:selected="${report.capabilities != null and report.capabilities.contains(cap)}">
-                </option>
-            </select>
-            <span class="help-text">Hold Ctrl / Cmd to select the capabilities to include in this report</span>
-        </div>
+            <div class="gx-field" role="group" aria-labelledby="capabilitiesLabel" aria-describedby="capabilitiesHint">
+                <span class="gx-label" id="capabilitiesLabel" th:text="#{capabilityReportEdit.field.capabilities}">Security capabilities</span>
+                <div class="gx-checklist" id="capabilityList">
+                    <label class="gx-check-row" th:each="cap : ${allCapabilities}">
+                        <input type="checkbox" name="capabilityIds" th:value="${cap.id}"
+                               th:checked="${report.capabilities != null and report.capabilities.contains(cap)}" />
+                        <span th:text="${cap.name}"></span>
+                    </label>
+                </div>
+                <span class="gx-hint" id="capabilitiesHint" th:text="#{capabilityReportEdit.field.capabilities.hint}">Select the capabilities to include in this report.</span>
+            </div>
 
-        <div class="form-actions">
-            <button type="submit" class="btn-submit">Save Report</button>
-            <a th:href="@{'/capability-report/list'}" class="btn-cancel">Cancel</a>
-        </div>
-    </form>
-</div>
+            <div class="gx-form-actions">
+                <a class="gx-btn gx-btn--secondary" th:href="@{'/capability-report/list'}" th:text="#{common.cancel}">Cancel</a>
+                <button type="submit" class="gx-btn gx-btn--primary" th:text="#{capabilityReportEdit.action.save}">Save report</button>
+            </div>
+        </form>
+    </section>
+</main>
 </body>
 </html>

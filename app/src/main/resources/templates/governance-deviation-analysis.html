@@ -1,397 +1,272 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta name="_csrf" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:content="${_csrf.headerName}">
-    <title>Deviation Analysis - Governance</title>
+    <title th:text="#{govDeviation.pageTitle}">Deviation analysis</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
-    <script src="/org-unit-wizard.js"></script>
+    <link rel="stylesheet" th:href="@{/ui/pages/governance-deviation-analysis.css(v=${appVersion})}">
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title">Deviation Analysis</h1>
 
-    <!-- Selection Form -->
-    <form method="get" action="/governance/deviation-analysis" class="card deviation-filter-form">
-        <div class="flex-row flex-wrap gap-md align-center">
-            <div class="form-group">
-                <label>Org Unit</label>
-                <input type="hidden" id="orgUnitId" name="orgUnitId" th:value="${selectedOrgUnitId}">
-                <div class="flex-row gap-sm align-center">
-                    <span id="selectedOrgUnitName" class="text-muted">Select org unit</span>
-                    <button type="button" id="openOrgUnitPickerBtn" class="btn-secondary btn-sm">Choose&hellip;</button>
-                    <button type="button" id="clearOrgUnitPickerBtn" class="btn-cancel btn-sm" style="display:none">&#10005;</button>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{govDeviation.pageTitle}">Deviation analysis</h1>
+            <p class="gx-page-header__subtitle" th:text="#{govDeviation.subtitle}">Find controls that miss the compliance threshold and turn the findings into governance tasks.</p>
+        </div>
+    </header>
+
+    <section class="gx-card" aria-labelledby="deviationFilterTitle">
+        <div class="gx-card__head">
+            <h2 class="gx-card__title" id="deviationFilterTitle" th:text="#{govDeviation.filter.title}">Select what to analyze</h2>
+        </div>
+        <form method="get" action="/governance/deviation-analysis" id="deviationForm" class="gx-toolbar">
+            <div class="gx-toolbar__row">
+                <div class="gx-field" role="group" aria-labelledby="orgUnitCaption">
+                    <span class="gx-label" id="orgUnitCaption" th:text="#{govDeviation.field.orgUnit}">Org unit</span>
+                    <input type="hidden" id="orgUnitId" name="orgUnitId" th:value="${selectedOrgUnitId}">
+                    <div class="gx-picker">
+                        <span class="gx-picker__value" id="selectedOrgUnitName" aria-live="polite"
+                              th:attr="data-empty=#{govDeviation.orgUnit.none}"
+                              th:classappend="${selectedOrgName == null} ? 'is-empty'"
+                              th:text="${selectedOrgName != null ? selectedOrgName : #messages.msg('govDeviation.orgUnit.none')}">Select org unit</span>
+                        <button type="button" id="openOrgUnitPickerBtn" class="gx-btn gx-btn--secondary gx-btn--sm" th:text="#{govDeviation.orgUnit.choose}">Choose…</button>
+                        <button type="button" id="clearOrgUnitPickerBtn" class="gx-btn gx-btn--ghost gx-btn--sm"
+                                th:hidden="${selectedOrgName == null and selectedOrgUnitId == null}"
+                                th:aria-label="#{govDeviation.orgUnit.clear}" th:title="#{govDeviation.orgUnit.clear}">
+                            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-x"/></svg>
+                        </button>
+                    </div>
+                </div>
+                <div class="gx-field">
+                    <label class="gx-label" for="catalogId" th:text="#{govDeviation.field.catalog}">Security catalog</label>
+                    <select name="catalogId" id="catalogId" class="gx-select" required>
+                        <option value="" th:text="#{govDeviation.field.catalog.placeholder}">Select catalog</option>
+                        <option th:each="cat : ${catalogs}" th:value="${cat.id}" th:text="${cat.name}"
+                                th:selected="${selectedCatalogId != null and selectedCatalogId == cat.id}"></option>
+                    </select>
+                </div>
+                <div class="gx-field">
+                    <label class="gx-label" for="checkId" th:text="#{govDeviation.field.check}">Compliance check</label>
+                    <select name="checkId" id="checkId" class="gx-select" required>
+                        <option value="" th:text="#{govDeviation.field.check.placeholder}">Select check</option>
+                        <option th:each="cc : ${complianceChecks}" th:value="${cc.id}" th:text="${cc.name}"
+                                th:selected="${selectedCheckId != null and selectedCheckId == cc.id}"></option>
+                    </select>
+                </div>
+                <div>
+                    <button type="submit" id="analyzeBtn" class="gx-btn gx-btn--primary">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-activity"/></svg>
+                        <span th:text="#{govDeviation.action.analyze}">Analyze</span>
+                    </button>
                 </div>
             </div>
-            <div class="form-group">
-                <label for="catalogId">Security Catalog</label>
-                <select name="catalogId" id="catalogId" required>
-                    <option value="">-- Select Catalog --</option>
-                    <option th:each="cat : ${catalogs}" th:value="${cat.id}" th:text="${cat.name}"
-                            th:selected="${selectedCatalogId != null and selectedCatalogId == cat.id}"></option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label for="checkId">Compliance Check</label>
-                <select name="checkId" id="checkId" required>
-                    <option value="">-- Select Check --</option>
-                    <option th:each="cc : ${complianceChecks}" th:value="${cc.id}" th:text="${cc.name}"
-                            th:selected="${selectedCheckId != null and selectedCheckId == cc.id}"></option>
-                </select>
-            </div>
-            <div>
-                <button type="submit" class="btn-action">Analyze</button>
-            </div>
-        </div>
-    </form>
+        </form>
+    </section>
+
+    <div id="deviationNotice" class="gx-alert gx-alert--success gx-section" role="status" aria-live="polite" hidden></div>
 
     <!-- Results -->
-    <div th:if="${gaps != null}">
-        <div class="card deviation-summary-bar">
-            <strong>Analysis for:</strong>
-            <span th:text="${selectedOrgName}"></span> &mdash;
-            <span th:text="${selectedCatalogName}"></span> &mdash;
-            <span th:text="${selectedCheckName}"></span>
-            <span class="ml-auto" th:text="'Gaps found: ' + ${#lists.size(gaps)}"></span>
+    <th:block th:if="${gaps != null}">
+        <section class="gx-card gx-section" aria-labelledby="deviationResultTitle">
+            <div class="gx-card__head">
+                <div>
+                    <h2 class="gx-card__title" id="deviationResultTitle" th:text="#{govDeviation.result.title}">Analysis result</h2>
+                    <p class="gx-card__subtitle gx-break" th:text="${selectedOrgName + ' — ' + selectedCatalogName + ' — ' + selectedCheckName}"></p>
+                </div>
+                <div class="gx-toolbar__actions">
+                    <span class="gx-toolbar__meta" th:text="#{govDeviation.result.gaps(${#lists.size(gaps)})}"></span>
+                    <button type="button" id="makeProjectBtn" class="gx-btn gx-btn--secondary" th:if="${!#lists.isEmpty(gaps)}">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-clipboard"/></svg>
+                        <span th:text="#{govDeviation.action.makeProject}">Make a project</span>
+                    </button>
+                </div>
+            </div>
+
+            <div th:if="${aiFallbackNotice != null}" class="gx-card__body gx-card__body--pad">
+                <div id="deviationAiFallback" class="gx-alert gx-alert--info" role="status">
+                    <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-info"/></svg>
+                    <span class="gx-alert__body" th:text="${aiFallbackNotice}">The AI grouping was not available, so the gaps are listed per domain with standard texts.</span>
+                </div>
+            </div>
+
+            <div th:if="${#lists.isEmpty(gaps)}" class="gx-empty">
+                <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-check-circle"/></svg></span>
+                <h3 class="gx-empty__title" th:text="#{govDeviation.empty.title}">No deviations found</h3>
+                <p th:text="#{govDeviation.empty.text}">All controls meet the compliance threshold.</p>
+            </div>
+
+            <div th:if="${!#lists.isEmpty(gaps)}" class="gx-table-wrap">
+                <table class="gx-table gx-gdv-table" id="gapTable" data-gx-sortable>
+                    <caption class="gx-sr-only" th:text="#{govDeviation.result.title}">Analysis result</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" data-sort="text" th:text="#{govDeviation.col.domain}">Domain</th>
+                            <th scope="col" th:text="#{govDeviation.col.controls}">Related controls</th>
+                            <th scope="col" th:text="#{govDeviation.col.gap}">Gap indication</th>
+                            <th scope="col" data-sort="number" th:text="#{govDeviation.col.score}">Score</th>
+                            <th scope="col" th:text="#{govDeviation.col.recommendation}">Recommendation</th>
+                            <th scope="col" th:text="#{govDeviation.col.proposal}">Task proposal</th>
+                            <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="gap : ${gaps}" data-gx-gap
+                            th:data-task-title="${gap.taskProposal}"
+                            th:data-task-description="${gap.recommendation}"
+                            th:data-control-id="${gap.relatedControls != null and !#lists.isEmpty(gap.relatedControls) ? gap.relatedControls[0].id : ''}">
+                            <td class="gx-table__primary gx-break" th:text="${gap.domainName}"></td>
+                            <td>
+                                <ul class="gx-gdv-controls">
+                                    <li th:each="ctrl : ${gap.relatedControls}" class="gx-break" th:text="${ctrl.name}"></li>
+                                </ul>
+                            </td>
+                            <td class="gx-break" th:text="${gap.gapIndication}"></td>
+                            <td th:data-sort-value="${gap.currentScore}">
+                                <span class="gx-gdv-score" th:text="${gap.currentScore + '%'}"></span>
+                                <span class="gx-hint">/</span>
+                                <span th:text="${gap.requiredScore + '%'}"></span>
+                            </td>
+                            <td class="gx-break" th:text="${gap.recommendation}"></td>
+                            <td class="gx-break" th:text="${gap.taskProposal}"></td>
+                            <td class="gx-table__actions">
+                                <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-gx-gap-task
+                                        th:aria-label="#{govDeviation.action.createTaskFor(${gap.taskProposal})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                                    <span th:text="#{govDeviation.action.createTask}">Create task</span>
+                                </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </th:block>
+</main>
+
+<!-- Create task from a single gap -->
+<dialog id="gapTaskDialog" class="gx gx-modal gx-modal--lg" aria-labelledby="gapTaskDialogTitle">
+    <form id="gapTaskForm" novalidate>
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="gapTaskDialogTitle" th:text="#{govDeviation.task.title}">Create task from deviation</h2>
+            <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
         </div>
-
-        <div th:if="${#lists.isEmpty(gaps)}" class="empty-state mt-md">
-            <p class="text-success text-bold">&#10003; No deviations found. All controls meet the compliance threshold.</p>
-        </div>
-
-        <div th:if="${!#lists.isEmpty(gaps)}" class="general-button-bar">
-            <button type="button" class="btn-action" onclick="openMakeProjectModal()">&#128203; Make a Project</button>
-        </div>
-
-        <table th:if="${!#lists.isEmpty(gaps)}" class="table card gap-table">
-            <thead>
-                <tr>
-                    <th>Domain</th>
-                    <th>Related Controls</th>
-                    <th>Gap Indication</th>
-                    <th>Score</th>
-                    <th>Recommendation</th>
-                    <th>Task Proposal</th>
-                    <th>Action</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr th:each="gap, iter : ${gaps}"
-                    class="gap-data-row"
-                    th:data-task-title="${gap.taskProposal}"
-                    th:data-task-description="${gap.recommendation}"
-                    th:data-control-id="${gap.relatedControls != null and !#lists.isEmpty(gap.relatedControls) ? gap.relatedControls[0].id : ''}">
-                    <td th:text="${gap.domainName}"></td>
-                    <td>
-                        <ul class="gap-controls-list">
-                            <li th:each="ctrl : ${gap.relatedControls}" th:text="${ctrl.name}"></li>
-                        </ul>
-                    </td>
-                    <td th:text="${gap.gapIndication}"></td>
-                    <td>
-                        <span class="gap-score below" th:text="${gap.currentScore + '%'}"></span>
-                        <span class="text-muted"> / </span>
-                        <span th:text="${gap.requiredScore + '%'}"></span>
-                    </td>
-                    <td class="gap-recommendation" th:text="${gap.recommendation}"></td>
-                    <td th:text="${gap.taskProposal}"></td>
-                    <td>
-                        <button type="button" class="btn-action btn-sm"
-                                th:data-title="${gap.taskProposal}"
-                                th:data-description="${gap.recommendation}"
-                                th:data-control-id="${gap.relatedControls != null and !#lists.isEmpty(gap.relatedControls) ? gap.relatedControls[0].id : ''}"
-                                onclick="openTaskFromGap(this)">Create Task</button>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-</div>
-
-<!-- Create Task from Gap Modal -->
-<div id="gapTaskModal" class="modal-bg">
-    <div class="modal-popup">
-        <h3>Create Task from Deviation</h3>
-        <div class="modal-form">
-            <label>Title <span class="required-hint">*</span>
-                <input type="text" id="gapTaskTitle">
-            </label>
-            <label>Description
-                <textarea id="gapTaskDescription" rows="3"></textarea>
-            </label>
+        <div class="gx-modal__body">
+            <div id="gapTaskError" class="gx-alert gx-alert--danger" role="alert" hidden></div>
             <input type="hidden" id="gapTaskControlId">
-            <label>Assign To
-                <select id="gapTaskUser">
-                    <option value="">-- Select User --</option>
+            <div class="gx-field">
+                <label class="gx-label" for="gapTaskTitle"><span th:text="#{govDeviation.task.field.title}">Title</span><span class="gx-required" aria-hidden="true">*</span></label>
+                <input type="text" id="gapTaskTitle" class="gx-input" maxlength="255" required>
+            </div>
+            <div class="gx-field">
+                <label class="gx-label" for="gapTaskDescription" th:text="#{govDeviation.task.field.description}">Description</label>
+                <textarea id="gapTaskDescription" class="gx-textarea" rows="3"></textarea>
+            </div>
+            <div class="gx-field">
+                <label class="gx-label" for="gapTaskUser" th:text="#{govDeviation.task.field.assignee}">Assign to</label>
+                <select id="gapTaskUser" class="gx-select">
+                    <option value="" th:text="#{govDeviation.field.user.placeholder}">Select user</option>
                     <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.name}"></option>
                 </select>
-            </label>
-            <fieldset class="deviation-project-fieldset">
-                <legend>Project</legend>
-                <div class="flex-row gap-md mb-sm">
-                    <label class="user-check-item">
-                        <input type="radio" name="gapTaskProjectMode" value="existing" checked onchange="toggleGapTaskProjectMode()">
-                        Use existing Deviation project
+            </div>
+            <fieldset class="gx-gdv-fieldset">
+                <legend class="gx-label" th:text="#{govDeviation.project.legend}">Deviation project</legend>
+                <div class="gx-gdv-modes">
+                    <label class="gx-check-row">
+                        <input type="radio" name="gapTaskProjectMode" value="existing" checked>
+                        <span th:text="#{govDeviation.project.useExisting}">Use existing deviation project</span>
                     </label>
-                    <label class="user-check-item">
-                        <input type="radio" name="gapTaskProjectMode" value="new" onchange="toggleGapTaskProjectMode()">
-                        Create new Deviation project
+                    <label class="gx-check-row">
+                        <input type="radio" name="gapTaskProjectMode" value="new">
+                        <span th:text="#{govDeviation.project.createNew}">Create new deviation project</span>
                     </label>
                 </div>
-                <div id="gapTaskExistingProjectRow">
-                    <select id="gapTaskProject">
-                        <option value="">-- Select Deviation Project --</option>
+                <div class="gx-field" id="gapTaskExistingProjectRow">
+                    <label class="gx-label" for="gapTaskProject" th:text="#{govDeviation.project.existing}">Deviation project</label>
+                    <select id="gapTaskProject" class="gx-select">
+                        <option value="" th:text="#{govDeviation.project.placeholder}">Select deviation project</option>
                         <option th:each="p : ${projects}" th:value="${p.id}" th:text="${p.name}"></option>
                     </select>
                 </div>
-                <div id="gapTaskNewProjectRow" class="d-none">
-                    <input type="text" id="gapTaskNewProjectName" placeholder="New Deviation project name">
+                <div class="gx-field" id="gapTaskNewProjectRow" hidden>
+                    <label class="gx-label" for="gapTaskNewProjectName" th:text="#{govDeviation.project.newName}">New deviation project name</label>
+                    <input type="text" id="gapTaskNewProjectName" class="gx-input" maxlength="255">
                 </div>
             </fieldset>
         </div>
-        <div class="modal-btn-row">
-            <button type="button" class="btn-cancel" onclick="closeGapTaskModal()">Cancel</button>
-            <button type="button" class="btn-action" onclick="submitGapTask()">Create Task</button>
+        <div class="gx-modal__foot">
+            <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+            <button type="submit" id="gapTaskSubmitBtn" class="gx-btn gx-btn--primary" th:text="#{govDeviation.action.createTask}">Create task</button>
         </div>
-    </div>
-</div>
+    </form>
+</dialog>
 
-<!-- Make a Project Modal -->
-<div id="createAllTasksModal" class="modal-bg">
-    <div class="modal-popup">
-        <h3>Make a Project</h3>
-        <p class="text-muted">All <span id="allTasksCount"></span> proposed tasks will be created and assigned to the selected Deviation project and user.</p>
-        <div class="modal-form">
-            <label>Assign All To
-                <select id="allTasksUser">
-                    <option value="">-- Select User --</option>
+<!-- Make a project from all gaps -->
+<dialog id="allTasksDialog" class="gx gx-modal gx-modal--lg" aria-labelledby="allTasksDialogTitle">
+    <form id="allTasksForm" novalidate>
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="allTasksDialogTitle" th:text="#{govDeviation.all.title}">Make a project</h2>
+            <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+        </div>
+        <div class="gx-modal__body">
+            <div id="allTasksError" class="gx-alert gx-alert--danger" role="alert" hidden></div>
+            <p class="gx-modal__text" id="allTasksIntro" th:text="#{govDeviation.all.intro(0)}">All proposed tasks will be created and assigned to the selected deviation project and user.</p>
+            <div class="gx-field">
+                <label class="gx-label" for="allTasksUser" th:text="#{govDeviation.all.assignAll}">Assign all to</label>
+                <select id="allTasksUser" class="gx-select">
+                    <option value="" th:text="#{govDeviation.field.user.placeholder}">Select user</option>
                     <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.name}"></option>
                 </select>
-            </label>
-            <fieldset class="deviation-project-fieldset">
-                <legend>Deviation Project</legend>
-                <div class="flex-row gap-md mb-sm">
-                    <label class="user-check-item">
-                        <input type="radio" name="allTasksProjectMode" value="existing" checked onchange="toggleProjectMode()">
-                        Use existing Deviation project
+            </div>
+            <fieldset class="gx-gdv-fieldset">
+                <legend class="gx-label" th:text="#{govDeviation.project.legend}">Deviation project</legend>
+                <div class="gx-gdv-modes">
+                    <label class="gx-check-row">
+                        <input type="radio" name="allTasksProjectMode" value="existing" checked>
+                        <span th:text="#{govDeviation.project.useExisting}">Use existing deviation project</span>
                     </label>
-                    <label class="user-check-item">
-                        <input type="radio" name="allTasksProjectMode" value="new" onchange="toggleProjectMode()">
-                        Create new Deviation project
+                    <label class="gx-check-row">
+                        <input type="radio" name="allTasksProjectMode" value="new">
+                        <span th:text="#{govDeviation.project.createNew}">Create new deviation project</span>
                     </label>
                 </div>
-                <div id="allTasksExistingProjectRow">
-                    <select id="allTasksExistingProject">
-                        <option value="">-- Select Deviation Project --</option>
+                <div class="gx-field" id="allTasksExistingProjectRow">
+                    <label class="gx-label" for="allTasksExistingProject" th:text="#{govDeviation.project.existing}">Deviation project</label>
+                    <select id="allTasksExistingProject" class="gx-select">
+                        <option value="" th:text="#{govDeviation.project.placeholder}">Select deviation project</option>
                         <option th:each="p : ${projects}" th:value="${p.id}" th:text="${p.name}"></option>
                     </select>
                 </div>
-                <div id="allTasksNewProjectRow" class="d-none">
-                    <input type="text" id="allTasksNewProjectName" placeholder="New Deviation project name">
+                <div class="gx-field" id="allTasksNewProjectRow" hidden>
+                    <label class="gx-label" for="allTasksNewProjectName" th:text="#{govDeviation.project.newName}">New deviation project name</label>
+                    <input type="text" id="allTasksNewProjectName" class="gx-input" maxlength="255">
                 </div>
             </fieldset>
         </div>
-        <div class="modal-btn-row">
-            <button type="button" class="btn-cancel" onclick="closeCreateAllTasksModal()">Cancel</button>
-            <button type="button" class="btn-action" onclick="submitCreateAllTasks()">Make Project</button>
+        <div class="gx-modal__foot">
+            <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+            <button type="submit" id="allTasksSubmitBtn" class="gx-btn gx-btn--primary" th:text="#{govDeviation.action.makeProjectSubmit}">Make project</button>
         </div>
+    </form>
+</dialog>
+
+<!-- Analysis in progress (opened while the analysis form is submitted) -->
+<dialog id="analysisLoadingDialog" class="gx gx-modal" aria-labelledby="analysisLoadingTitle">
+    <div class="gx-modal__body gx-gdv-loading" role="status" aria-live="polite">
+        <span class="gx-gdv-spinner" aria-hidden="true"></span>
+        <h2 class="gx-modal__title" id="analysisLoadingTitle" th:text="#{govDeviation.loading.title}">Analyzing deviations…</h2>
+        <p class="gx-hint" th:text="#{govDeviation.loading.text}">This may take a moment depending on the number of controls. Please wait.</p>
     </div>
-</div>
+</dialog>
 
-<!-- Org Unit Picker Modal -->
-<div class="modal-bg" id="orgUnitPickerModal">
-    <div class="modal-popup ou-wizard-modal-inner">
-        <div class="ou-wizard-title">Choose Org Unit</div>
-        <div id="orgUnitPickerViewport" class="ou-wizard-viewport"></div>
-        <div class="ou-wizard-footer modal-btn-row">
-            <button type="button" class="btn-cancel" id="orgUnitPickerCancelBtn">Cancel</button>
-        </div>
-    </div>
-</div>
+<th:block th:replace="~{fragments/org-unit-picker :: picker(id='orgUnitPickerModal', title=#{govDeviation.orgUnitModal.title})}"></th:block>
 
-<!-- Analysis Loading Overlay -->
-<div id="analysisLoadingOverlay" style="display:none;position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,0.38);align-items:center;justify-content:center;">
-    <div style="background:#fff;border-radius:12px;padding:2em 2.8em;box-shadow:0 4px 24px rgba(0,0,0,0.18);display:flex;flex-direction:column;align-items:center;gap:0.9em;min-width:300px;">
-        <div class="analysis-spinner"></div>
-        <div style="font-size:1.08em;font-weight:600;color:var(--primary-blue);">Analyzing deviations&hellip;</div>
-        <div style="font-size:0.87em;color:#666;text-align:center;">This may take a moment depending on the<br>number of controls. Please wait.</div>
-    </div>
-</div>
-
-<script>
-    var csrfToken = document.querySelector('meta[name="_csrf"]').content;
-    var csrfHeader = document.querySelector('meta[name="_csrf_header"]').content;
-
-    // Show loading overlay when analysis form is submitted
-    document.querySelector('.deviation-filter-form').addEventListener('submit', function() {
-        var overlay = document.getElementById('analysisLoadingOverlay');
-        overlay.style.display = 'flex';
-    });
-
-    // --- Single Task from Gap ---
-    function openTaskFromGap(btn) {
-        document.getElementById('gapTaskTitle').value = btn.getAttribute('data-title') || '';
-        document.getElementById('gapTaskDescription').value = btn.getAttribute('data-description') || '';
-        document.getElementById('gapTaskControlId').value = btn.getAttribute('data-control-id') || '';
-        document.getElementById('gapTaskProject').value = '';
-        document.getElementById('gapTaskNewProjectName').value = '';
-        document.querySelector('input[name="gapTaskProjectMode"][value="existing"]').checked = true;
-        toggleGapTaskProjectMode();
-        document.getElementById('gapTaskModal').style.display = 'flex';
-    }
-    function closeGapTaskModal() {
-        document.getElementById('gapTaskModal').style.display = 'none';
-    }
-    function toggleGapTaskProjectMode() {
-        var mode = document.querySelector('input[name="gapTaskProjectMode"]:checked').value;
-        document.getElementById('gapTaskExistingProjectRow').classList.toggle('d-none', mode !== 'existing');
-        document.getElementById('gapTaskNewProjectRow').classList.toggle('d-none', mode !== 'new');
-    }
-
-    function submitGapTask() {
-        var title = document.getElementById('gapTaskTitle').value.trim();
-        if (!title) { alert('Title is required'); return; }
-
-        var mode = document.querySelector('input[name="gapTaskProjectMode"]:checked').value;
-        var projectId = mode === 'existing' ? document.getElementById('gapTaskProject').value : null;
-        var newProjectName = mode === 'new' ? document.getElementById('gapTaskNewProjectName').value.trim() : null;
-
-        if (mode === 'existing' && !projectId) { alert('Please select a project'); return; }
-        if (mode === 'new' && !newProjectName) { alert('Please enter a project name'); return; }
-
-        var payload = {
-            title: title,
-            description: document.getElementById('gapTaskDescription').value.trim() || null,
-            assignedUserId: document.getElementById('gapTaskUser').value || null,
-            projectId: projectId || null,
-            newProjectName: newProjectName || null,
-            securityControlId: document.getElementById('gapTaskControlId').value || null
-        };
-        var headers = { 'Content-Type': 'application/json' };
-        headers[csrfHeader] = csrfToken;
-        fetch('/governance/deviation-analysis/create-task', {
-            method: 'POST', headers: headers, body: JSON.stringify(payload)
-        }).then(function(r) {
-            if (r.ok) { closeGapTaskModal(); }
-            else { alert('Failed to create task'); }
-        });
-    }
-
-    // --- Make a Project (bulk) ---
-    function openMakeProjectModal() {
-        var rows = document.querySelectorAll('.gap-data-row');
-        document.getElementById('allTasksCount').textContent = rows.length;
-        document.getElementById('allTasksUser').value = '';
-        document.getElementById('allTasksExistingProject').value = '';
-        document.getElementById('allTasksNewProjectName').value = '';
-        document.querySelector('input[name="allTasksProjectMode"][value="existing"]').checked = true;
-        toggleProjectMode();
-        document.getElementById('createAllTasksModal').style.display = 'flex';
-    }
-    function closeCreateAllTasksModal() {
-        document.getElementById('createAllTasksModal').style.display = 'none';
-    }
-    function toggleProjectMode() {
-        var mode = document.querySelector('input[name="allTasksProjectMode"]:checked').value;
-        document.getElementById('allTasksExistingProjectRow').classList.toggle('d-none', mode !== 'existing');
-        document.getElementById('allTasksNewProjectRow').classList.toggle('d-none', mode !== 'new');
-    }
-
-    function submitCreateAllTasks() {
-        var mode = document.querySelector('input[name="allTasksProjectMode"]:checked').value;
-        var projectId = mode === 'existing' ? document.getElementById('allTasksExistingProject').value : null;
-        var newProjectName = mode === 'new' ? document.getElementById('allTasksNewProjectName').value.trim() : null;
-
-        if (mode === 'existing' && !projectId) { alert('Please select a project'); return; }
-        if (mode === 'new' && !newProjectName) { alert('Please enter a project name'); return; }
-
-        var tasks = [];
-        document.querySelectorAll('.gap-data-row').forEach(function(row) {
-            var title = row.getAttribute('data-task-title');
-            if (title) {
-                tasks.push({
-                    title: title,
-                    description: row.getAttribute('data-task-description') || null,
-                    securityControlId: row.getAttribute('data-control-id') || null
-                });
-            }
-        });
-        if (tasks.length === 0) { alert('No tasks to create'); return; }
-
-        var payload = {
-            assignedUserId: document.getElementById('allTasksUser').value || null,
-            projectId: projectId || null,
-            newProjectName: newProjectName || null,
-            tasks: tasks
-        };
-        var headers = { 'Content-Type': 'application/json' };
-        headers[csrfHeader] = csrfToken;
-        fetch('/governance/deviation-analysis/create-all-tasks', {
-            method: 'POST', headers: headers, body: JSON.stringify(payload)
-        }).then(function(r) { return r.json(); })
-        .then(function(data) {
-            if (data.error) { alert(data.error); return; }
-            closeCreateAllTasksModal();
-            var msg = data.created + ' task(s) created in Deviation project.';
-            if (data.projectId) { msg += ' View them in the project.'; }
-            alert(msg);
-        })
-        .catch(function() { alert('Failed to create tasks'); });
-    }
-
-    // Close modals on backdrop click or Escape
-    document.querySelectorAll('.modal-bg').forEach(function(modal) {
-        modal.addEventListener('click', function(e) { if (e.target === this) this.style.display = 'none'; });
-    });
-    document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape') {
-            document.querySelectorAll('.modal-bg').forEach(function(m) { m.style.display = 'none'; });
-        }
-    });
-
-    // --- Org Unit Chooser ---
-    createOrgUnitWizard({
-        modalId:        'orgUnitPickerModal',
-        viewportId:     'orgUnitPickerViewport',
-        openButtonId:   'openOrgUnitPickerBtn',
-        cancelButtonId: 'orgUnitPickerCancelBtn',
-        closeOnSelect:  true,
-        selectedId:     function() { return document.getElementById('orgUnitId').value || null; },
-        onSelect: function(unit) {
-            document.getElementById('orgUnitId').value = unit.id;
-            document.getElementById('selectedOrgUnitName').textContent = unit.name;
-            document.getElementById('selectedOrgUnitName').classList.remove('text-muted');
-            document.getElementById('clearOrgUnitPickerBtn').style.display = '';
-        }
-    });
-
-    document.getElementById('clearOrgUnitPickerBtn').addEventListener('click', function() {
-        document.getElementById('orgUnitId').value = '';
-        document.getElementById('selectedOrgUnitName').textContent = 'Select org unit';
-        document.getElementById('selectedOrgUnitName').classList.add('text-muted');
-        this.style.display = 'none';
-    });
-
-    // Pre-populate org unit display name if already selected (page loaded with param)
-    (function() {
-        var input = document.getElementById('orgUnitId');
-        var selectedId = input && input.value;
-        if (selectedId) {
-            fetch('/assessmentdetails/orgunits')
-                .then(function(r) { return r.json(); })
-                .then(function(units) {
-                    var found = units.find(function(u) { return String(u.id) === String(selectedId); });
-                    if (found) {
-                        document.getElementById('selectedOrgUnitName').textContent = found.name;
-                        document.getElementById('selectedOrgUnitName').classList.remove('text-muted');
-                        document.getElementById('clearOrgUnitPickerBtn').style.display = '';
-                    }
-                });
-        }
-    })();
-</script>
+<script th:src="@{/org-unit-wizard.js(v=${appVersion})}"></script>
+<script th:src="@{/ui/pages/governance-deviation-analysis.js(v=${appVersion})}"></script>
 </body>
 </html>

@@ -1,0 +1,70 @@
+/*
+ * Page styles of /orgunits/tree-view (org-tree-view.html, ui/pages/org-tree-view.js).
+ * The org chart is an SVG drawn by the script; all colours are GX tokens. Prefix: gx-ot-*.
+ */
+.gx-ot-page { max-width: none; }
+
+.gx-ot-focus { flex: 1 1 200px; min-width: 0; align-self: center; font-weight: var(--gx-fw-semibold); color: var(--gx-text-2); overflow-wrap: anywhere; }
+.gx-ot-topfield { flex: 0 1 240px; }
+.gx-ot-zoom { align-items: center; }
+
+/* ---------------------------------------------------------------- viewport */
+.gx-ot-viewport {
+    position: relative;
+    height: calc(100vh - 360px);
+    min-height: 480px;
+    overflow: hidden;
+    background: var(--gx-surface-2);
+    border-radius: 0 0 var(--gx-radius-lg) var(--gx-radius-lg);
+}
+.gx-ot-svg { display: block; width: 100%; height: 100%; cursor: grab; }
+.gx-ot-svg.grabbing { cursor: grabbing; }
+.gx-ot-svg text { font-family: inherit; pointer-events: none; }
+.gx-ot-svg a text { pointer-events: auto; }
+
+.gx-ot-overlay { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; gap: var(--gx-space-3); background: color-mix(in srgb, var(--gx-surface-2) 88%, transparent); font-weight: var(--gx-fw-semibold); color: var(--gx-text-2); }
+.gx-ot-overlay[hidden] { display: none; }
+.gx-ot-overlay--error { color: var(--gx-danger); flex-wrap: wrap; text-align: center; padding: var(--gx-space-4); }
+.gx-ot-spinner { width: 22px; height: 22px; border: 3px solid var(--gx-border-strong); border-top-color: var(--gx-brand); border-radius: 50%; animation: gx-ot-spin 800ms linear infinite; }
+@keyframes gx-ot-spin { to { transform: rotate(360deg); } }
+
+/* ---------------------------------------------------------------- links + nodes */
+.gx-ot-link { stroke: var(--gx-border-strong); stroke-width: 2; fill: none; }
+
+.gx-ot-node { cursor: pointer; outline: none; }
+.gx-ot-node__shell { fill: var(--gx-surface); stroke: var(--gx-border-strong); stroke-width: 1.5; filter: drop-shadow(0 4px 8px var(--gx-shadow-color)); }
+.gx-ot-node__bar { fill: var(--gx-brand); }
+.gx-ot-node__title { fill: #fff; font-size: 13px; font-weight: 700; }
+.gx-ot-node__name { fill: var(--gx-text); font-size: 13px; font-weight: 700; }
+.gx-ot-node__leader { fill: var(--gx-text-2); font-size: 12px; font-weight: 500; }
+.gx-ot-node.is-focus .gx-ot-node__shell { fill: var(--gx-brand-soft); stroke: var(--gx-brand-strong); stroke-width: 2.6; }
+.gx-ot-node.is-focus .gx-ot-node__bar { fill: var(--gx-brand-hover); }
+.gx-ot-node:hover .gx-ot-node__shell { stroke: var(--gx-brand); }
+.gx-ot-node:focus-visible .gx-ot-node__shell { stroke: var(--gx-accent); stroke-width: 3.4; }
+
+.gx-ot-node__assess text { fill: var(--gx-brand-fg); font-size: 12px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.gx-ot-node__assess:hover text { fill: var(--gx-brand-strong); }
+.gx-ot-node__assess:focus-visible { outline: none; }
+.gx-ot-node__assess:focus-visible text { fill: var(--gx-accent); }
+
+/* SVG buttons (edit, delete, add child) */
+.gx-ot-btn { cursor: pointer; outline: none; }
+.gx-ot-btn rect { fill: var(--gx-surface); stroke: var(--gx-border-strong); stroke-width: 1.2; }
+.gx-ot-btn text { fill: var(--gx-text); font-size: 11px; font-weight: 700; text-anchor: middle; }
+.gx-ot-btn:hover rect { fill: var(--gx-surface-hover); }
+.gx-ot-btn--add text { font-size: 16px; fill: var(--gx-brand-strong); }
+.gx-ot-btn--edit rect { fill: var(--gx-brand-soft); stroke: var(--gx-brand); }
+.gx-ot-btn--edit text { fill: var(--gx-brand-strong); }
+.gx-ot-btn--danger rect { fill: var(--gx-danger-bg); stroke: var(--gx-danger); }
+.gx-ot-btn--danger text { fill: var(--gx-danger); }
+.gx-ot-btn:focus-visible rect { stroke: var(--gx-accent); stroke-width: 3; }
+
+/* ---------------------------------------------------------------- embedded org unit form (loaded from /orgunits/*?embed=true) */
+dialog.gx-ot-edit[open] { display: flex; flex-direction: column; width: min(800px, calc(100vw - 32px)); max-height: min(90vh, 900px); }
+.gx-ot-edit__body { flex: 1; min-height: 0; overflow: auto; padding: var(--gx-space-5); background: var(--gx-surface-2); }
+.gx-ot-edit__body .form-container { margin: 0 auto; box-shadow: none; }
+.gx-ot-edit__body .gx-page-header { display: none; }
+.gx-ot-edit__note { display: flex; align-items: center; gap: var(--gx-space-3); padding: var(--gx-space-4); border-radius: var(--gx-radius-md); background: var(--gx-surface); border: 1px solid var(--gx-border); font-weight: var(--gx-fw-semibold); color: var(--gx-text-2); }
+.gx-ot-edit__note--error { background: var(--gx-danger-bg); border-color: var(--gx-danger); color: var(--gx-danger); }
+
+@media (max-width: 900px) { .gx-ot-viewport { height: calc(100vh - 300px); min-height: 420px; } }

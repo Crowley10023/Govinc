@@ -17,6 +17,14 @@ import java.util.Map;
 public class AIPromptCacheController {
     private final AIPromptCacheRepository cacheRepository;
 
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
+
+    private String t(String key, String fallback, Object... args) {
+        return messages != null ? messages.getOrDefault(key, fallback, args)
+                : (args.length == 0 ? fallback : java.text.MessageFormat.format(fallback, args));
+    }
+
     @Autowired
     public AIPromptCacheController(AIPromptCacheRepository cacheRepository) {
         this.cacheRepository = cacheRepository;
@@ -52,7 +60,7 @@ public class AIPromptCacheController {
             cacheRepository.deleteById(id);
             return ResponseEntity.ok(Map.of(
                 "success", true,
-                "message", "Cache entry deleted successfully"
+                "message", t("srv.config.aiCache.deleted", "Cache entry deleted successfully")
             ));
         } catch (Exception e) {
             return ResponseEntity.status(500).body(
@@ -68,7 +76,7 @@ public class AIPromptCacheController {
             cacheRepository.deleteAll();
             return ResponseEntity.ok(Map.of(
                 "success", true,
-                "message", "All cache entries cleared successfully"
+                "message", t("srv.config.aiCache.cleared", "All cache entries cleared successfully")
             ));
         } catch (Exception e) {
             return ResponseEntity.status(500).body(
@@ -86,7 +94,7 @@ public class AIPromptCacheController {
                     "success", true,
                     "entry", entry
                 )))
-                .orElseThrow(() -> new Exception("Cache entry not found"));
+                .orElseThrow(() -> new Exception(t("srv.config.aiCache.notFound", "Cache entry not found")));
         } catch (Exception e) {
             return ResponseEntity.status(404).body(
                 Map.of("success", false, "error", e.getMessage())

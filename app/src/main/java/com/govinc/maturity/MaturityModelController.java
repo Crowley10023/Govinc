@@ -61,7 +61,7 @@ public class MaturityModelController {
         return "redirect:/maturitymodel/list";
     }
 
-    @GetMapping("/delete/{id}")
+    @RequestMapping(value = "/delete/{id}", method = {RequestMethod.GET, RequestMethod.POST})
     public String deleteMaturityModel(@PathVariable Long id) {
         maturityModelRepository.deleteById(id);
         return "redirect:/maturitymodel/list";

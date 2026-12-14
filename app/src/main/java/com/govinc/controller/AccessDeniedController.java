@@ -16,11 +16,10 @@ public class AccessDeniedController {
     @GetMapping("/not-authorized")
     public String notAuthorized(HttpServletRequest request, Model model) {
         String message = (String) request.getAttribute("message");
-        if (message == null) {
-            message = "You do not have the necessary permissions to access this page or perform this action.";
+        // Without an explicit reason the template shows the localised default text
+        if (message != null) {
+            model.addAttribute("message", message);
         }
-        
-        model.addAttribute("message", message);
         
         return "not-authorized";
     }

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  Org unit picker dialog (hierarchy drill-down with breadcrumb and keyboard navigation).
+  Usage:  <th:block th:replace="~{fragments/org-unit-picker :: picker(id='orgUnitModal', title=${titleText})}"></th:block>
+          <script th:src="@{/org-unit-wizard.js(v=${appVersion})}"></script>
+          createOrgUnitWizard({ modalId: 'orgUnitModal', openButtonId: 'openOrgUnitModal', selectedId: fn, onSelect: fn(unit) })
+  Behaviour: static/org-unit-wizard.js. The viewport and the close buttons are found inside the dialog by their data-orgpicker-* hooks.
+-->
+<dialog th:fragment="picker(id, title)" th:id="${id}" class="gx gx-modal gx-orgpicker"
+        th:aria-labelledby="${id + 'Title'}" data-gx-orgpicker>
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" th:id="${id + 'Title'}" th:text="${title}">Choose org unit</h2>
+        <button type="button" class="gx-iconbtn" data-orgpicker-close th:aria-label="#{common.close}" th:title="#{common.close}">
+            <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+        </button>
+    </div>
+    <div class="gx-modal__body">
+        <p class="gx-hint" th:id="${id + 'Hint'}" th:text="#{orgPicker.hint}">Select an org unit, or use the arrow to show its sub-units.</p>
+        <div class="gx-orgpicker__nav">
+            <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" data-orgpicker-up hidden>
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-arrow-left"/></svg>
+                <span th:text="#{orgPicker.back}">Back</span>
+            </button>
+            <nav th:aria-label="#{orgPicker.path}">
+                <ol class="gx-breadcrumb gx-orgpicker__crumbs" data-orgpicker-crumbs></ol>
+            </nav>
+        </div>
+        <div class="gx-orgpicker__viewport" th:id="${id + 'Viewport'}"         data-orgpicker-viewport
+             th:aria-describedby="${id + 'Hint'}"></div>
+    </div>
+    <div class="gx-modal__foot">
+        <button type="button" class="gx-btn gx-btn--secondary" data-orgpicker-close th:text="#{common.cancel}">Cancel</button>
+    </div>
+</dialog>
+</body>
+</html>

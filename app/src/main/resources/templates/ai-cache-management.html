@@ -1,309 +1,142 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <title>AI Prompt Cache Management</title>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">    <th:block th:replace="~{fragments/theme-css :: themeCss}" />
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{aiCache.pageTitle}">AI prompt cache</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
 
-<body>
-    <div th:replace="~{navigation :: mainNav}"></div>
-    <div class="container">
-        <h2>AI Prompt Cache Management</h2>
-        <p>View, search, and manage cached AI prompts. Each cache entry shows the prompt, provider, hit count, and usage
-            timestamps.</p>
-
-        <div id="messageContainer"></div>
-
-        <div class="cache-stats">
-            <div class="stat-box">
-                <div class="stat-label">Total Cached Prompts</div>
-                <div class="stat-value" id="totalCount">0</div>
-            </div>
-            <div class="stat-box">
-                <div class="stat-label">Total Cache Hits</div>
-                <div class="stat-value" id="totalHits">0</div>
-            </div>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{aiCache.pageTitle}">AI prompt cache</h1>
+            <p class="gx-page-header__subtitle" th:text="#{aiCache.subtitle}">View, search and manage cached AI prompts. Each entry shows the prompt, the provider, the hit count and the usage timestamps.</p>
         </div>
-
-        <div class="cache-controls">
-            <button class="btn-action" onclick="reloadCache()">Refresh</button>
-            <button class="btn-danger" onclick="confirmClearAll()">Clear All Cache</button>
+        <div class="gx-page-header__actions">
+            <button type="button" class="gx-btn gx-btn--secondary" id="cacheRefreshBtn">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-refresh"/></svg>
+                <span th:text="#{aiCache.action.refresh}">Refresh</span>
+            </button>
+            <button type="button" class="gx-btn gx-btn--danger" id="cacheClearAllBtn" disabled>
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                <span th:text="#{aiCache.action.clearAll}">Clear all cache</span>
+            </button>
         </div>
+    </header>
 
-        <div class="search-box">
-            <input type="text" id="searchInput" placeholder="Search in prompts..." onkeyup="filterTable()">
-        </div>
-
-        <div id="loadingContainer" class="loading d-none">
-            <div class="spinner"></div>
-            <p>Loading cache entries...</p>
-        </div>
-
-        <div id="cacheTableContainer"></div>
-    </div>
-
-    <!-- Detail View Modal -->
-    <div id="detailModal" class="modal-bg">
-        <div class="modal-popup">
-            <div class="modal-header">
-                <h2>Cache Entry Details</h2>
-                <button class="btn-cancel" onclick="closeDetailModal()">Close</button>
-            </div>
-            <div id="detailContent"></div>
-            <div class="modal-btn-row">
-                <button class="btn-cancel" onclick="closeDetailModal()">Close</button>
-                <button class="btn-danger" onclick="deleteFromModal()">Delete Entry</button>
-            </div>
-        </div>
-    </div>
-
-    <script th:inline="javascript">
-        const csrfToken = /*[[${_csrf.token}]]*/ '';
-        const csrfHeader = /*[[${_csrf.headerName}]]*/ '';
-
-        let cachedData = [];
-        let selectedEntryId = null;
-
-        function formatDate(dateString) {
-            if (!dateString) return 'N/A';
-            const date = new Date(dateString);
-            return date.toLocaleString();
-        }
-
-        function showMessage(message, type = 'success') {
-            const container = document.getElementById('messageContainer');
-            const messageDiv = document.createElement('div');
-            messageDiv.className = `message ${type} show`;
-            messageDiv.textContent = message;
-            container.innerHTML = '';
-            container.appendChild(messageDiv);
-            setTimeout(() => {
-                messageDiv.classList.remove('show');
-            }, 5000);
-        }
-
-        function reloadCache() {
-            showLoading(true);
-            fetch('/config/ai-cache/list')
-                .then(response => response.json())
-                .then(data => {
-                    showLoading(false);
-                    if (data.success) {
-                        cachedData = data.entries;
-                        renderCacheTable();
-                        updateStats();
-                    } else {
-                        showMessage('Error loading cache: ' + data.error, 'error');
-                    }
-                })
-                .catch(error => {
-                    showLoading(false);
-                    showMessage('Error: ' + error.message, 'error');
-                });
-        }
-
-        function updateStats() {
-            const totalCount = cachedData.length;
-            const totalHits = cachedData.reduce((sum, entry) => sum + (entry.hitCount || 0), 0);
-            document.getElementById('totalCount').textContent = totalCount;
-            document.getElementById('totalHits').textContent = totalHits;
-        }
-
-        function renderCacheTable() {
-            const container = document.getElementById('cacheTableContainer');
-
-            if (cachedData.length === 0) {
-                container.innerHTML = `
-                    <div class="empty-state">
-                        <div class="empty-state-icon">📭</div>
-                        <p>No cached prompts yet.</p>
-                        <small>Cache entries will appear here after you make AI requests.</small>
-                    </div>
-                `;
-                return;
-            }
-
-            let tableHtml = `
-                <div class="cache-table-wrapper">
-                    <table class="cache-table" id="cacheTable">
-                        <thead>
-                            <tr>
-                                <th>Prompt</th>
-                                <th>Provider</th>
-                                <th>Hits</th>
-                                <th>Created</th>
-                                <th>Last Used</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-            `;
-
-            cachedData.forEach(entry => {
-                const promptPreview = entry.prompt.length > 50
-                    ? entry.prompt.substring(0, 50) + '...'
-                    : entry.prompt;
-
-                tableHtml += `
-                    <tr class="cache-row">
-                        <td class="prompt-cell" title="${escapeHtml(entry.prompt)}" onclick="viewDetails(${entry.id})">
-                            ${escapeHtml(promptPreview)}
-                        </td>
-                        <td><span class="provider-badge">${escapeHtml(entry.providerName)}</span></td>
-                        <td><span class="hit-count-badge">${entry.hitCount}</span></td>
-                        <td>${formatDate(entry.createdAt)}</td>
-                        <td>${formatDate(entry.lastUsed)}</td>
-                        <td>
-                            <button class="btn-action" onclick="viewDetails(${entry.id})">View</button>
-                            <button class="btn-danger" onclick="deleteEntry(${entry.id})">Delete</button>
-                        </td>
-                    </tr>
-                `;
-            });
-
-            tableHtml += `
-                        </tbody>
-                    </table>
+    <div class="gx-stack">
+        <div class="gx-grid gx-grid--kpi" role="group" th:aria-label="#{aiCache.stats.label}">
+            <div class="gx-kpi">
+                <span class="gx-kpi__icon gx-kpi__icon--brand"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-layers"/></svg></span>
+                <div>
+                    <div class="gx-kpi__label" th:text="#{aiCache.stats.totalPrompts}">Total cached prompts</div>
+                    <div class="gx-kpi__value" id="totalCount">0</div>
                 </div>
-            `;
+            </div>
+            <div class="gx-kpi">
+                <span class="gx-kpi__icon gx-kpi__icon--success"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-check"/></svg></span>
+                <div>
+                    <div class="gx-kpi__label" th:text="#{aiCache.stats.totalHits}">Total cache hits</div>
+                    <div class="gx-kpi__value" id="totalHits">0</div>
+                </div>
+            </div>
+        </div>
 
-            container.innerHTML = tableHtml;
-        }
+        <section class="gx-card" aria-labelledby="cacheTitle">
+            <div class="gx-card__head">
+                <h2 class="gx-card__title" id="cacheTitle" th:text="#{aiCache.list.title}">Cache entries</h2>
+                <span class="gx-toolbar__meta" id="cacheResultCount" role="status" aria-live="polite"></span>
+            </div>
 
-        function escapeHtml(text) {
-            const div = document.createElement('div');
-            div.textContent = text;
-            return div.innerHTML;
-        }
-
-        function filterTable() {
-            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
-            const rows = document.querySelectorAll('.cache-row');
-
-            rows.forEach(row => {
-                const promptCell = row.querySelector('.prompt-cell');
-                const text = promptCell.textContent.toLowerCase();
-                row.style.display = text.includes(searchTerm) ? '' : 'none';
-            });
-        }
-
-        function viewDetails(id) {
-            const entry = cachedData.find(e => e.id === id);
-            if (!entry) return;
-
-            selectedEntryId = id;
-            const detailContent = document.getElementById('detailContent');
-
-            detailContent.innerHTML = `
-                <div class="cache-details">
-                    <div class="cache-detail-row">
-                        <div class="detail-label">Prompt</div>
-                        <div class="detail-value">${escapeHtml(entry.prompt)}</div>
-                    </div>
-                    <div class="cache-detail-row">
-                        <div class="detail-label">Response</div>
-                        <div class="detail-value">${escapeHtml(entry.response)}</div>
-                    </div>
-                    <div class="cache-detail-row">
-                        <div class="detail-label">Provider</div>
-                        <div class="detail-value">${escapeHtml(entry.providerName)}</div>
-                    </div>
-                    <div class="cache-detail-row">
-                        <div class="detail-label">Cache Hits</div>
-                        <div class="detail-value">${entry.hitCount}</div>
-                    </div>
-                    <div class="cache-detail-row">
-                        <div class="detail-label">Created At</div>
-                        <div class="detail-value">${formatDate(entry.createdAt)}</div>
-                    </div>
-                    <div class="cache-detail-row">
-                        <div class="detail-label">Last Used</div>
-                        <div class="detail-value">${formatDate(entry.lastUsed)}</div>
+            <div class="gx-toolbar" role="search" th:aria-label="#{aiCache.filter.label}">
+                <div class="gx-toolbar__row">
+                    <div class="gx-field">
+                        <label class="gx-label" for="searchInput" th:text="#{aiCache.filter.prompt}">Search in prompts</label>
+                        <input type="search" id="searchInput" class="gx-input" autocomplete="off" th:placeholder="#{aiCache.filter.prompt.placeholder}">
                     </div>
                 </div>
-            `;
+            </div>
 
-            document.getElementById('detailModal').style.display = 'flex';
-        }
+            <div class="gx-alert gx-alert--danger" id="cacheError" role="alert" hidden>
+                <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+                <span class="gx-alert__body" id="cacheErrorText"></span>
+            </div>
 
-        function closeDetailModal() {
-            document.getElementById('detailModal').style.display = 'none';
-            selectedEntryId = null;
-        }
+            <div class="gx-empty" id="cacheLoading" aria-busy="true">
+                <p th:text="#{aiCache.loading}">Loading cache entries…</p>
+            </div>
 
-        function deleteEntry(id) {
-            const headers = new Headers();
-            if (csrfToken) {
-                headers.append(csrfHeader, csrfToken);
-            }
+            <div class="gx-empty" id="cacheEmpty" hidden>
+                <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-layers"/></svg></span>
+                <h3 class="gx-empty__title" th:text="#{aiCache.empty.title}">No cached prompts yet</h3>
+                <p th:text="#{aiCache.empty.text}">Cache entries appear here after AI requests have been made.</p>
+            </div>
 
-            fetch(`/config/ai-cache/${id}`, {
-                method: 'DELETE',
-                headers: headers
-            })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success) {
-                        showMessage('Cache entry deleted successfully', 'success');
-                        reloadCache();
-                    } else {
-                        showMessage('Error deleting entry: ' + data.error, 'error');
-                    }
-                })
-                .catch(error => showMessage('Error: ' + error.message, 'error'));
+            <div class="gx-empty" id="cacheNoMatch" hidden>
+                <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-search"/></svg></span>
+                <h3 class="gx-empty__title" th:text="#{aiCache.noMatch.title}">No matching prompts</h3>
+                <p th:text="#{aiCache.noMatch.text}">Change the search term to see more entries.</p>
+            </div>
 
-        }
+            <div class="gx-table-wrap" id="cacheTableWrap" hidden>
+                <table class="gx-table" id="cacheTable" data-gx-sortable>
+                    <caption class="gx-sr-only" th:text="#{aiCache.list.title}">Cache entries</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" data-sort="text" th:text="#{aiCache.col.prompt}">Prompt</th>
+                            <th scope="col" data-sort="text" th:text="#{aiCache.col.provider}">Provider</th>
+                            <th scope="col" data-sort="number" th:text="#{aiCache.col.hits}">Hits</th>
+                            <th scope="col" data-sort="text" th:text="#{aiCache.col.created}">Created</th>
+                            <th scope="col" data-sort="text" th:text="#{aiCache.col.lastUsed}">Last used</th>
+                            <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="cacheBody"></tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</main>
 
-        function deleteFromModal() {
-            if (selectedEntryId) {
-                const idToDelete = selectedEntryId;
-                closeDetailModal();
-                deleteEntry(idToDelete);
-            }
-        }
+<dialog id="detailModal" class="gx gx-modal gx-modal--lg" aria-labelledby="detailTitle">
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" id="detailTitle" th:text="#{aiCache.detail.title}">Cache entry details</h2>
+        <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}">
+            <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+        </button>
+    </div>
+    <div class="gx-modal__body" id="detailContent">
+        <div class="gx-stack">
+            <h3 class="gx-card__title" th:text="#{aiCache.detail.prompt}">Prompt</h3>
+            <pre class="gx-pre" id="detailPrompt"></pre>
+        </div>
+        <div class="gx-stack">
+            <h3 class="gx-card__title" th:text="#{aiCache.detail.response}">Response</h3>
+            <pre class="gx-pre" id="detailResponse"></pre>
+        </div>
+        <dl class="gx-dl">
+            <dt th:text="#{aiCache.detail.provider}">Provider</dt>
+            <dd id="detailProvider"></dd>
+            <dt th:text="#{aiCache.detail.hits}">Cache hits</dt>
+            <dd id="detailHits"></dd>
+            <dt th:text="#{aiCache.detail.created}">Created at</dt>
+            <dd id="detailCreated"></dd>
+            <dt th:text="#{aiCache.detail.lastUsed}">Last used</dt>
+            <dd id="detailLastUsed"></dd>
+        </dl>
+    </div>
+    <div class="gx-modal__foot">
+        <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.close}">Close</button>
+        <button type="button" class="gx-btn gx-btn--danger" id="detailDeleteBtn" th:text="#{aiCache.detail.delete}">Delete entry</button>
+    </div>
+</dialog>
 
-        function confirmClearAll() {
-            if (confirm('Are you sure you want to clear ALL cache entries? This action cannot be undone.')) {
-                const headers = new Headers();
-                if (csrfToken) {
-                    headers.append(csrfHeader, csrfToken);
-                }
-                headers.append('Content-Type', 'application/json');
-
-                fetch('/config/ai-cache/clear-all', {
-                    method: 'POST',
-                    headers: headers,
-                    body: '{}'
-                })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success) {
-                            showMessage('All cache entries cleared successfully', 'success');
-                            reloadCache();
-                        } else {
-                            showMessage('Error clearing cache: ' + data.error, 'error');
-                        }
-                    })
-                    .catch(error => showMessage('Error: ' + error.message, 'error'));
-            }
-        }
-
-        function showLoading(show) {
-            document.getElementById('loadingContainer').style.display = show ? 'block' : 'none';
-        }
-
-        // Close modal when clicking outside
-        document.getElementById('detailModal').addEventListener('click', function (event) {
-            if (event.target === this) {
-                closeDetailModal();
-            }
-        });
-
-        // Load cache on page load
-        reloadCache();
-    </script>
+<script th:src="@{/ui/pages/ai-cache-management.js(v=${appVersion})}"></script>
 </body>
-
 </html>

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  Backup list of /config/database. Model: databaseBackups (fileName, version, createdAt, sizeBytes).
+  Rows carry data-file/-version/-created/-size; static/ui/pages/database-config.js reformats them and re-renders the list
+  after a backup was created. Restore is destructive and always goes through GX.confirm.
+-->
+<th:block th:fragment="backups">
+    <section class="gx-card" aria-labelledby="dbBackupsTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="dbBackupsTitle" th:text="#{databaseConfig.backups.title}">Database backups</h2>
+                <p class="gx-card__subtitle" th:text="#{databaseConfig.backups.subtitle}">Create, download and restore full SQL dumps.</p>
+            </div>
+        </div>
+        <div class="gx-card__body gx-card__body--pad gx-stack">
+            <div class="gx-alert gx-alert--info">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-info"/></svg>
+                <div class="gx-alert__body" th:text="#{databaseConfig.backups.info}">Full SQL dump backups are stored on the filesystem and cannot be deleted from this interface.</div>
+            </div>
+            <div class="gx-table-wrap" id="backupTableWrap">
+                <table class="gx-table" id="backupTable">
+                    <caption class="gx-sr-only" th:text="#{databaseConfig.backups.title}">Database backups</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" th:text="#{databaseConfig.backups.col.file}">File</th>
+                            <th scope="col" th:text="#{databaseConfig.backups.col.version}">Version</th>
+                            <th scope="col" th:text="#{databaseConfig.backups.col.created}">Created</th>
+                            <th scope="col" th:text="#{databaseConfig.backups.col.size}">Size</th>
+                            <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="backupTableBody">
+                        <tr th:if="${databaseBackups.isEmpty()}" class="dbc-empty-row">
+                            <td colspan="5">
+                                <div class="gx-empty gx-empty--compact">
+                                    <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-database"/></svg></span>
+                                    <h3 class="gx-empty__title" th:text="#{databaseConfig.backups.empty.title}">No backups available yet</h3>
+                                    <p th:text="#{databaseConfig.backups.empty.text}">Create a full backup to protect your data.</p>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr th:each="backup : ${databaseBackups}"
+                            th:attr="data-file=${backup.fileName},data-version=${backup.version},data-created=${backup.createdAt},data-size=${backup.sizeBytes}">
+                            <td class="gx-table__primary" th:text="${backup.fileName}"></td>
+                            <td th:text="${backup.version}"></td>
+                            <td th:text="${backup.createdAt}"></td>
+                            <td th:text="#{databaseConfig.backups.sizeBytes(${backup.sizeBytes})}"></td>
+                            <td class="gx-table__actions">
+                                <a class="gx-btn gx-btn--ghost gx-btn--sm" download
+                                   th:href="@{/config/database/download/{f}(f=${backup.fileName})}"
+                                   th:aria-label="#{databaseConfig.backups.action.downloadNamed(${backup.fileName})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-download"/></svg>
+                                    <span th:text="#{databaseConfig.backups.action.download}">Download</span>
+                                </a>
+                                <button type="button" class="gx-btn gx-btn--danger-ghost gx-btn--sm" data-db-action data-db-restore
+                                        th:data-file-name="${backup.fileName}"
+                                        th:aria-label="#{databaseConfig.backups.action.restoreNamed(${backup.fileName})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-refresh"/></svg>
+                                    <span th:text="#{databaseConfig.backups.action.restore}">Restore</span>
+                                </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+</th:block>
+</body>
+</html>

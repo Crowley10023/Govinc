@@ -1,0 +1,16 @@
+/* compliance-check-edit.css - threshold rows of the compliance check form */
+.gx-threshold-set { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: var(--gx-space-3); }
+.gx-threshold-list { display: grid; gap: var(--gx-space-3); }
+.gx-threshold {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(90px, 120px) minmax(0, 3fr) auto;
+    gap: var(--gx-space-3);
+    align-items: end;
+    padding: var(--gx-space-3) var(--gx-space-4);
+    border: 1px solid var(--gx-border);
+    border-radius: var(--gx-radius-md);
+    background: var(--gx-surface-2);
+}
+@media (max-width: 760px) {
+    .gx-threshold { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+}

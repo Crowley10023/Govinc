@@ -1,0 +1,74 @@
+/* macro.css - macros (CR-007 point 1): landing tiles, customise dialog, wizard, value controls and the editor. GX tokens only. */
+
+/* Landing tiles: reuse .gx-tiles / .gx-tile of gx.css, the tile is a button here */
+.gx-tile { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+.gx-tile:focus-visible { outline: none; box-shadow: var(--gx-focus); }
+.gx-tile__icon { display: inline-flex; flex: none; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: var(--gx-radius-md); background: var(--gx-brand-soft); color: var(--gx-brand-fg); }
+.gx-tile__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.mc-tiles { list-style: none; margin: 0; padding: 0; }
+
+/* Customise dialog */
+.mc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gx-space-2); }
+.mc-row { display: flex; align-items: center; gap: var(--gx-space-1); padding: var(--gx-space-2) var(--gx-space-3); border: 1px solid var(--gx-border); border-radius: var(--gx-radius-md); background: var(--gx-surface); }
+.mc-row__main { flex: 1; min-width: 0; align-items: flex-start; }
+.mc-row__name { font-weight: var(--gx-fw-semibold); overflow-wrap: anywhere; }
+.mc-reset { margin-right: auto; }
+.mc-row .gx-iconbtn:disabled { opacity: .4; cursor: default; }
+
+/* Value controls */
+.mf-control { display: grid; gap: var(--gx-space-2); min-width: 0; }
+.mf-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--gx-space-2); }
+.mf-chip { display: inline-flex; align-items: center; gap: var(--gx-space-1); padding: 2px 4px 2px var(--gx-space-3); border-radius: var(--gx-radius-pill); background: var(--gx-neutral-bg); color: var(--gx-text); max-width: 100%; }
+.mf-chip__text { overflow-wrap: anywhere; }
+.mf-chip .gx-iconbtn { width: 28px; height: 28px; }
+
+/* E-mail step (CR-007 section 1a): recipients, e-mail text and its preview */
+.mf-recipients { display: grid; gap: var(--gx-space-2); min-width: 0; }
+.mf-mail { display: grid; gap: var(--gx-space-3); min-width: 0; }
+.mf-mail__body { min-height: 180px; font-family: inherit; }
+.mf-mail__example { border: 1px dashed var(--gx-border-strong); border-radius: var(--gx-radius-md); padding: var(--gx-space-3); background: var(--gx-surface-2); }
+.mf-mail__examplebody { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Wizard */
+.gx-wizard__eyebrow { font-size: var(--gx-fs-xs); font-weight: var(--gx-fw-semibold); text-transform: uppercase; letter-spacing: .05em; color: var(--gx-text-3); margin: 0; }
+.gx-wizard__question { font-size: var(--gx-fs-lg) !important; font-weight: var(--gx-fw-semibold); margin: 0; overflow-wrap: anywhere; }
+.gx-wizard__question:focus { outline: none; }
+.gx-wizard__keys { margin: 0; }
+.gx-wizard__progress { margin: 2px 0 0; }
+.gx-wizard__step { display: grid; gap: var(--gx-space-2); }
+.gx-wizard__steptitle { font-size: var(--gx-fs-md) !important; font-weight: var(--gx-fw-semibold); margin: 0; }
+.gx-wizard .gx-dl dd { display: flex; flex-wrap: wrap; gap: var(--gx-space-2); align-items: center; }
+.gx-wizard .gx-toolbar__row .gx-input { flex: 1 1 240px; min-width: 0; }
+.gx-wizard .gx-alert ul { margin: var(--gx-space-1) 0 0; padding-left: var(--gx-space-5); }
+.gx-wizard .gx-alert li { margin-bottom: var(--gx-space-1); }
+
+/* Small screens: the wizard is a full page */
+@media (max-width: 640px) {
+    dialog.gx-wizard { width: 100vw; max-width: 100vw; height: 100vh; height: 100dvh; max-height: 100vh; max-height: 100dvh; margin: 0; border-radius: 0; }
+    dialog.gx-wizard[open] { max-height: 100vh; max-height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+    dialog.gx-wizard .gx-modal__body { flex: 1 1 auto; overflow: auto; align-content: start; }
+    dialog.gx-wizard .gx-modal__foot { flex: none; border-radius: 0; }
+    .gx-wizard .gx-dl { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Editor */
+.me-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gx-space-4); }
+.me-step { border: 1px solid var(--gx-border); border-radius: var(--gx-radius-md); background: var(--gx-surface); }
+.me-step__head { display: flex; align-items: center; justify-content: space-between; gap: var(--gx-space-3); padding: var(--gx-space-3) var(--gx-space-4); border-bottom: 1px solid var(--gx-border); background: var(--gx-surface-2); border-radius: var(--gx-radius-md) var(--gx-radius-md) 0 0; flex-wrap: wrap; }
+.me-step__title { font-size: var(--gx-fs-md) !important; font-weight: var(--gx-fw-semibold); margin: 0; }
+.me-step__actions { display: flex; gap: var(--gx-space-1); }
+.me-step__body { display: grid; gap: var(--gx-space-4); padding: var(--gx-space-4); }
+.me-step .gx-iconbtn:disabled { opacity: .4; cursor: default; }
+/* Icon buttons of the editor, the customise dialog and the chips sit on light surfaces (the default colour is for the app bar) */
+.me-step .gx-iconbtn, .mc-row .gx-iconbtn, .mf-chip .gx-iconbtn { color: var(--gx-text-2); }
+.me-step .gx-iconbtn:hover:not(:disabled), .mc-row .gx-iconbtn:hover:not(:disabled), .mf-chip .gx-iconbtn:hover { background: var(--gx-surface-hover); color: var(--gx-text); }
+.me-field { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(230px, 300px) minmax(0, 2fr); gap: var(--gx-space-2) var(--gx-space-4); align-items: start; padding-bottom: var(--gx-space-3); border-bottom: 1px dashed var(--gx-border); }
+.me-field:last-child { border-bottom: 0; padding-bottom: 0; }
+.me-field__label { font-weight: var(--gx-fw-medium); overflow-wrap: anywhere; }
+.me-field__value[hidden] { display: none; }
+.me-field__note { grid-column: 1 / -1; }
+.me-field__error { grid-column: 1 / -1; }
+@media (max-width: 760px) { .me-field { grid-template-columns: minmax(0, 1fr); } }
+.me-icon { display: flex; align-items: center; gap: var(--gx-space-3); }
+.me-issues { margin: var(--gx-space-1) 0 0; padding-left: var(--gx-space-5); }
+.me-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--gx-space-3); }

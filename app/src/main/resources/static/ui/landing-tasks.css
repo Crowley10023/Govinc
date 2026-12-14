@@ -1,0 +1,17 @@
+/* landing-tasks.css - status control and undo bar of "My tasks" on the landing page (CR-008 point 8).
+   The status menu itself reuses .gx-statusmenu* from gx.css; GX tokens only. */
+.gx-task__title { justify-self: start; max-width: 100%; overflow-wrap: anywhere; }
+.gx-task__title:hover { color: var(--gx-brand-strong); text-decoration: underline; }
+.gx-task__meta > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.gx-task .gx-statusmenu__btn { min-height: 24px; }
+.gx-task .gx-statusmenu__btn[aria-disabled="true"] { cursor: progress; opacity: .7; }
+.gx-task .gx-statusmenu__label { font-weight: var(--gx-fw-semibold); }
+
+/* The current status is marked by a check mark and bold text, not by colour alone */
+#gxTaskStatusMenu .gx-statusmenu__item::before { content: ""; display: inline-block; width: 1.4em; }
+#gxTaskStatusMenu .gx-statusmenu__item[aria-checked="true"] { font-weight: var(--gx-fw-semibold); }
+#gxTaskStatusMenu .gx-statusmenu__item[aria-checked="true"]::before { content: "\2713"; }
+
+.gx-task__undo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gx-space-2) var(--gx-space-3); }
+.gx-task__undo-text { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; color: var(--gx-text-2); }
+.gx-task__undo-text .gx-icon { color: var(--gx-success); }

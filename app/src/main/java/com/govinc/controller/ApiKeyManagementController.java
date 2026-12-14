@@ -22,6 +22,14 @@ public class ApiKeyManagementController {
     @Autowired
     private ExternalApiKeyService externalApiKeyService;
 
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
+
+    private String t(String key, String fallback, Object... args) {
+        return messages != null ? messages.getOrDefault(key, fallback, args)
+                : (args.length == 0 ? fallback : java.text.MessageFormat.format(fallback, args));
+    }
+
     @GetMapping
     public String getPage(Model model) {
         model.addAttribute("apiKeys", externalApiKeyService.listAll());
@@ -47,7 +55,7 @@ public class ApiKeyManagementController {
     public ResponseEntity<?> revokeApiKey(@PathVariable Long id) {
         boolean ok = externalApiKeyService.revoke(id);
         if (!ok) {
-            return ResponseEntity.status(404).body(Map.of("error", "API key not found"));
+            return ResponseEntity.status(404).body(Map.of("error", t("srv.config.apiKey.notFound", "API key not found")));
         }
         return ResponseEntity.ok(Map.of("success", true));
     }
@@ -57,7 +65,7 @@ public class ApiKeyManagementController {
     public ResponseEntity<?> deleteApiKey(@PathVariable Long id) {
         boolean ok = externalApiKeyService.delete(id);
         if (!ok) {
-            return ResponseEntity.status(404).body(Map.of("error", "API key not found"));
+            return ResponseEntity.status(404).body(Map.of("error", t("srv.config.apiKey.notFound", "API key not found")));
         }
         return ResponseEntity.ok(Map.of("success", true));
     }

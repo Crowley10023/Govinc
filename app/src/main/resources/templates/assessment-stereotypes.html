@@ -1,130 +1,99 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title>Assessment Stereotypes</title>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta name="_csrf" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{stereotypes.pageTitle}">Assessment stereotypes</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title">Assessment Stereotypes</h1>
-    <p class="text-muted">Stereotypes classify assessments into predefined types, optionally scoped to a security catalog.</p>
 
-    <div class="general-button-bar">
-        <a href="/assessment-stereotype/create" class="btn-action">Create New Stereotype</a>
-    </div>
-
-    <!-- Catalog filter -->
-    <form method="get" action="/assessment-stereotype/list" style="margin-bottom:1em;display:flex;align-items:center;gap:0.8em;">
-        <label for="catalogFilter" style="font-weight:500;">Filter by Catalog:</label>
-        <select id="catalogFilter" name="catalogId" onchange="this.form.submit()" style="padding:0.3em 0.6em;border-radius:4px;border:1px solid #ccc;">
-            <option value="" th:selected="${selectedCatalogId == null}">All Catalogs</option>
-            <option th:each="cat : ${catalogs}"
-                    th:value="${cat.id}"
-                    th:text="${cat.name}"
-                    th:selected="${selectedCatalogId != null and selectedCatalogId == cat.id}"></option>
-        </select>
-    </form>
-
-    <div th:if="${#lists.isEmpty(stereotypes)}" class="no-results">
-        <p>No stereotypes defined yet.</p>
-        <a href="/assessment-stereotype/create">Create the first one</a>
-    </div>
-
-    <table th:if="${not #lists.isEmpty(stereotypes)}" class="table" id="stereotypesTable">
-        <thead>
-            <tr>
-                <th>Name</th>
-                <th>Description</th>
-                <th>Related Catalog</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr th:each="st : ${stereotypes}">
-                <td th:text="${st.name}"></td>
-                <td th:text="${st.description}"></td>
-                <td th:text="${st.securityCatalog != null ? st.securityCatalog.name : '—'}"></td>
-                <td>
-                    <div class="flex-row gap-sm">
-                        <a th:href="@{'/assessment-stereotype/edit'(id=${st.id})}" class="btn-edit">Edit</a>
-                        <button type="button" class="btn-danger"
-                                th:data-id="${st.id}"
-                                th:data-name="${st.name}"
-                                onclick="handleDeleteClick(event)">Delete</button>
-                    </div>
-                </td>
-            </tr>
-        </tbody>
-    </table>
-</div>
-
-<!-- Delete Confirmation Modal -->
-<div id="deleteModal" class="modal-bg">
-    <div class="modal-popup-confirmation">
-        <h3>Confirm Deletion</h3>
-        <p>Are you sure you want to delete <strong id="stereotypeName"></strong>?</p>
-        <p class="text-muted">This action cannot be undone.</p>
-        <div class="modal-btn-row">
-            <button type="button" class="btn-cancel" onclick="closeDeleteModal()">Cancel</button>
-            <button type="button" class="btn-danger" onclick="confirmDelete()">Delete</button>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{stereotypes.pageTitle}">Assessment stereotypes</h1>
+            <p class="gx-page-header__subtitle" th:text="#{stereotypes.subtitle}">Stereotypes classify assessments into predefined types.</p>
         </div>
-    </div>
-</div>
-
-<!-- Result Modal -->
-<div id="resultModal" class="modal-bg">
-    <div class="modal-popup-confirmation">
-        <h3 id="resultTitle">Success</h3>
-        <p id="resultMessage"></p>
-        <div class="modal-btn-row">
-            <button type="button" class="btn-action" onclick="document.getElementById('resultModal').style.display='none';location.reload();">Close</button>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--primary" href="/assessment-stereotype/create">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{stereotypes.action.create}">Create stereotype</span>
+            </a>
         </div>
-    </div>
-</div>
+    </header>
 
-<script>
-    let pendingDeleteId = null;
-    const csrfToken = document.querySelector('meta[name="_csrf"]').content;
-    const csrfHeader = document.querySelector('meta[name="_csrf_header"]').content;
+    <section class="gx-card" aria-labelledby="stereotypesTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="stereotypesTitle" th:text="#{stereotypes.list.title}">Stereotypes</h2>
+                <p class="gx-card__subtitle" th:text="#{stereotypes.list.subtitle}">Optionally scoped to a security catalog.</p>
+            </div>
+            <span class="gx-toolbar__meta" th:text="#{stereotypes.count(${#lists.size(stereotypes)})}"></span>
+        </div>
 
-    function handleDeleteClick(event) {
-        const btn = event.currentTarget;
-        pendingDeleteId = btn.getAttribute('data-id');
-        document.getElementById('stereotypeName').textContent = btn.getAttribute('data-name');
-        document.getElementById('deleteModal').style.display = 'flex';
-    }
+        <form class="gx-toolbar" method="get" action="/assessment-stereotype/list" role="search">
+            <div class="gx-toolbar__row">
+                <div class="gx-field">
+                    <label class="gx-label" for="catalogFilter" th:text="#{stereotypes.filter.catalog}">Catalog</label>
+                    <select class="gx-select" id="catalogFilter" name="catalogId" data-gx-autosubmit>
+                        <option value="" th:selected="${selectedCatalogId == null}" th:text="#{stereotypes.filter.allCatalogs}">All catalogs</option>
+                        <option th:each="cat : ${catalogs}" th:value="${cat.id}" th:text="${cat.name}"
+                                th:selected="${selectedCatalogId != null and selectedCatalogId == cat.id}"></option>
+                    </select>
+                </div>
+                <noscript>
+                    <button type="submit" class="gx-btn gx-btn--secondary" th:text="#{common.search}">Search</button>
+                </noscript>
+            </div>
+        </form>
 
-    function closeDeleteModal() {
-        document.getElementById('deleteModal').style.display = 'none';
-        pendingDeleteId = null;
-    }
+        <div th:if="${#lists.isEmpty(stereotypes)}" class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-tag"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{stereotypes.empty.title}">No stereotypes defined yet</h3>
+            <p th:text="#{stereotypes.empty.text}">Create a stereotype to classify assessments.</p>
+            <a class="gx-btn gx-btn--primary" href="/assessment-stereotype/create" th:text="#{stereotypes.empty.action}">Create the first stereotype</a>
+        </div>
 
-    function confirmDelete() {
-        if (!pendingDeleteId) return;
-        const idToDelete = pendingDeleteId;
-        closeDeleteModal();
-        const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
-        headers[csrfHeader] = csrfToken;
-        fetch('/assessment-stereotype/delete', {
-            method: 'POST',
-            headers: headers,
-            body: 'id=' + encodeURIComponent(idToDelete)
-        }).then(function(r) {
-            if (r.ok) {
-                document.getElementById('resultTitle').textContent = 'Deleted';
-                document.getElementById('resultMessage').textContent = 'The stereotype has been deleted.';
-            } else {
-                document.getElementById('resultTitle').textContent = 'Error';
-                document.getElementById('resultMessage').textContent = 'Could not delete stereotype.';
-            }
-            document.getElementById('resultModal').style.display = 'flex';
-        });
-    }
-</script>
+        <div th:if="${not #lists.isEmpty(stereotypes)}" class="gx-table-wrap">
+            <table class="gx-table" id="stereotypesTable" data-gx-sortable>
+                <caption class="gx-sr-only" th:text="#{stereotypes.list.title}">Stereotypes</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" data-sort="text" th:text="#{stereotypes.col.name}">Name</th>
+                        <th scope="col" data-sort="text" th:text="#{stereotypes.col.description}">Description</th>
+                        <th scope="col" data-sort="text" th:text="#{stereotypes.col.catalog}">Related catalog</th>
+                        <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="st : ${stereotypes}">
+                        <td class="gx-table__primary" th:text="${st.name}"></td>
+                        <td th:text="${st.description}"></td>
+                        <td th:text="${st.securityCatalog != null ? st.securityCatalog.name : '—'}"></td>
+                        <td class="gx-table__actions">
+                            <a class="gx-btn gx-btn--ghost gx-btn--sm" th:href="@{'/assessment-stereotype/edit'(id=${st.id})}"
+                               th:aria-label="#{stereotypes.action.editNamed(${st.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>
+                                <span th:text="#{common.edit}">Edit</span>
+                            </a>
+                            <button type="button" class="gx-btn gx-btn--danger-ghost gx-btn--sm" data-gx-delete
+                                    th:data-id="${st.id}" th:data-name="${st.name}"
+                                    th:aria-label="#{stereotypes.action.deleteNamed(${st.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                                <span th:text="#{common.delete}">Delete</span>
+                            </button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<script th:src="@{/ui/pages/assessment-stereotypes.js(v=${appVersion})}"></script>
 </body>
 </html>

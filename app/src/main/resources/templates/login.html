@@ -1,54 +1,90 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 
 <head>
-    <title>Login - Govinc</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{login.pageTitle}">Sign in</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
 
-<body>
-    <div class="login-container">
-        <div class="landing-image">
-            <img class="logo-login ci-logo-img-visible" th:if="${layoutConfig != null and layoutConfig.imageData != null and layoutConfig.imageData.length > 0}" src="/config/image-upload/preview"
-                alt="Compliance Incubator Logo" />
-            <img th:unless="${layoutConfig != null and layoutConfig.imageData != null and layoutConfig.imageData.length > 0}" src="/title.png"
-                alt="Default Compliance Incubator Logo" class="ci-logo-img-visible" />
-        </div>
-        <h2>Login</h2>
-        
-        <!-- OAuth2 Error Display -->
-        <div th:if="${errorMessage != null}" class="oauth2-error-box">
-            <h3 th:text="${errorMessage}">Error</h3>
-            <p th:text="${errorDetails}">Error details</p>
-            <div class="error-code" th:if="${param.error != null}" th:text="'Error code: ' + ${param.error[0]}"></div>
-            <div class="error-code" th:text="'Please check client secret'"></div>
-        </div>
-        
-        <form th:action="@{/login}" method="post">
-            <div th:if="${param.error != null and errorMessage == null}" class="error-message">
-                Invalid username or password.
+<body class="gx-body"
+      th:with="hasLogo=${layoutConfig != null and layoutConfig.imageData != null and layoutConfig.imageData.length > 0}">
+    <th:block th:replace="~{navigation :: standalone}"></th:block>
+    <a class="gx-skip" href="#gx-main" th:text="#{app.skipToContent}">Skip to main content</a>
+
+    <main id="gx-main" class="gx gx-auth">
+        <div class="gx-auth__card">
+            <div class="gx-auth__logo">
+                <img th:if="${hasLogo}" src="/config/image-upload/preview" data-gx-fallback="/title.png" th:alt="#{nav.logoAlt}">
+                <img th:unless="${hasLogo}" src="/title.png" th:alt="#{nav.logoAlt}">
             </div>
-            <div th:if="${param.expired != null}" class="error-message" style="background:#fff3cd;border-color:#ffc107;color:#856404;">
-                &#9201; Your session has expired. Please log in again.
+
+            <div>
+                <h1 class="gx-auth__title" th:text="#{login.title}">Sign in</h1>
+                <p class="gx-auth__subtitle" th:text="#{login.subtitle}">Use your account to continue.</p>
             </div>
-            <input type="text" name="username" placeholder="Username" required autofocus>
-            <input type="password" name="password" placeholder="Password" required>
-            <button type="submit" class="btn-submit">Login</button>
-        </form>
-        <div class="or-separator">
-            <span></span>
-            <label>OR</label>
-            <span></span>
+
+            <!-- OAuth2 / generic error -->
+            <div th:if="${errorMessage != null}" class="gx-alert gx-alert--danger" role="alert">
+                <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+                <div class="gx-alert__body">
+                    <span class="gx-alert__title" th:text="#{${'login.error.' + errorCode + '.title'}}">Error</span>
+                    <span th:if="${errorCustomDetails}" th:text="${errorDetails}">Error details</span>
+                    <span th:unless="${errorCustomDetails}" th:text="#{${'login.error.' + errorCode + '.text'}}">Error details</span>
+                    <span class="gx-hint" th:if="${param.error != null and !#strings.isEmpty(param.error[0])}"
+                          th:text="#{login.error.code(${param.error[0]})}"></span>
+                </div>
+            </div>
+
+            <form class="gx-form" th:action="@{/login}" method="post">
+                <div th:if="${param.error != null and errorMessage == null}" class="gx-alert gx-alert--danger" role="alert">
+                    <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+                    <span class="gx-alert__body" th:text="#{login.error.invalidCredentials}">Invalid username or password.</span>
+                </div>
+                <div th:if="${param.expired != null}" class="gx-alert gx-alert--warning" role="status">
+                    <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-clock"/></svg>
+                    <span class="gx-alert__body" th:text="#{login.expired}">Your session has expired. Please sign in again.</span>
+                </div>
+
+                <div class="gx-field">
+                    <label class="gx-label" for="username" th:text="#{login.username}">Username</label>
+                    <input class="gx-input" type="text" id="username" name="username" required autofocus
+                           autocomplete="username" autocapitalize="none" spellcheck="false">
+                </div>
+                <div class="gx-field">
+                    <label class="gx-label" for="password" th:text="#{login.password}">Password</label>
+                    <input class="gx-input" type="password" id="password" name="password" required
+                           autocomplete="current-password">
+                </div>
+                <button type="submit" class="gx-btn gx-btn--primary gx-btn--lg gx-btn--block" th:text="#{login.submit}">Sign in</button>
+            </form>
+
+            <th:block th:if="${hasOAuth2Providers}">
+                <div class="gx-auth__divider" th:text="#{login.or}">or</div>
+                <div class="gx-form">
+                    <a th:if="${oauthProviders['keycloak']}" class="gx-btn gx-btn--secondary gx-btn--block"
+                       href="/oauth2/authorization/keycloak">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-key"/></svg>
+                        <span th:text="#{login.sso.keycloak}">Sign in with Keycloak</span>
+                    </a>
+                    <a th:if="${oauthProviders['azure']}" class="gx-btn gx-btn--secondary gx-btn--block"
+                       href="/oauth2/authorization/azure">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-shield"/></svg>
+                        <span th:text="#{login.sso.azure}">Sign in with Azure</span>
+                    </a>
+                </div>
+            </th:block>
+
+            <nav class="gx-auth__lang" th:aria-label="#{nav.language}">
+                <div class="gx-langpicker">
+                    <a th:each="lang : ${@i18n.languages()}" th:href="'?lang=' + ${lang.code}"
+                       th:lang="${lang.code}" th:aria-current="${lang.active} ? 'true'" th:text="${lang.nativeName}"></a>
+                </div>
+            </nav>
         </div>
-        <button class="oauth-btn oauth-keycloak" th:disabled="${!oauthProviders['keycloak']}"
-            th:onclick="${oauthProviders['keycloak']} ? 'window.location=\'/oauth2/authorization/keycloak\'' : 'return false;'"
-            type="button">Login with Keycloak</button>
-        <button class="oauth-btn oauth-azure" th:disabled="${!oauthProviders['azure']}"
-            th:onclick="${oauthProviders['azure']} ? 'window.location=\'/oauth2/authorization/azure\'' : 'return false;'"
-            type="button">Login with Azure</button>
-        
- 
-    </div>
+    </main>
 </body>
 
 </html>

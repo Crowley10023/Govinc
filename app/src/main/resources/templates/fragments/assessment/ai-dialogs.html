@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  AI dialogs: assessment wizard (static/assessment-wizard.js) and answering guide (static/assessment-details.js).
+  The wizard/guide content is rendered client-side into the containers below; every string comes from GX.t().
+-->
+<th:block th:fragment="aiDialogs"
+          th:with="feedbackEnabled=${assessment.securityCatalog != null and assessment.securityCatalog.qualifiedFeedbackEnabled}">
+
+    <!-- Assessment wizard -->
+    <dialog id="wizard-dialog" class="gx gx-modal gx-modal--wizard" aria-labelledby="wizard-title" data-gx-modal-static>
+        <div class="gx-overlay" id="wizard-loading-overlay" role="status" aria-live="polite">
+            <span class="gx-spinner" aria-hidden="true"></span>
+            <span id="wizard-loading-label" th:text="#{common.loading}">Loading…</span>
+        </div>
+
+        <header class="gx-wizard__head">
+            <div class="gx-wizard__titlebar">
+                <h2 class="gx-modal__title gx-wizard__title" id="wizard-title">
+                    <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-sparkles"/></svg>
+                    <span th:text="#{assessmentWizard.title}">Assessment wizard</span>
+                </h2>
+                <button type="button" class="gx-iconbtn" data-gx-wizard="close" th:aria-label="#{assessmentWizard.exit}">
+                    <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+                </button>
+            </div>
+            <div class="gx-wizard__meta">
+                <div class="gx-field" th:if="${feedbackEnabled}">
+                    <label class="gx-label" for="wizard-feedback-filter" th:text="#{assessmentWizard.feedbackFilter}">Qualified feedback</label>
+                    <select id="wizard-feedback-filter" class="gx-select">
+                        <th:block th:replace="~{fragments/assessment/qualified-feedback :: filterOptions}"></th:block>
+                    </select>
+                </div>
+                <p class="gx-wizard__progress" role="status" aria-live="polite">
+                    <span id="wizard-progress-control" th:text="#{assessmentWizard.progress.control(1, 0)}">Control 1 of 0</span>
+                    <span id="wizard-progress-answered" th:text="#{assessmentWizard.progress.answered(0)}">0 answered</span>
+                    <span id="wizard-progress-pct">0%</span>
+                </p>
+            </div>
+            <div class="gx-progress">
+                <span class="gx-progress__track"><span class="gx-progress__bar" id="wizard-progress-bar-fill" style="width:0%"></span></span>
+            </div>
+            <div class="gx-wizard__minimap" id="wizard-minimap" role="group" th:aria-label="#{assessmentWizard.minimap}"></div>
+        </header>
+
+        <div class="gx-wizard__body" id="wizard-content-scroll">
+            <div class="gx-wizard__cols">
+                <div class="gx-wizard__left">
+                    <div id="wizard-control-info" class="gx-wizard__control"></div>
+                    <section class="gx-wizard__answers">
+                        <h3 class="gx-wizard__label" th:text="#{assessmentWizard.selectMaturity}">Select maturity level</h3>
+                        <div id="wizard-answer-cards" class="gx-wizard__cards"></div>
+                    </section>
+                    <div id="wizard-comment-area" class="gx-wizard__comment"></div>
+                </div>
+                <aside class="gx-wizard__right">
+                    <div id="wizard-ai-guide" class="gx-wizard__guide"></div>
+                </aside>
+            </div>
+        </div>
+
+        <footer class="gx-modal__foot gx-wizard__foot">
+            <button type="button" class="gx-btn gx-btn--secondary gx-wizard__exit" data-gx-wizard="close">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-x"/></svg>
+                <span th:text="#{assessmentWizard.exit}">Exit wizard</span>
+            </button>
+            <div class="gx-wizard__nav">
+                <button type="button" id="wizard-prev-btn" class="gx-btn gx-btn--secondary" data-gx-wizard="prev" disabled>
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-arrow-left"/></svg>
+                    <span th:text="#{assessmentWizard.previous}">Previous</span>
+                </button>
+                <button type="button" id="wizard-skip-btn" class="gx-btn gx-btn--ghost" data-gx-wizard="skip" th:text="#{assessmentWizard.skip}">Skip</button>
+                <button type="button" id="wizard-next-btn" class="gx-btn gx-btn--primary" data-gx-wizard="next">
+                    <span id="wizard-next-label" th:text="#{common.next}">Next</span>
+                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-arrow-right"/></svg>
+                </button>
+            </div>
+        </footer>
+    </dialog>
+
+    <!-- Answering guide for a single control -->
+    <dialog id="answering-guide-dialog" class="gx gx-modal gx-modal--guide" aria-labelledby="answering-guide-title" data-gx-modal-static>
+        <div class="gx-overlay" id="answering-guide-overlay" role="status" aria-live="polite">
+            <span class="gx-spinner" aria-hidden="true"></span>
+            <span id="answering-guide-overlay-label" th:text="#{assessmentDetails.guide.generatingQuestions}">Generating questions…</span>
+        </div>
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="answering-guide-title">
+                <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-sparkles"/></svg>
+                <span th:text="#{assessmentDetails.guide.title}">Answering guide</span>
+            </h2>
+            <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+        </div>
+        <div class="gx-guide__body">
+            <div class="gx-guide__main">
+                <div id="answering-guide-control-name" class="gx-guide__control"></div>
+                <div id="answering-guide-questions" class="gx-guide__questions"></div>
+            </div>
+            <aside class="gx-guide__side">
+                <h3 class="gx-guide__sidetitle" th:text="#{assessmentDetails.guide.maturityAnswers}">Maturity answers</h3>
+                <div id="guide-maturity-answers-list" class="gx-guide__answers"></div>
+            </aside>
+        </div>
+        <div class="gx-modal__foot">
+            <button type="button" id="answering-guide-close-btn" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.close}">Close</button>
+        </div>
+    </dialog>
+</th:block>
+</body>
+</html>

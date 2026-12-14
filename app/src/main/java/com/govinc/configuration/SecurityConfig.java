@@ -59,10 +59,10 @@ public class SecurityConfig {
             "/assessment-direct/*/answer",
             "/assessment-direct/*/control/*/comment",
             "/assessment-direct/*/finalize",
-            // Public AI guide endpoints for assessment-direct
-            "/assessment-direct/guide/questions",
-            "/assessment-direct/guide/answer",
-            "/assessment-direct/guide/summary",
+            // AI guide endpoints for assessment-direct (token in the path, validated in the controller)
+            "/assessment-direct/*/guide/questions",
+            "/assessment-direct/*/guide/answer",
+            "/assessment-direct/*/guide/summary",
 
             // External integration API (authenticated with API key header)
             "/public-api/**",
@@ -72,8 +72,9 @@ public class SecurityConfig {
             "/favicon.ico",
             "/title.png",
             "/theme-css",
-            "/style.css",
-            "/general.css",
+            "/ui/**",
+            // Chart.js (library file only) for the read-only CIA radar chart of the direct view (CR-008 point 3)
+            "/webjars/chart.js/**",
             "/config/image-upload/preview",
 
             // Login and OAuth endpoints must be reachable without prior authentication
@@ -93,9 +94,9 @@ public class SecurityConfig {
             "/assessment-direct/*/answer",
             "/assessment-direct/*/control/*/comment",
             "/assessment-direct/*/finalize",
-            "/assessment-direct/guide/questions",
-            "/assessment-direct/guide/answer",
-            "/assessment-direct/guide/summary",
+            "/assessment-direct/*/guide/questions",
+            "/assessment-direct/*/guide/answer",
+            "/assessment-direct/*/guide/summary",
             // Session keepalive is a pure ping (no state change) so CSRF is not needed
             "/session/keepalive"
     };
@@ -154,6 +155,9 @@ public class SecurityConfig {
                     // Read-only maturity model catalog needed to render the simple view's model dropdown.
                     "/maturitymodel/api/all"
                 ).authenticated()
+                // Task status change on the landing page (CR-008): every logged-in user reaches it; the controller
+                // allows only the assigned user of the task and users with the governance right.
+                .requestMatchers("/api/tasks/**").authenticated()
                 // Corp-dir lookup used from assessment-details e-mail flow.
                 // Keep narrow scope: allow only this endpoint for assessor role.
                 .requestMatchers("/users/api/find-by-email").hasAnyRole("ADMIN", "INFORMATION_SECURITY_MANAGER", "ASSESSOR")
@@ -176,7 +180,15 @@ public class SecurityConfig {
                     "/orgunits/**",
                     "/users/**",
                     "/statistics/**",
-                    "/governance/**"
+                    "/api/dashboard/**",
+                    "/governance/**",
+                    "/api/process-definitions/**",
+                    "/api/process-runs/**",
+                    "/api/process-lookups/**",
+                    "/security-process/**",
+                    "/security-process",
+                    "/macros/**",
+                    "/macros"
                 ).hasAnyRole("ADMIN", "INFORMATION_SECURITY_MANAGER")
                 // All other requests require authentication; fine-grained checks are performed in controllers
                 .anyRequest().authenticated())

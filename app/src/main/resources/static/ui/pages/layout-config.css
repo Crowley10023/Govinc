@@ -1,0 +1,37 @@
+/* layout-config.css - brand preview, colour grids and font picker for /config/layout */
+.lc-saved { margin-bottom: var(--gx-space-5); }
+
+.lc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--gx-space-4) var(--gx-space-5); }
+.lc-grid--brand { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.lc-color { padding: 3px 4px; cursor: pointer; }
+.lc-contrast:empty { display: none; }
+.lc-contrast.gx-alert { padding: var(--gx-space-2) var(--gx-space-3); font-size: var(--gx-fs-sm); }
+
+.lc-preview {
+    /* The preview is a fixed light sample of the configured colours (independent of the active theme) */
+    --lc-brand: var(--primary-blue, #2274A5);
+    --lc-brand-dark: var(--primary-blue-dark, #164666);
+    --lc-accent: var(--accent-orange, #FF9505);
+    border: 1px solid var(--gx-border);
+    border-radius: var(--gx-radius-md);
+    overflow: hidden;
+    background: #fff;
+    color: #101828;
+    font-family: var(--lc-font, inherit);
+}
+.lc-preview__bar { padding: 10px var(--gx-space-4); color: #fff; font-weight: var(--gx-fw-semibold); background: linear-gradient(90deg, var(--lc-brand-dark), var(--lc-brand)); }
+.lc-preview__body { display: grid; gap: var(--gx-space-3); padding: var(--gx-space-4); }
+.lc-preview__heading { font-size: var(--gx-fs-xl); font-weight: var(--gx-fw-bold); color: var(--lc-brand-dark); }
+.lc-preview__link { color: color-mix(in srgb, var(--lc-brand) 78%, #000); text-decoration: underline; font-weight: var(--gx-fw-semibold); }
+.lc-preview__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gx-space-3); }
+.lc-preview__btn { display: inline-flex; align-items: center; height: 34px; padding: 0 var(--gx-space-4); border-radius: var(--gx-radius-sm); background: color-mix(in srgb, var(--lc-brand) 85%, #000); color: #fff; font-weight: var(--gx-fw-semibold); }
+.lc-preview__accent { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: var(--gx-radius-pill); background: color-mix(in srgb, var(--lc-accent) 65%, #000); color: #fff; font-size: var(--gx-fs-sm); font-weight: var(--gx-fw-semibold); text-shadow: none; }
+
+.lc-fonts { display: grid; gap: var(--gx-space-2); }
+.lc-font-option { display: grid; gap: 2px; width: 100%; padding: var(--gx-space-2) var(--gx-space-3); text-align: left; border: 1px solid var(--gx-border); border-radius: var(--gx-radius-sm); background: var(--gx-surface); }
+.lc-font-option:hover { background: var(--gx-surface-hover); }
+.lc-font-option[aria-pressed="true"] { border-color: var(--gx-brand); background: var(--gx-brand-soft); }
+.lc-font-option__name { font-size: var(--gx-fs-sm); font-weight: var(--gx-fw-semibold); color: var(--gx-text-2); }
+.lc-font-option__sample { font-size: var(--gx-fs-lg); }
+.lc-font-preview { display: grid; gap: 4px; padding: var(--gx-space-3); border-radius: var(--gx-radius-md); background: var(--gx-surface-2); }
+.lc-font-preview__text { font-size: var(--gx-fs-xl); overflow-wrap: anywhere; }

@@ -1,33 +1,34 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <title>Not Authorized - Govinc</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{notAuthorized.pageTitle}">Access denied</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
-    </head>
-<body>
-    <div th:replace="~{navigation :: mainNav}"></div>
-    <div class="not-authorized-container">
-        <div class="not-authorized-icon">⛔</div>
-        <h1 class="page-title">Access Denied</h1>
-        <p>You do not have the necessary permissions to access this page or perform this action.</p>
+</head>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
 
-        <div class="authorization-details">
-            <h3>Why am I seeing this?</h3>
-            <p th:text="${message != null ? message : 'Your user account does not have the required permissions for this resource.'}"></p>
-            
-            <div th:if="${requiredRole != null}">
-                <p class="required-perm"><strong>Required permission:</strong> <code th:text="${requiredRole}"></code></p>
+<main id="gx-main" class="gx gx-page">
+    <section class="gx-card">
+        <div class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-shield"/></svg></span>
+            <h1 class="gx-empty__title" th:text="#{notAuthorized.title}">Access denied</h1>
+            <p th:text="#{notAuthorized.text}">You do not have the necessary permissions to access this page or perform this action.</p>
+            <p class="gx-hint" th:text="#{notAuthorized.why}">Why am I seeing this?</p>
+            <p th:text="${!#strings.isEmpty(message) ? message : #messages.msg('notAuthorized.reason.default')}">Reason</p>
+            <p th:if="${requiredRole != null}" class="gx-hint">
+                <span th:text="#{notAuthorized.requiredPermission}">Required permission:</span>
+                <code class="gx-code" th:text="${requiredRole}"></code>
+            </p>
+            <div class="gx-page-header__actions">
+                <button type="button" class="gx-btn gx-btn--secondary" onclick="history.back()" th:text="#{common.goBack}">Go back</button>
+                <a class="gx-btn gx-btn--primary" href="/" th:text="#{common.goHome}">Go to home</a>
             </div>
+            <span class="gx-badge gx-badge--neutral gx-badge--plain" th:text="#{notAuthorized.statusCode}">403 - Forbidden</span>
         </div>
-
-        <div class="form-actions" style="justify-content:center;">
-            <a href="/" class="btn-action">Go to Home</a>
-            <button type="button" class="btn-cancel" onclick="history.back()">Go Back</button>
-        </div>
-
-        <div class="status-code">
-            <strong>403 - Forbidden</strong>
-        </div>
-    </div>
+    </section>
+</main>
 </body>
 </html>

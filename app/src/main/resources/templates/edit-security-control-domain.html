@@ -1,29 +1,49 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title>Edit Security Control Domain</title>
     <meta charset="UTF-8">
-    <th:block th:replace="~{navigation :: navHead}"></th:block></head>
-<body>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="${domain.id != null} ? #{securityDomains.edit.title} : #{securityDomains.create.title}">Security control domain</title>
+    <th:block th:replace="~{navigation :: navHead}"></th:block>
+</head>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title" th:text="${domain.id != null} ? 'Edit Security Control Domain' : 'Create Security Control Domain'"></h1>
-    <form th:action="@{/security-control-domain/edit}" th:object="${domain}" method="post">
+
+<main id="gx-main" class="gx gx-page gx-form-page">
+    <header class="gx-page-header">
+        <div>
+            <nav th:aria-label="#{common.breadcrumb}">
+                <ol class="gx-breadcrumb">
+                    <li><a href="/security-control-domain/list" th:text="#{securityDomains.pageTitle}">Security control domains</a></li>
+                    <li aria-current="page" th:text="${domain.id != null} ? #{securityDomains.edit.title} : #{securityDomains.create.title}">Security control domain</li>
+                </ol>
+            </nav>
+            <h1 class="gx-page-header__title" th:text="${domain.id != null} ? #{securityDomains.edit.title} : #{securityDomains.create.title}">Security control domain</h1>
+            <p class="gx-page-header__subtitle" th:text="#{securityDomains.edit.subtitle}">Give the domain a name and an optional description.</p>
+        </div>
+    </header>
+
+    <section class="gx-card gx-card--narrow">
+        <form class="gx-form gx-card__body gx-card__body--pad" th:action="@{/security-control-domain/edit}" th:object="${domain}" method="post">
             <input type="hidden" th:field="*{id}" />
-            <div class="form-group">
-                <label for="name">Name</label>
-                <input type="text" th:field="*{name}" id="name" required />
+
+            <div class="gx-field">
+                <label class="gx-label" for="name"><span th:text="#{securityDomains.field.name}">Name</span><span class="gx-required" aria-hidden="true">*</span></label>
+                <input class="gx-input" type="text" th:field="*{name}" id="name" required />
             </div>
-            <div class="form-group">
-                <label for="description">Description</label>
-                <textarea th:field="*{description}" id="description"></textarea>
+
+            <div class="gx-field">
+                <label class="gx-label" for="description" th:text="#{securityDomains.field.description}">Description</label>
+                <textarea class="gx-textarea" th:field="*{description}" id="description" rows="4"></textarea>
             </div>
-            <div class="form-actions">
-                <button type="submit" class="btn-submit">Save</button>
-                <a th:href="@{/security-control-domain/list}" class="btn-cancel">Cancel</a>
+
+            <div class="gx-form-actions">
+                <a th:href="@{/security-control-domain/list}" class="gx-btn gx-btn--secondary" th:text="#{common.cancel}">Cancel</a>
+                <button type="submit" class="gx-btn gx-btn--primary" th:text="#{common.save}">Save</button>
             </div>
         </form>
-</div>
+    </section>
+</main>
 </body>
 </html>

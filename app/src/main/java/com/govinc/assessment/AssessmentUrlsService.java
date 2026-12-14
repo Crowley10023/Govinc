@@ -20,6 +20,9 @@ public class AssessmentUrlsService {
     @Autowired
     private AssessmentRepository assessmentRepository;
 
+    @Autowired
+    private com.govinc.i18n.Messages msg;
+
     private static final int OBFUSCATED_LENGTH = 100;
     private static final String URL_CHARS = "123456789";
     private static final SecureRandom random = new SecureRandom();
@@ -36,9 +39,15 @@ public class AssessmentUrlsService {
      */
     @Transactional
     public AssessmentUrls createOrReplaceUrl(Long assessmentId) {
+        return createOrReplaceUrl(assessmentId, null);
+    }
+
+    /** As {@link #createOrReplaceUrl(Long)}; {@code lifetimeDays} (null = configured default) sets the expiry. */
+    @Transactional
+    public AssessmentUrls createOrReplaceUrl(Long assessmentId, Integer lifetimeDays) {
         // Verify assessment exists before the delete
         if (!assessmentRepository.existsById(assessmentId)) {
-            throw new IllegalArgumentException("Assessment not found");
+            throw new IllegalArgumentException(msg.getOrDefault("srv.assessment.notFound", "Assessment not found"));
         }
 
         // Bulk DELETE — executes immediately, bypassing Hibernate's insert-before-delete
@@ -47,7 +56,7 @@ public class AssessmentUrlsService {
 
         // Re-fetch after cache clear (clearAutomatically = true on deleteByAssessmentId)
         Assessment assessment = assessmentRepository.findById(assessmentId)
-                .orElseThrow(() -> new IllegalArgumentException("Assessment not found"));
+                .orElseThrow(() -> new IllegalArgumentException(msg.getOrDefault("srv.assessment.notFound", "Assessment not found")));
 
         // Generate obfuscated string
         String obfuscated = generateObfuscatedUrl();
@@ -56,7 +65,8 @@ public class AssessmentUrlsService {
         newUrl.setAssessment(assessment);
         assessment.setAssessmentUrls(newUrl);
         // Set the absolute expiration date on the assessment entity
-        assessment.setUrlExpirationDate(LocalDate.now().plusDays(generalConfigService.getAssessmentUrlLifetimeDays()));
+        assessment.setUrlExpirationDate(LocalDate.now().plusDays(
+                lifetimeDays != null ? lifetimeDays : generalConfigService.getAssessmentUrlLifetimeDays()));
         // Only save the parent (Assessment); CascadeType.ALL on assessmentUrls will persist the child as well
         assessmentRepository.save(assessment);
         // Do NOT save newUrl directly to prevent duplicate entries

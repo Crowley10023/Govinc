@@ -1,0 +1,2 @@
+/* compliance-view.css - details dialog of /compliance/view (total row: .gx-table tfoot in gx.css) */
+.gx-compliance-section { display: grid; gap: var(--gx-space-3); }

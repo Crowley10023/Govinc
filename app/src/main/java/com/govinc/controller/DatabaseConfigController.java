@@ -33,6 +33,14 @@ public class DatabaseConfigController {
     private final BackupExtractService backupExtractService;
     private final DatabaseBackupJobService databaseBackupJobService;
 
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
+
+    private String t(String key, String fallback, Object... args) {
+        return messages != null ? messages.getOrDefault(key, fallback, args)
+                : (args.length == 0 ? fallback : java.text.MessageFormat.format(fallback, args));
+    }
+
     @Autowired
     public DatabaseConfigController(DatabaseMigrationService databaseMigrationService,
                                     BackupExtractService backupExtractService,
@@ -94,12 +102,12 @@ public class DatabaseConfigController {
             
             return ResponseEntity.ok(Map.of(
                 "success", true,
-                "message", "Migration to version " + toVersion + " completed successfully",
+                "message", t("srv.config.db.migrated", "Migration to version {0} completed successfully", toVersion),
                 "currentVersion", config.getCurrentVersion()
             ));
         } catch (Exception e) {
             return ResponseEntity.status(500).body(
-                Map.of("success", false, "error", "Migration failed: " + e.getMessage())
+                Map.of("success", false, "error", t("srv.config.db.migrationFailed", "Migration failed: {0}", e.getMessage()))
             );
         }
     }
@@ -117,7 +125,7 @@ public class DatabaseConfigController {
             ));
         } catch (Exception e) {
             return ResponseEntity.status(500).body(
-                    Map.of("success", false, "error", "Failed to list backups: " + e.getMessage())
+                    Map.of("success", false, "error", t("srv.config.db.listFailed", "Failed to list backups: {0}", e.getMessage()))
             );
         }
     }
@@ -133,7 +141,7 @@ public class DatabaseConfigController {
             return ResponseEntity.accepted().body(Map.of("success", true, "started", started));
         } catch (Exception e) {
             return ResponseEntity.status(500).body(
-                    Map.of("success", false, "error", "Could not start the database backup.")
+                    Map.of("success", false, "error", t("srv.config.db.backupStartFailed", "Could not start the database backup."))
             );
         }
     }
@@ -158,7 +166,7 @@ public class DatabaseConfigController {
             Map<String, Object> result = databaseMigrationService.importBackup(file, selectedEntities);
             return ResponseEntity.ok(Map.of(
                     "success", true,
-                    "message", "Backup imported and restored successfully",
+                    "message", t("srv.config.db.imported", "Backup imported and restored successfully"),
                     "result", result
             ));
         } catch (IllegalArgumentException e) {
@@ -167,7 +175,7 @@ public class DatabaseConfigController {
             );
         } catch (Exception e) {
             return ResponseEntity.status(500).body(
-                    Map.of("success", false, "error", "Import failed: " + e.getMessage())
+                    Map.of("success", false, "error", t("srv.config.db.importFailed", "Import failed: {0}", e.getMessage()))
             );
         }
     }
@@ -204,12 +212,12 @@ public class DatabaseConfigController {
             Map<String, Object> result = databaseMigrationService.restoreBackup(fileName);
             return ResponseEntity.ok(Map.of(
                     "success", true,
-                    "message", "Database restore completed successfully",
+                    "message", t("srv.config.db.restored", "Database restore completed successfully"),
                     "result", result
             ));
         } catch (Exception e) {
             return ResponseEntity.status(500).body(
-                    Map.of("success", false, "error", "Database restore failed: " + e.getMessage())
+                    Map.of("success", false, "error", t("srv.config.db.restoreFailed", "Database restore failed: {0}", e.getMessage()))
             );
         }
     }
@@ -235,7 +243,7 @@ public class DatabaseConfigController {
             );
         } catch (Exception e) {
             return ResponseEntity.status(500).body(
-                    Map.of("success", false, "error", "Failed to parse backup: " + e.getMessage())
+                    Map.of("success", false, "error", t("srv.config.db.parseFailed", "Failed to parse backup: {0}", e.getMessage()))
             );
         }
     }
@@ -264,7 +272,7 @@ public class DatabaseConfigController {
             );
         } catch (Exception e) {
             return ResponseEntity.status(500).body(
-                    Map.of("success", false, "error", "Failed to extract assessment: " + e.getMessage())
+                    Map.of("success", false, "error", t("srv.config.db.extractFailed", "Failed to extract assessment: {0}", e.getMessage()))
             );
         }
     }

@@ -12,6 +12,7 @@ import com.govinc.maturity.MaturityModel;
 import jakarta.persistence.*;
 
 @Entity
+@EntityListeners(com.govinc.translation.ContentSourceListener.class)
 @Table(name = "security_catalogs")
 public class SecurityCatalog {
     @Id
@@ -30,10 +31,32 @@ public class SecurityCatalog {
     @Column(length = 100000)
     private String reportInstructions;
 
+    /** CR-007 point 3: instruction of the AI summaries for this catalog; blank = built-in prompt. */
+    // Large length maps to a TEXT type; varchar(4000) overflows MariaDB's row size limit on this table.
+    // AiSummaryPrompts.MAX_LENGTH is enforced by validation.
+    @Column(length = 100000)
+    private String aiSummaryPrompt;
+
     @Column(nullable = false)
     private boolean versionManaged = false;
 
     private Boolean qualifiedFeedbackEnabled = false;
+
+    /** CR-008 point 3: assessments of this catalog carry CIA protection needs (null = off, so existing rows need no migration). */
+    private Boolean ciaEnabled = false;
+
+    /** CR-008 point 5: language the catalog content is written in (en, de, ...); null = not set, so nothing is translated. */
+    @Column(length = 10)
+    private String sourceLanguage;
+
+    /** CR-008 point 5: content languages added for this catalog (comma separated); they are kept up to date automatically. */
+    @Column(length = 60)
+    private String translationLanguages;
+
+    /** CR-008 point 5: optional term list for the translation of this catalog (see TranslationGlossary). */
+    // Large length maps to a TEXT type (see aiSummaryPrompt above)
+    @Column(length = 100000)
+    private String translationGlossary;
 
     @Column(length = 10000)
     private String wizardControlOrder;
@@ -91,6 +114,12 @@ public class SecurityCatalog {
     public void setReportInstructions(String reportInstructions) {
         this.reportInstructions = reportInstructions;
     }
+    public String getAiSummaryPrompt() {
+        return aiSummaryPrompt;
+    }
+    public void setAiSummaryPrompt(String aiSummaryPrompt) {
+        this.aiSummaryPrompt = aiSummaryPrompt;
+    }
     public boolean isVersionManaged() {
         return versionManaged;
     }
@@ -102,6 +131,40 @@ public class SecurityCatalog {
     }
     public void setQualifiedFeedbackEnabled(boolean enabled) {
         this.qualifiedFeedbackEnabled = enabled;
+    }
+    public boolean isCiaEnabled() {
+        return Boolean.TRUE.equals(ciaEnabled);
+    }
+    public void setCiaEnabled(boolean enabled) {
+        this.ciaEnabled = enabled;
+    }
+    public String getSourceLanguage() {
+        return sourceLanguage;
+    }
+    public void setSourceLanguage(String sourceLanguage) {
+        this.sourceLanguage = sourceLanguage == null || sourceLanguage.isBlank() ? null : sourceLanguage.strip().toLowerCase(java.util.Locale.ROOT);
+    }
+    public String getTranslationLanguages() {
+        return translationLanguages;
+    }
+    public void setTranslationLanguages(String translationLanguages) {
+        this.translationLanguages = translationLanguages == null || translationLanguages.isBlank() ? null : translationLanguages;
+    }
+    /** The content languages added for this catalog, in the order they were added. */
+    public List<String> translationLanguageList() {
+        List<String> languages = new ArrayList<>();
+        if (translationLanguages != null) {
+            for (String code : translationLanguages.split(",")) {
+                if (!code.isBlank()) languages.add(code.strip());
+            }
+        }
+        return languages;
+    }
+    public String getTranslationGlossary() {
+        return translationGlossary;
+    }
+    public void setTranslationGlossary(String translationGlossary) {
+        this.translationGlossary = translationGlossary == null || translationGlossary.isBlank() ? null : translationGlossary;
     }
     public String getWizardControlOrder() {
         return wizardControlOrder;

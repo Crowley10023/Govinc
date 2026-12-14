@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
     <meta charset="UTF-8">
-    <title>Organization Unit Saved</title>
+    <title th:text="#{orgUnits.saved.pageTitle}">Organization unit saved</title>
 </head>
 <body>
 <script th:inline="javascript">
@@ -17,6 +17,6 @@
         }
     })();
 </script>
-<p>Organization unit saved. You can close this window.</p>
+<p th:text="#{orgUnits.saved.text}">Organization unit saved. You can close this window.</p>
 </body>
 </html>

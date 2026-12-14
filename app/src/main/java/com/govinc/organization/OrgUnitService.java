@@ -14,6 +14,9 @@ public class OrgUnitService {
     @Autowired
     private AssessmentRepository assessmentRepository;
 
+    @Autowired
+    private com.govinc.i18n.Messages msg;
+
     public List<OrgUnit> getAllOrgUnits() {
         return orgUnitRepository.findAll();
     }
@@ -28,15 +31,16 @@ public class OrgUnitService {
 
     public void deleteOrgUnit(Long id) {
         OrgUnit orgUnit = orgUnitRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Organization unit not found."));
+                .orElseThrow(() -> new IllegalArgumentException(msg.getOrDefault("srv.org.unit.notFound", "Organization unit not found.")));
 
         if (orgUnit.getChildren() != null && !orgUnit.getChildren().isEmpty()) {
-            throw new IllegalStateException("Cannot delete organization unit that still has children.");
+            throw new IllegalStateException(msg.getOrDefault("srv.org.unit.hasChildren", "Cannot delete organization unit that still has children."));
         }
 
         long assignedAssessments = assessmentRepository.countByOrgUnitId(id);
         if (assignedAssessments > 0) {
-            throw new IllegalStateException("Cannot delete organization unit with assigned assessments (" + assignedAssessments + ").");
+            throw new IllegalStateException(msg.getOrDefault("srv.org.unit.hasAssessments",
+                    "Cannot delete organization unit with assigned assessments ({0}).", String.valueOf(assignedAssessments)));
         }
 
         orgUnitRepository.delete(orgUnit);

@@ -1,72 +1,86 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta charset="UTF-8">
-    <title>Org Assessments</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{osaList.page.title}">Org service assessments</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
 
-<body>
-    <div th:replace="~{navigation :: mainNav}"></div>
-    <div class="container">
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
 
-        <h1 class="page-title">Org Assessments</h1>
-        <p class="text-muted" style="margin-bottom:1.5em;">All available Org Service assessments. Click View to open the simplified assessment view.</p>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{osaList.page.title}">Org service assessments</h1>
+            <p class="gx-page-header__subtitle" th:text="#{osaList.page.subtitle}">All available org service assessments. Open one to see the simplified assessment view.</p>
+        </div>
+    </header>
 
-        <div th:if="${#lists.isEmpty(assessments)}" class="info-message">
-            No org service assessments found. Assessments are created automatically when you open an Org Service.
+    <section class="gx-card" aria-labelledby="osaListTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="osaListTitle" th:text="#{osaList.card.title}">Assessments</h2>
+                <p class="gx-card__subtitle" th:text="#{osaList.card.subtitle}">Completeness is the share of applicable controls with a maturity answer.</p>
+            </div>
+            <span class="gx-toolbar__meta" th:text="#{osaList.count(${#lists.size(assessments)})}">0 assessments</span>
         </div>
 
-        <div class="form-table-wrapper" th:unless="${#lists.isEmpty(assessments)}">
-            <table class="table">
+        <div th:if="${#lists.isEmpty(assessments)}" class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-clipboard"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{osaList.empty.title}">No org service assessments found</h3>
+            <p th:text="#{osaList.empty.text}">Assessments are created automatically when you open an org service.</p>
+            <a class="gx-btn gx-btn--secondary" th:href="@{/orgservices/list}" th:text="#{osaList.empty.action}">Go to org services</a>
+        </div>
+
+        <div th:unless="${#lists.isEmpty(assessments)}" class="gx-table-wrap">
+            <table class="gx-table" id="osaListTable" data-gx-sortable>
+                <caption class="gx-sr-only" th:text="#{osaList.card.title}">Assessments</caption>
                 <thead>
                     <tr>
-                        <th>Service Name</th>
-                        <th>Org Unit(s)</th>
-                        <th>Assessment Date</th>
-                        <th>Version</th>
-                        <th>Completeness</th>
-                        <th style="white-space:nowrap;">Actions</th>
+                        <th scope="col" data-sort="text" th:text="#{osaList.col.service}">Service name</th>
+                        <th scope="col" data-sort="text" th:text="#{osaList.col.orgUnits}">Org unit(s)</th>
+                        <th scope="col" data-sort="text" th:text="#{osaList.col.date}">Assessment date</th>
+                        <th scope="col" data-sort="number" th:text="#{osaList.col.version}">Version</th>
+                        <th scope="col" data-sort="number" th:text="#{osaList.col.completeness}">Completeness</th>
+                        <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr th:each="assessment : ${assessments}">
-                        <td th:text="${assessment.orgService.name}"></td>
+                    <tr th:each="assessment : ${assessments}"
+                        th:with="pct=${completenessMap[assessment.id] != null ? completenessMap[assessment.id] : 0}">
+                        <td class="gx-table__primary" th:text="${assessment.orgService.name}"></td>
                         <td>
-                            <span th:if="${assessment.orgService.orgUnits == null or #sets.isEmpty(assessment.orgService.orgUnits)}" class="text-muted">—</span>
-                            <span th:each="unit, iterStat : ${assessment.orgService.orgUnits}">
-                                <span th:text="${unit.name}"></span><span th:if="${!iterStat.last}">, </span>
-                            </span>
+                            <span th:if="${assessment.orgService.orgUnits == null or #sets.isEmpty(assessment.orgService.orgUnits)}" class="gx-hint">&mdash;</span>
+                            <span th:each="unit, iterStat : ${assessment.orgService.orgUnits}"><span th:text="${unit.name}"></span><span th:if="${!iterStat.last}">, </span></span>
                         </td>
-                        <td th:text="${assessment.assessmentDate}"></td>
-                        <td th:text="'v' + ${assessment.versionNumber}"></td>
-                        <td style="white-space:nowrap;">
-                            <div class="completion-bar-wrapper" style="width:8em;"
-                                 th:title="${completenessMap[assessment.id] != null ? completenessMap[assessment.id] : 0} + '% complete'">
-                                <div class="completion-bar-container">
-                                    <div class="completion-bar-fill"
-                                         th:style="'width:' + (${completenessMap[assessment.id] != null ? completenessMap[assessment.id] : 0}) + '%'">
-                                    </div>
-                                </div>
-                                <span class="completion-bar-pct"
-                                      th:text="${completenessMap[assessment.id] != null ? completenessMap[assessment.id] : 0} + '%'">
+                        <td th:attr="data-sort-value=${assessment.assessmentDate}"
+                            th:text="${#temporals.format(assessment.assessmentDate, #messages.msg('format.date'))}"></td>
+                        <td class="gx-table__num" th:attr="data-sort-value=${assessment.versionNumber}" th:text="#{osaList.version(${assessment.versionNumber})}">v1</td>
+                        <td th:attr="data-sort-value=${pct}">
+                            <div class="gx-progress">
+                                <span class="gx-progress__track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                                      th:attr="aria-valuenow=${pct}" th:aria-label="#{osaList.completeness.label(${assessment.orgService.name})}">
+                                    <span class="gx-progress__bar" th:classappend="${pct >= 100} ? 'is-done'" th:style="'width:' + ${pct} + '%'"></span>
                                 </span>
+                                <span class="gx-progress__value" th:text="${pct} + '%'">0%</span>
                             </div>
                         </td>
-                        <td style="white-space:nowrap;">
+                        <td class="gx-table__actions">
                             <a th:href="@{/orgservice-assessment/simple/{id}(id=${assessment.orgService.id})}"
-                               class="btn-action" style="text-decoration:none;font-size:0.88em;">
-                                &#128065; View
+                               class="gx-btn gx-btn--ghost gx-btn--sm"
+                               th:aria-label="#{osaList.action.viewNamed(${assessment.orgService.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-eye"/></svg>
+                                <span th:text="#{common.view}">View</span>
                             </a>
                         </td>
                     </tr>
                 </tbody>
             </table>
         </div>
-
-    </div>
+    </section>
+</main>
 </body>
-
 </html>

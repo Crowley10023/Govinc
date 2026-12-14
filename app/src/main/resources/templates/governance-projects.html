@@ -1,301 +1,174 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta name="_csrf" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:content="${_csrf.headerName}">
-    <title>Projects - Governance</title>
+    <title th:text="#{govProjects.pageTitle}">Governance projects</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/pages/governance-projects.css(v=${appVersion})}">
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title">Governance Projects</h1>
 
-    <div class="mb-2em">
-        <button type="button" class="btn-action" onclick="openCreateProjectModal()">Create Project</button>
-    </div>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{govProjects.pageTitle}">Governance projects</h1>
+            <p class="gx-page-header__subtitle" th:text="#{govProjects.subtitle}">Projects group governance tasks, for example deviation remediation or change management.</p>
+        </div>
+        <div class="gx-page-header__actions">
+            <button type="button" class="gx-btn gx-btn--primary" id="createProjectBtn">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{govProjects.action.create}">Create project</span>
+            </button>
+        </div>
+    </header>
 
-    <table class="table card" id="projectsTable">
-        <colgroup>
-            <col style="width:15%">
-                <col style="width:12rem;"> 
-            <col style="width:11%">
-            <col style="width:20%">
-            <col style="width:5%">
-            <col style="width:7%">
-            <col style="width:9%">
-            <col style="width:27%">
-        </colgroup>
-        <thead>
-            <tr>
-                <th>Name</th>
-                <th></th>
-                <th>Owner</th>
-                <th>Description</th>
-                <th>Tasks</th>
-                <th>Progress</th>
-                <th>Created</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr th:each="project : ${projects}">
-                <td>
-                    <a th:href="@{/governance/projects/{id}(id=${project.id})}" th:text="${project.name}" class="link"></a>
-                </td>
-                <td>
-                    <span class="tag-pill type-pill" th:text="${project.projectType.displayName}"></span>
-                </td>
-                <td th:text="${project.owner != null ? project.owner.name : '-'}"></td>
-                <td th:text="${project.description != null ? (#strings.length(project.description) > 80 ? #strings.substring(project.description, 0, 80) + '...' : project.description) : '-'}"></td>
-                <td th:text="${project.taskCount}"></td>
-                <td>
-                    <span th:if="${project.taskCount > 0}" th:text="${project.completedTaskCount} + '/' + ${project.taskCount}"></span>
-                    <span th:if="${project.taskCount == 0}">-</span>
-                </td>
-                <td th:text="${project.createdDate != null ? #temporals.format(project.createdDate, 'yyyy-MM-dd') : '-'}"></td>
-                <td class="nowrap">
-                    <a th:href="@{/governance/projects/{id}(id=${project.id})}" class="btn-edit btn-sm">View</a>
-                    <button type="button" class="btn-sm btn-action"
-                            th:data-id="${project.id}"
-                            th:data-name="${project.name}"
-                            th:data-description="${project.description}"
-                            th:data-owner-id="${project.owner != null ? project.owner.id : ''}"
-                            th:data-project-type="${project.projectType.name()}"
-                            th:data-track-changes="${project.trackChanges}"
-                            onclick="openEditProjectModal(this)">Edit</button>
-                    <button type="button" class="btn-danger btn-sm" th:data-id="${project.id}" onclick="deleteProject(this)">Delete</button>
-                </td>
-            </tr>
-        </tbody>
-    </table>
-    <div th:if="${projects == null or #lists.isEmpty(projects)}" class="empty-state">
-        <p>No projects found. Create a project to get started.</p>
-    </div>
-</div>
-
-<!-- Create Project Modal -->
-<div id="createProjectModal" class="modal-bg">
-    <div class="modal-popup">
-        <h3>Create Project</h3>
-        <div class="modal-form">
-            <label>Project Type</label>
-            <div class="project-type-cards">
-                <div th:each="pt : ${projectTypes}" class="project-type-card"
-                     th:data-type="${pt.name()}" onclick="selectProjectType(this, 'create')">
-                    <div class="project-type-card-name" th:text="${pt.displayName}"></div>
-                    <div class="project-type-card-desc" th:text="${pt.description}"></div>
-                </div>
+    <section class="gx-card" aria-labelledby="projectsTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="projectsTitle" th:text="#{govProjects.list.title}">Projects</h2>
             </div>
-            <input type="hidden" id="createProjectType" value="">
-            <label>Name
-                <input type="text" id="createProjectName">
-            </label>
-            <label>Description
-                <textarea id="createProjectDescription" rows="3"></textarea>
-            </label>
-            <label>Owner
-                <select id="createProjectOwner">
-                    <option value="">-- Select Owner --</option>
+            <span class="gx-toolbar__meta" th:text="#{govProjects.count(${projects != null ? #lists.size(projects) : 0})}"></span>
+        </div>
+
+        <div th:if="${projects == null or #lists.isEmpty(projects)}" class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-folder"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{govProjects.empty.title}">No projects yet</h3>
+            <p th:text="#{govProjects.empty.text}">Create a project to get started.</p>
+            <button type="button" class="gx-btn gx-btn--secondary" id="createProjectEmptyBtn" th:text="#{govProjects.action.create}">Create project</button>
+        </div>
+
+        <div th:if="${projects != null and not #lists.isEmpty(projects)}" class="gx-table-wrap">
+            <table class="gx-table" id="projectsTable" data-gx-sortable>
+                <caption class="gx-sr-only" th:text="#{govProjects.list.title}">Projects</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" data-sort="text" th:text="#{govProjects.col.name}">Name</th>
+                        <th scope="col" data-sort="text" th:text="#{govProjects.col.type}">Type</th>
+                        <th scope="col" data-sort="text" th:text="#{govProjects.col.owner}">Owner</th>
+                        <th scope="col" data-sort="text" th:text="#{govProjects.col.description}">Description</th>
+                        <th scope="col" data-sort="number" class="gx-table__num" th:text="#{govProjects.col.tasks}">Tasks</th>
+                        <th scope="col" data-sort="number" th:text="#{govProjects.col.progress}">Progress</th>
+                        <th scope="col" data-sort="text" th:text="#{govProjects.col.created}">Created</th>
+                        <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="project : ${projects}">
+                        <td class="gx-table__primary">
+                            <a th:href="@{/governance/projects/{id}(id=${project.id})}" th:text="${project.name}" class="gx-link gx-break"></a>
+                        </td>
+                        <td>
+                            <span class="gx-badge gx-badge--neutral gx-badge--plain" th:text="#{'govProjects.type.' + ${project.projectType.name()}}">Other</span>
+                        </td>
+                        <td th:text="${project.owner != null ? project.owner.name : '—'}"></td>
+                        <td class="gx-break" th:title="${project.description}"
+                            th:text="${project.description != null ? (#strings.length(project.description) > 80 ? #strings.substring(project.description, 0, 80) + '...' : project.description) : '—'}"></td>
+                        <td class="gx-table__num" th:text="${project.taskCount}"></td>
+                        <td th:data-sort-value="${project.taskCount > 0 ? project.completedTaskCount * 100 / project.taskCount : -1}">
+                            <div th:if="${project.taskCount > 0}" class="gx-progress" role="img"
+                                 th:aria-label="#{govProjects.progress.label(${project.completedTaskCount}, ${project.taskCount})}">
+                                <span class="gx-progress__track" aria-hidden="true">
+                                    <span class="gx-progress__bar" th:classappend="${project.completedTaskCount == project.taskCount} ? 'is-done'"
+                                          th:style="'width:' + ${project.completedTaskCount * 100 / project.taskCount} + '%'"></span>
+                                </span>
+                                <span class="gx-progress__value" th:text="${project.completedTaskCount} + '/' + ${project.taskCount}"></span>
+                            </div>
+                            <span th:if="${project.taskCount == 0}">—</span>
+                        </td>
+                        <td th:data-sort-value="${project.createdDate != null ? #temporals.format(project.createdDate, 'yyyy-MM-dd') : ''}"
+                            th:text="${project.createdDate != null ? #temporals.format(project.createdDate, #messages.msg('format.date')) : '—'}"></td>
+                        <td class="gx-table__actions">
+                            <a th:href="@{/governance/projects/{id}(id=${project.id})}" class="gx-btn gx-btn--ghost gx-btn--sm"
+                               th:aria-label="#{govProjects.action.viewNamed(${project.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-eye"/></svg>
+                                <span th:text="#{common.view}">View</span>
+                            </a>
+                            <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" data-gx-edit
+                                    th:data-id="${project.id}"
+                                    th:data-name="${project.name}"
+                                    th:data-description="${project.description}"
+                                    th:data-owner-id="${project.owner != null ? project.owner.id : ''}"
+                                    th:data-project-type="${project.projectType.name()}"
+                                    th:data-track-changes="${project.trackChanges}"
+                                    th:aria-label="#{govProjects.action.editNamed(${project.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>
+                                <span th:text="#{common.edit}">Edit</span>
+                            </button>
+                            <button type="button" class="gx-btn gx-btn--danger-ghost gx-btn--sm" data-gx-delete
+                                    th:data-id="${project.id}" th:data-name="${project.name}"
+                                    th:aria-label="#{govProjects.action.deleteNamed(${project.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                                <span th:text="#{common.delete}">Delete</span>
+                            </button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<!-- Create / edit project: one dialog, mode set by governance-projects.js -->
+<dialog id="projectDialog" class="gx gx-modal gx-modal--lg" aria-labelledby="projectDialogTitle"
+        th:data-title-create="#{govProjects.dialog.createTitle}" th:data-title-edit="#{govProjects.dialog.editTitle}"
+        th:data-submit-create="#{common.create}" th:data-submit-edit="#{common.save}">
+    <form id="projectForm" novalidate>
+        <div class="gx-modal__head">
+            <h2 class="gx-modal__title" id="projectDialogTitle" th:text="#{govProjects.dialog.createTitle}">Create project</h2>
+            <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+        </div>
+        <div class="gx-modal__body">
+            <input type="hidden" id="projectId">
+            <div id="projectFormError" class="gx-alert gx-alert--danger" role="alert" hidden></div>
+
+            <fieldset class="gx-gp-fieldset">
+                <legend class="gx-label" th:text="#{govProjects.field.type}">Project type</legend>
+                <div class="gx-gp-types">
+                    <label th:each="pt : ${projectTypes}" class="gx-gp-type">
+                        <input type="radio" name="projectType" th:value="${pt.name()}">
+                        <span>
+                            <span class="gx-gp-type__name" th:text="#{'govProjects.type.' + ${pt.name()}}">Other</span>
+                            <span class="gx-gp-type__desc" th:text="#{'govProjects.type.' + ${pt.name()} + '.desc'}">Free-form project.</span>
+                        </span>
+                    </label>
+                </div>
+            </fieldset>
+
+            <div class="gx-field">
+                <label class="gx-label" for="projectName"><span th:text="#{govProjects.field.name}">Name</span><span class="gx-required" aria-hidden="true">*</span></label>
+                <input type="text" id="projectName" class="gx-input" maxlength="255" required>
+            </div>
+            <div class="gx-field">
+                <label class="gx-label" for="projectDescription" th:text="#{govProjects.field.description}">Description</label>
+                <textarea id="projectDescription" class="gx-textarea" rows="3"></textarea>
+            </div>
+            <div class="gx-field">
+                <label class="gx-label" for="projectOwner" th:text="#{govProjects.field.owner}">Owner</label>
+                <select id="projectOwner" class="gx-select">
+                    <option value="" th:text="#{govProjects.field.owner.placeholder}">Select owner</option>
                     <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.name}"></option>
                 </select>
-            </label>
-            <div id="createTrackChangesRow" class="d-none">
-                <div class="track-changes-inline">
-                    <label class="checkbox-label">
-                        <input type="checkbox" id="createProjectTrackChanges">
-                        Track Changes
-                    </label>
-                    <span class="text-muted text-sm">Allows changes to Security Controls to be tracked with this project.</span>
-                </div>
+            </div>
+            <div id="projectTrackChangesRow" class="gx-field" hidden>
+                <label class="gx-check-row" for="projectTrackChanges">
+                    <input type="checkbox" id="projectTrackChanges" aria-describedby="projectTrackChangesHint">
+                    <span th:text="#{govProjects.field.trackChanges}">Track changes</span>
+                </label>
+                <span class="gx-hint" id="projectTrackChangesHint" th:text="#{govProjects.field.trackChanges.hint}">Allows changes to Security Controls to be tracked with this project.</span>
             </div>
         </div>
-        <div class="modal-btn-row">
-            <button type="button" class="btn-cancel" onclick="closeCreateProjectModal()">Cancel</button>
-            <button type="button" class="btn-action" onclick="submitCreateProject()">Create</button>
+        <div class="gx-modal__foot">
+            <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+            <button type="submit" class="gx-btn gx-btn--primary" id="projectSubmitBtn" th:text="#{common.create}">Create</button>
         </div>
-    </div>
-</div>
+    </form>
+</dialog>
 
-<!-- Edit Project Modal -->
-<div id="editProjectModal" class="modal-bg">
-    <div class="modal-popup">
-        <h3>Edit Project</h3>
-        <input type="hidden" id="editProjectId">
-        <div class="modal-form">
-            <label>Project Type</label>
-            <div class="project-type-cards">
-                <div th:each="pt : ${projectTypes}" class="project-type-card"
-                     th:data-type="${pt.name()}" onclick="selectProjectType(this, 'edit')">
-                    <div class="project-type-card-name" th:text="${pt.displayName}"></div>
-                    <div class="project-type-card-desc" th:text="${pt.description}"></div>
-                </div>
-            </div>
-            <input type="hidden" id="editProjectType" value="">
-            <label>Name
-                <input type="text" id="editProjectName">
-            </label>
-            <label>Description
-                <textarea id="editProjectDescription" rows="3"></textarea>
-            </label>
-            <label>Owner
-                <select id="editProjectOwner">
-                    <option value="">-- Select Owner --</option>
-                    <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.name}"></option>
-                </select>
-            </label>
-            <div id="editTrackChangesRow" class="d-none">
-                <div class="track-changes-inline">
-                    <label class="checkbox-label">
-                        <input type="checkbox" id="editProjectTrackChanges">
-                        Track Changes
-                    </label>
-                    <span class="text-muted text-sm">Allows changes to Security Controls to be tracked with this project.</span>
-                </div>
-            </div>
-        </div>
-        <div class="modal-btn-row">
-            <button type="button" class="btn-cancel" onclick="closeEditProjectModal()">Cancel</button>
-            <button type="button" class="btn-action" onclick="submitEditProject()">Save</button>
-        </div>
-    </div>
-</div>
-
-<script>
-    var csrfToken = document.querySelector('meta[name="_csrf"]').content;
-    var csrfHeader = document.querySelector('meta[name="_csrf_header"]').content;
-
-    function selectProjectType(card, mode) {
-        var parent = card.closest('.project-type-cards');
-        parent.querySelectorAll('.project-type-card').forEach(function(c) { c.classList.remove('selected'); });
-        card.classList.add('selected');
-        var type = card.getAttribute('data-type');
-        document.getElementById(mode + 'ProjectType').value = type;
-        updateProjectTypeFields(mode, type);
-    }
-
-    function updateProjectTypeFields(mode, type) {
-        var trackRow = document.getElementById(mode + 'TrackChangesRow');
-        if (type === 'CHANGE_MANAGEMENT') {
-            trackRow.classList.remove('d-none');
-        } else {
-            trackRow.classList.add('d-none');
-            document.getElementById(mode + 'ProjectTrackChanges').checked = false;
-        }
-    }
-
-    function openCreateProjectModal() {
-        document.getElementById('createProjectName').value = '';
-        document.getElementById('createProjectDescription').value = '';
-        document.getElementById('createProjectOwner').value = '';
-        document.getElementById('createProjectTrackChanges').checked = false;
-        document.getElementById('createProjectType').value = 'OTHER';
-        document.querySelectorAll('#createProjectModal .project-type-card').forEach(function(c) {
-            c.classList.toggle('selected', c.getAttribute('data-type') === 'OTHER');
-        });
-        document.getElementById('createTrackChangesRow').classList.add('d-none');
-        document.getElementById('createProjectModal').style.display = 'flex';
-    }
-    function closeCreateProjectModal() {
-        document.getElementById('createProjectModal').style.display = 'none';
-    }
-
-    function submitCreateProject() {
-        var name = document.getElementById('createProjectName').value.trim();
-        var projectType = document.getElementById('createProjectType').value;
-        if (!projectType) { alert('Please select a project type'); return; }
-        if (!name) { alert('Name is required'); return; }
-
-        var payload = {
-            name: name,
-            description: document.getElementById('createProjectDescription').value.trim() || null,
-            ownerId: document.getElementById('createProjectOwner').value || null,
-            projectType: projectType,
-            trackChanges: document.getElementById('createProjectTrackChanges').checked
-        };
-
-        var headers = { 'Content-Type': 'application/json' };
-        headers[csrfHeader] = csrfToken;
-
-        fetch('/governance/projects/create', {
-            method: 'POST', headers: headers,
-            body: JSON.stringify(payload)
-        }).then(function(r) {
-            if (r.ok) { window.location.reload(); }
-            else { alert('Failed to create project'); }
-        });
-    }
-
-    function openEditProjectModal(btn) {
-        document.getElementById('editProjectId').value = btn.getAttribute('data-id');
-        document.getElementById('editProjectName').value = btn.getAttribute('data-name') || '';
-        document.getElementById('editProjectDescription').value = btn.getAttribute('data-description') || '';
-        document.getElementById('editProjectOwner').value = btn.getAttribute('data-owner-id') || '';
-        var projectType = btn.getAttribute('data-project-type') || 'OTHER';
-        document.getElementById('editProjectType').value = projectType;
-        document.getElementById('editProjectTrackChanges').checked = btn.getAttribute('data-track-changes') === 'true';
-        // Highlight the selected type card
-        document.querySelectorAll('#editProjectModal .project-type-card').forEach(function(c) {
-            c.classList.toggle('selected', c.getAttribute('data-type') === projectType);
-        });
-        updateProjectTypeFields('edit', projectType);
-        document.getElementById('editProjectModal').style.display = 'flex';
-    }
-    function closeEditProjectModal() {
-        document.getElementById('editProjectModal').style.display = 'none';
-    }
-
-    function submitEditProject() {
-        var id = document.getElementById('editProjectId').value;
-        var name = document.getElementById('editProjectName').value.trim();
-        var projectType = document.getElementById('editProjectType').value;
-        if (!projectType) { alert('Please select a project type'); return; }
-        if (!name) { alert('Name is required'); return; }
-
-        var payload = {
-            name: name,
-            description: document.getElementById('editProjectDescription').value.trim() || null,
-            ownerId: document.getElementById('editProjectOwner').value || null,
-            projectType: projectType,
-            trackChanges: document.getElementById('editProjectTrackChanges').checked
-        };
-
-        var headers = { 'Content-Type': 'application/json' };
-        headers[csrfHeader] = csrfToken;
-
-        fetch('/governance/projects/' + id, {
-            method: 'PUT', headers: headers,
-            body: JSON.stringify(payload)
-        }).then(function(r) {
-            if (r.ok) { window.location.reload(); }
-            else { alert('Failed to update project'); }
-        });
-    }
-
-    function deleteProject(btn) {
-        if (!confirm('Delete this project? Tasks linked to it will be unlinked.')) return;
-        var id = btn.getAttribute('data-id');
-        var headers = {};
-        headers[csrfHeader] = csrfToken;
-        fetch('/governance/projects/' + id, {
-            method: 'DELETE', headers: headers
-        }).then(function(r) {
-            if (r.ok) { window.location.reload(); }
-            else { alert('Failed to delete project'); }
-        });
-    }
-
-    // Close modals on backdrop click or Escape
-    document.querySelectorAll('.modal-bg').forEach(function(modal) {
-        modal.addEventListener('click', function(e) { if (e.target === this) this.style.display = 'none'; });
-    });
-    document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape') {
-            document.querySelectorAll('.modal-bg').forEach(function(m) { m.style.display = 'none'; });
-        }
-    });
-</script>
+<script th:src="@{/ui/pages/governance-projects.js(v=${appVersion})}"></script>
 </body>
 </html>

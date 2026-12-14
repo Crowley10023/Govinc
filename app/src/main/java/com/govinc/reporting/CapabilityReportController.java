@@ -39,12 +39,20 @@ public class CapabilityReportController {
     @Autowired
     private AuthorizationService authorizationService;
 
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
+
+    private String t(String key, String fallback, Object... args) {
+        return messages != null ? messages.getOrDefault(key, fallback, args)
+                : (args.length == 0 ? fallback : java.text.MessageFormat.format(fallback, args));
+    }
+
     // ─── List ────────────────────────────────────────────────────────────────
 
     @GetMapping("/list")
     public String list(Model model) {
         if (!authorizationService.canAccessCompliance()) {
-            throw new UnauthorizedException("You do not have permission to view capability reports.");
+            throw new UnauthorizedException(t("srv.reporting.capability.noPermissionView", "You do not have permission to view capability reports."));
         }
         model.addAttribute("reports", service.findAll());
         return "capability-reports";
@@ -55,7 +63,7 @@ public class CapabilityReportController {
     @GetMapping("/create")
     public String createForm(Model model) {
         if (!authorizationService.canAccessCompliance()) {
-            throw new UnauthorizedException("You do not have permission to create capability reports.");
+            throw new UnauthorizedException(t("srv.reporting.capability.noPermissionCreate", "You do not have permission to create capability reports."));
         }
         populateFormModel(model, new CapabilityReport());
         return "edit-capability-report";
@@ -64,7 +72,7 @@ public class CapabilityReportController {
     @GetMapping("/edit")
     public String editForm(@RequestParam Long id, Model model) {
         if (!authorizationService.canAccessCompliance()) {
-            throw new UnauthorizedException("You do not have permission to edit capability reports.");
+            throw new UnauthorizedException(t("srv.reporting.capability.noPermissionEdit", "You do not have permission to edit capability reports."));
         }
         CapabilityReport report = service.findById(id).orElse(new CapabilityReport());
         populateFormModel(model, report);
@@ -79,7 +87,7 @@ public class CapabilityReportController {
             @RequestParam(value = "maturityModelId", required = false) Long maturityModelId,
             @RequestParam(value = "capabilityIds", required = false) List<Long> capabilityIds) {
         if (!authorizationService.canAccessCompliance()) {
-            throw new UnauthorizedException("You do not have permission to save capability reports.");
+            throw new UnauthorizedException(t("srv.reporting.capability.noPermissionSave", "You do not have permission to save capability reports."));
         }
 
         report.setSecurityCatalog(catalogId != null
@@ -105,19 +113,22 @@ public class CapabilityReportController {
     @ResponseBody
     public String delete(@RequestParam(required = false) Long id) {
         if (!authorizationService.canAccessCompliance()) {
-            return JsonResponseUtil.buildErrorResponse("Forbidden", "You do not have permission to delete capability reports.");
+            return JsonResponseUtil.buildErrorResponse(t("srv.reporting.capability.forbiddenTitle", "Forbidden"),
+                    t("srv.reporting.capability.noPermissionDelete", "You do not have permission to delete capability reports."));
         }
         if (id == null) {
-            return JsonResponseUtil.buildErrorResponse("Invalid ID", "The provided report ID is invalid.");
+            return JsonResponseUtil.buildErrorResponse(t("srv.reporting.capability.invalidIdTitle", "Invalid ID"),
+                    t("srv.reporting.capability.invalidId", "The provided report ID is invalid."));
         }
         try {
             service.deleteById(id);
-            return JsonResponseUtil.buildSuccessResponse("Report deleted successfully");
+            return JsonResponseUtil.buildSuccessResponse(t("srv.reporting.capability.deleted", "Report deleted successfully"));
         } catch (DataIntegrityViolationException e) {
-            return JsonResponseUtil.buildErrorResponse("Cannot Delete Report",
-                    "This report cannot be deleted because it is still in use.");
+            return JsonResponseUtil.buildErrorResponse(t("srv.reporting.capability.cannotDeleteTitle", "Cannot Delete Report"),
+                    t("srv.reporting.capability.cannotDelete", "This report cannot be deleted because it is still in use."));
         } catch (Exception e) {
-            return JsonResponseUtil.buildErrorResponse("Deletion Error", "An error occurred while deleting the report.");
+            return JsonResponseUtil.buildErrorResponse(t("srv.reporting.capability.deleteErrorTitle", "Deletion Error"),
+                    t("srv.reporting.capability.deleteError", "An error occurred while deleting the report."));
         }
     }
 
@@ -126,14 +137,14 @@ public class CapabilityReportController {
     @GetMapping("/calculate-progress")
     public String calculateProgress(@RequestParam Long id, Model model) {
         if (!authorizationService.canAccessCompliance()) {
-            throw new UnauthorizedException("You do not have permission to calculate capability reports.");
+            throw new UnauthorizedException(t("srv.reporting.capability.noPermissionCalculate", "You do not have permission to calculate capability reports."));
         }
         CapabilityReport report = service.findById(id)
-                .orElseThrow(() -> new NoSuchElementException("Report not found: " + id));
+                .orElseThrow(() -> new NoSuchElementException(t("srv.reporting.capability.notFound", "Report not found: {0}", String.valueOf(id))));
         model.addAttribute("reportId", id);
         model.addAttribute("reportName", report.getName());
         model.addAttribute("orgUnitName",
-                report.getOrgUnit() != null ? report.getOrgUnit().getName() : "all org units");
+                report.getOrgUnit() != null ? report.getOrgUnit().getName() : null);
         model.addAttribute("capabilityCount", report.getCapabilities().size());
         return "capability-report-progress";
     }
@@ -143,7 +154,7 @@ public class CapabilityReportController {
     @GetMapping("/calculate")
     public String calculate(@RequestParam Long id, Model model) {
         if (!authorizationService.canAccessCompliance()) {
-            throw new UnauthorizedException("You do not have permission to calculate capability reports.");
+            throw new UnauthorizedException(t("srv.reporting.capability.noPermissionCalculate", "You do not have permission to calculate capability reports."));
         }
         try {
             CapabilityReportService.CalculationResult result = service.calculate(id);

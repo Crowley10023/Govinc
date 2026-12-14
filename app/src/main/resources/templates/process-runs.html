@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{processUi.runs.title}">Process runs</title>
+    <th:block th:replace="~{navigation :: navHead}"></th:block>
+    <link rel="stylesheet" th:href="@{/ui/pages/process.css(v=${appVersion})}">
+</head>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
+
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <p class="gx-page-header__eyebrow"><a class="gx-link" th:href="@{/security-process}" th:text="#{processUi.editor.back}">Security processes</a></p>
+            <h1 class="gx-page-header__title" th:text="#{processUi.runs.title}">Process runs</h1>
+            <p class="gx-page-header__subtitle" th:text="#{processUi.runs.subtitle}">What the processes did, step by step.</p>
+        </div>
+    </header>
+
+    <section class="gx-card" aria-labelledby="runsHeading">
+        <div class="gx-card__head">
+            <h2 class="gx-card__title" id="runsHeading" th:text="#{processUi.runs.heading}">Runs</h2>
+            <span class="gx-toolbar__meta" id="runsCount" role="status" aria-live="polite"></span>
+        </div>
+        <div class="gx-toolbar">
+            <div class="gx-toolbar__row">
+                <div class="gx-field">
+                    <label class="gx-label" for="runsProcess" th:text="#{processUi.runs.filter.process}">Process</label>
+                    <select id="runsProcess" class="gx-select"></select>
+                </div>
+                <div class="gx-field">
+                    <label class="gx-label" for="runsStatus" th:text="#{processUi.runs.filter.status}">Status</label>
+                    <select id="runsStatus" class="gx-select"></select>
+                </div>
+            </div>
+        </div>
+        <div id="runsEmpty" class="gx-empty" hidden>
+            <h3 class="gx-empty__title" th:text="#{processUi.runs.empty}">No runs yet</h3>
+        </div>
+        <div class="gx-table-wrap">
+            <table class="gx-table" id="runsTable">
+                <caption class="gx-sr-only" th:text="#{processUi.runs.heading}">Runs</caption>
+                <thead>
+                <tr>
+                    <th scope="col" th:text="#{processUi.runs.col.started}">Started</th>
+                    <th scope="col" th:text="#{processUi.col.name}">Process</th>
+                    <th scope="col" th:text="#{processUi.runs.col.entity}">Object</th>
+                    <th scope="col" th:text="#{processUi.runs.col.event}">Event</th>
+                    <th scope="col" th:text="#{processUi.col.state}">Status</th>
+                    <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                </tr>
+                </thead>
+                <tbody id="runsRows"></tbody>
+            </table>
+        </div>
+        <div class="gx-toolbar">
+            <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="runsPrev" th:text="#{processUi.runs.prev}">Previous</button>
+            <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="runsNext" th:text="#{processUi.runs.next}">Next</button>
+        </div>
+    </section>
+</main>
+
+<dialog id="runDialog" class="gx gx-modal gx-modal--lg" aria-labelledby="runDialogTitle">
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" id="runDialogTitle" th:text="#{processUi.runs.detail}">Run</h2>
+        <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg></button>
+    </div>
+    <div class="gx-modal__body pr-detail" id="runDetail"></div>
+    <div class="gx-modal__foot">
+        <button type="button" class="gx-btn gx-btn--danger-ghost" id="runCancel" hidden th:text="#{processUi.runs.cancel}">Cancel run</button>
+        <button type="button" class="gx-btn gx-btn--danger-ghost" id="runReject" hidden th:text="#{processUi.runs.reject}">Reject</button>
+        <button type="button" class="gx-btn gx-btn--primary" id="runApprove" hidden th:text="#{processUi.runs.approve}">Approve</button>
+        <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.close}">Close</button>
+    </div>
+</dialog>
+
+<script th:src="@{/ui/pages/process-runs.js(v=${appVersion})}"></script>
+</body>
+</html>

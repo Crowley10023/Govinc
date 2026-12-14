@@ -20,6 +20,9 @@ public class SecurityControlSimilarityAnalyzer {
     
     @Autowired(required = false)
     private OpenAIUtil openAIUtil;
+
+    @Autowired
+    private com.govinc.i18n.Messages msg;
     
     /**
      * Analyze a to-be-imported security control against existing controls
@@ -37,7 +40,7 @@ public class SecurityControlSimilarityAnalyzer {
             result.setHasSimilarControls(false);
             result.setRecommendedAction("new");
             result.setMatchingRate("none");
-            result.setAiAnalysis("No existing controls to compare against");
+            result.setAiAnalysis(msg.getOrDefault("srv.catalog.similarity.noExisting", "No existing controls to compare against"));
             return result;
         }
         
@@ -125,7 +128,7 @@ public class SecurityControlSimilarityAnalyzer {
             System.out.println("[AI ANALYSIS] Analyzing against ALL " + allControls.size() + " controls...");
             System.out.println("[AI ANALYSIS] Sending comprehensive prompt to AI provider...");
             
-            String aiAnalysis = openAIUtil.askAI(prompt.toString());
+            String aiAnalysis = OpenAIUtil.requireUsable(openAIUtil.askAI(prompt.toString()));
             System.out.println("[AI ANALYSIS] AI Response received:");
             System.out.println("[AI ANALYSIS] " + aiAnalysis);
             
@@ -150,6 +153,8 @@ public class SecurityControlSimilarityAnalyzer {
             
             System.out.println("[AI ANALYSIS] AI analysis complete. Recommended matches: " + recommendedMatches.size());
             
+        } catch (OpenAIUtil.AiUnavailableException e) {
+            throw e;
         } catch (Exception e) {
             System.err.println("\n[AI ANALYSIS ERROR] Error during AI analysis: " + e.getMessage());
             e.printStackTrace();

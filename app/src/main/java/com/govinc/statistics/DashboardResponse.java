@@ -8,6 +8,7 @@ public class DashboardResponse {
     private List<CatalogDistribution> distribution;
     private List<RecentAssessment> recentAssessments;
     private List<MonthStat> monthlyCreatedAssessments;
+    private CatalogKpis catalogKpis;
 
     public DashboardResponse() {}
 
@@ -17,6 +18,14 @@ public class DashboardResponse {
         this.distribution = distribution;
         this.recentAssessments = recentAssessments;
         this.monthlyCreatedAssessments = monthlyCreatedAssessments;
+    }
+
+    public CatalogKpis getCatalogKpis() {
+        return catalogKpis;
+    }
+
+    public void setCatalogKpis(CatalogKpis catalogKpis) {
+        this.catalogKpis = catalogKpis;
     }
 
     public long getAssessmentsCount() {

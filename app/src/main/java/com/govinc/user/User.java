@@ -1,5 +1,6 @@
 package com.govinc.user;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -25,6 +26,10 @@ public class User {
     private String lastName;
     private String email;
     private Boolean mailForNewTasks = false;
+
+    /** Preferred UI/e-mail language as BCP 47 tag (e.g. "de"); null = no personal preference. */
+    @Column(length = 10)
+    private String preferredLanguage;
     
     @Enumerated(EnumType.STRING)
     private Role role = Role.ASSESSMENT_DELEGATE;
@@ -92,6 +97,14 @@ public class User {
         this.mailForNewTasks = mailForNewTasks;
     }
     
+    public String getPreferredLanguage() {
+        return preferredLanguage;
+    }
+
+    public void setPreferredLanguage(String preferredLanguage) {
+        this.preferredLanguage = preferredLanguage;
+    }
+
     public Role getRole() {
         return role;
     }

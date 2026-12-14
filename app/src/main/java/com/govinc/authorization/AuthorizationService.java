@@ -241,7 +241,22 @@ public class AuthorizationService {
         Role role = getCurrentUserRole();
         return role == Role.ADMIN || role == Role.INFORMATION_SECURITY_MANAGER;
     }
-    
+
+    /** Create, edit and activate security processes (CR-006 S9): ADMIN and ISM only. */
+    public boolean canManageProcesses() {
+        return canAccessSecurityFramework();
+    }
+
+    /** Macros (CR-007): create, edit, delete and try them. ADMIN and INFORMATION_SECURITY_MANAGER. */
+    public boolean canManageMacros() {
+        Role role = getCurrentUserRole();
+        return role == Role.ADMIN || role == Role.INFORMATION_SECURITY_MANAGER;
+    }
+
+    /** The "Security processes" pages and menu entry: the feature must be switched on and the user ADMIN or ISM. */
+    public boolean canAccessProcesses() {
+        return canManageProcesses() && environment.getProperty("app.process.enabled",         Boolean.class, true);
+    }    
     /**
      * Check if user can access organization management (users, org units, org services).
      * ADMIN and INFORMATION_SECURITY_MANAGER can access.

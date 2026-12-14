@@ -44,6 +44,13 @@ public class GovernanceProjectController {
     @Autowired
     private com.govinc.assessment.AssessmentRepository assessmentRepository;
 
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
+
+    private String t(String key, String fallback) {
+        return messages != null ? messages.getOrDefault(key, fallback) : fallback;
+    }
+
     @GetMapping("")
     public String listProjects(Model model) {
         model.addAttribute("projects", projectService.findAll());
@@ -215,14 +222,14 @@ public class GovernanceProjectController {
 
         GovernanceProject project = projectOpt.get();
         if (project.getProjectType() != ProjectType.DEVIATION_MANAGEMENT) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Only Deviation Management projects support linked assessments"));
+            return ResponseEntity.badRequest().body(Map.of("error", t("srv.governance.project.linkOnlyDeviation", "Only Deviation Management projects support linked assessments")));
         }
 
         Long orgUnitId = payload.get("orgUnitId") != null ? Long.valueOf(payload.get("orgUnitId").toString()) : null;
         Long catalogId = payload.get("catalogId") != null ? Long.valueOf(payload.get("catalogId").toString()) : null;
 
         if (orgUnitId == null || catalogId == null) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Org unit and catalog are required"));
+            return ResponseEntity.badRequest().body(Map.of("error", t("srv.governance.project.orgCatalogRequired", "Org unit and catalog are required")));
         }
 
         Set<Assessment> linked = projectService.linkLatestAssessments(project, orgUnitId, catalogId);
@@ -237,7 +244,7 @@ public class GovernanceProjectController {
 
         Long assessmentId = payload.get("assessmentId") != null ? Long.valueOf(payload.get("assessmentId").toString()) : null;
         if (assessmentId == null) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Assessment ID is required"));
+            return ResponseEntity.badRequest().body(Map.of("error", t("srv.governance.project.assessmentIdRequired", "Assessment ID is required")));
         }
 
         projectService.unlinkAssessment(projectOpt.get(), assessmentId);

@@ -25,6 +25,9 @@ public class AssessmentRestController {
     private final ComplianceCheckRepository complianceCheckRepository;
 
     @Autowired
+    private com.govinc.i18n.Messages msg;
+
+    @Autowired
     public AssessmentRestController(
             AssessmentRepository assessmentRepository,
             OrgServiceService orgServiceService,
@@ -40,7 +43,7 @@ public class AssessmentRestController {
     public Map<String, Object> updateComplianceCheck(@PathVariable Long id,
             @RequestBody(required = false) Map<String, Long> payload) {
         if (!authorizationService.canCreateAssessment()) {
-            throw new UnauthorizedException("You do not have permission to update this assessment's compliance check.");
+            throw new UnauthorizedException(msg.getOrDefault("srv.assessment.permUpdateCompliance", "You do not have permission to update this assessment's compliance check."));
         }
 
         Assessment assessment = assessmentRepository.findById(id)
@@ -53,14 +56,14 @@ public class AssessmentRestController {
             complianceCheck = complianceCheckRepository.findById(complianceCheckId)
                     .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
                             org.springframework.http.HttpStatus.BAD_REQUEST,
-                            "Compliance check not found."));
+                            msg.getOrDefault("srv.assessment.complianceCheckNotFound", "Compliance check not found.")));
 
             Long assessmentCatalogId = assessment.getSecurityCatalog() != null ? assessment.getSecurityCatalog().getId() : null;
             Long complianceCatalogId = complianceCheck.getSecurityCatalog() != null ? complianceCheck.getSecurityCatalog().getId() : null;
             if (assessmentCatalogId == null || !assessmentCatalogId.equals(complianceCatalogId)) {
                 throw new org.springframework.web.server.ResponseStatusException(
                         org.springframework.http.HttpStatus.BAD_REQUEST,
-                        "Compliance check does not belong to this assessment's security catalog.");
+                        msg.getOrDefault("srv.assessment.complianceCheckWrongCatalog", "Compliance check does not belong to this assessment's security catalog."));
             }
         }
 
@@ -77,7 +80,7 @@ public class AssessmentRestController {
     public void updateOrgServices(@PathVariable Long id, @RequestBody List<Long> orgServiceIds) {
         // Authorization check: user must be able to modify the assessment
         if (!authorizationService.canModifyAssessment(id)) {
-            throw new UnauthorizedException("You do not have permission to modify this assessment's org services.");
+            throw new UnauthorizedException(msg.getOrDefault("srv.assessment.permModifyOrgServices", "You do not have permission to modify this assessment's org services."));
         }
         
         System.out.println("[REST] updateOrgServices called for Assessment ID: " + id + " with OrgServiceIds: " + orgServiceIds);
@@ -102,7 +105,7 @@ public class AssessmentRestController {
     public List<Long> assignedOrgServiceIds(@PathVariable Long id) {
         // Authorization check: user must be able to access the assessment
         if (!authorizationService.canAccessAssessment(id)) {
-            throw new UnauthorizedException("You do not have permission to access this assessment.");
+            throw new UnauthorizedException(msg.getOrDefault("srv.assessment.permAccess", "You do not have permission to access this assessment."));
         }
         
         return assessmentRepository.findById(id)
@@ -115,7 +118,7 @@ public class AssessmentRestController {
     @GetMapping("/all-orgservices")
     public List<OrgService> getAllOrgServices() {
         if (authorizationService.isAssessor()) {
-            throw new UnauthorizedException("Assessors are not allowed to manage org services.");
+            throw new UnauthorizedException(msg.getOrDefault("srv.assessment.assessorNoOrgServices", "Assessors are not allowed to manage org services."));
         }
         return orgServiceService.getAllOrgServices();
     }

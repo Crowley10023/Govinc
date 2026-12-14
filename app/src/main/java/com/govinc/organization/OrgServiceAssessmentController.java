@@ -7,6 +7,7 @@ import com.govinc.user.User;
 import com.govinc.user.UserRepository;
 import com.govinc.util.OpenAIUtil;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -63,10 +64,16 @@ public class OrgServiceAssessmentController {
     @Autowired
     private OpenAIUtil openAIUtil;
 
+    @Autowired
+    private com.govinc.i18n.Messages msg;
+
+    @Autowired
+    private com.govinc.i18n.Messages reportMsg;
+
     @GetMapping("/list")
     public String listAssessments(Model model) {
         if (!authorizationService.canAccessOrganization()) {
-            throw new UnauthorizedException("You do not have permission to view org assessments.");
+            throw new UnauthorizedException(msg.getOrDefault("srv.org.assessment.permViewList", "You do not have permission to view org assessments."));
         }
         List<OrgServiceAssessment> assessments = orgServiceAssessmentRepository.findAll();
         model.addAttribute("assessments", assessments);
@@ -96,7 +103,7 @@ public class OrgServiceAssessmentController {
     public String editAssessment(@PathVariable Long orgServiceId,
                                  @RequestParam(required = false) Integer version, Model model) {
         if (!authorizationService.canAccessOrganization()) {
-            throw new UnauthorizedException("You do not have permission to access org service assessments.");
+            throw new UnauthorizedException(msg.getOrDefault("srv.org.assessment.permAccessList", "You do not have permission to access org service assessments."));
         }
         OrgServiceAssessment assessment = assessmentService.findOrCreateAssessment(orgServiceId);
         int viewVersion = addVersionAttributes(model, assessment, version);
@@ -131,7 +138,7 @@ public class OrgServiceAssessmentController {
     public String simpleView(@PathVariable Long orgServiceId,
                              @RequestParam(required = false) Integer version, Model model) {
         if (!canAccessAssessmentFor(orgServiceId)) {
-            throw new UnauthorizedException("You do not have permission to access this org service assessment.");
+            throw new UnauthorizedException(msg.getOrDefault("srv.org.assessment.permAccess", "You do not have permission to access this org service assessment."));
         }
         OrgServiceAssessment assessment = assessmentService.findOrCreateAssessment(orgServiceId);
         int viewVersion = addVersionAttributes(model, assessment, version);
@@ -149,7 +156,7 @@ public class OrgServiceAssessmentController {
         Map<String, Object> response = new HashMap<>();
         if (!canAccessAssessmentFor(orgServiceId)) {
             response.put("success", false);
-            response.put("message", "You do not have permission to modify org service assessments.");
+            response.put("message", msg.getOrDefault("srv.org.assessment.permModify", "You do not have permission to modify org service assessments."));
             return ResponseEntity.status(403).body(response);
         }
         User user = authorizationService.getCurrentUser();
@@ -163,7 +170,7 @@ public class OrgServiceAssessmentController {
     public ResponseEntity<byte[]> exportSimpleView(@PathVariable Long orgServiceId,
                                                    @RequestParam(required = false) Integer version) throws java.io.IOException {
         if (!canAccessAssessmentFor(orgServiceId)) {
-            throw new UnauthorizedException("You do not have permission to access this org service assessment.");
+            throw new UnauthorizedException(msg.getOrDefault("srv.org.assessment.permAccess", "You do not have permission to access this org service assessment."));
         }
         OrgServiceAssessment assessment = assessmentService.findOrCreateAssessment(orgServiceId);
         int current = assessment.getVersionNumber();
@@ -174,7 +181,8 @@ public class OrgServiceAssessmentController {
 
         try (org.apache.poi.ss.usermodel.Workbook wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook();
              java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
-            org.apache.poi.ss.usermodel.Sheet sheet = wb.createSheet("Assessment v" + viewVersion);
+            org.apache.poi.ss.usermodel.Sheet sheet = wb.createSheet(
+                    reportMsg.getOrDefault("report.orgServiceExcel.sheetName", "Assessment v{0}", String.valueOf(viewVersion)));
             org.apache.poi.ss.usermodel.CellStyle header = wb.createCellStyle();
             org.apache.poi.ss.usermodel.Font bold = wb.createFont();
             bold.setBold(true);
@@ -183,8 +191,15 @@ public class OrgServiceAssessmentController {
             wrap.setWrapText(true);
             wrap.setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.TOP);
 
-            String[] titles = {"Security Control", "Detail", "Reference", "Rating (%)", "Comment",
-                    "Previous Rating (%) (v" + (viewVersion - 1) + ")", "Previous Comment (v" + (viewVersion - 1) + ")"};
+            String prevVersion = String.valueOf(viewVersion - 1);
+            String[] titles = {
+                    reportMsg.getOrDefault("report.orgServiceExcel.col.securityControl", "Security Control"),
+                    reportMsg.getOrDefault("report.orgServiceExcel.col.detail", "Detail"),
+                    reportMsg.getOrDefault("report.orgServiceExcel.col.reference", "Reference"),
+                    reportMsg.getOrDefault("report.orgServiceExcel.col.rating", "Rating (%)"),
+                    reportMsg.getOrDefault("report.orgServiceExcel.col.comment", "Comment"),
+                    reportMsg.getOrDefault("report.orgServiceExcel.col.previousRating", "Previous Rating (%) (v{0})", prevVersion),
+                    reportMsg.getOrDefault("report.orgServiceExcel.col.previousComment", "Previous Comment (v{0})", prevVersion)};
             org.apache.poi.ss.usermodel.Row head = sheet.createRow(0);
             for (int i = 0; i < titles.length; i++) {
                 org.apache.poi.ss.usermodel.Cell cell = head.createCell(i);
@@ -238,13 +253,13 @@ public class OrgServiceAssessmentController {
         if (!canAccessAssessmentFor(orgServiceId)) {
             Map<String, Object> forbidden = new HashMap<>();
             forbidden.put("success", false);
-            forbidden.put("message", "You do not have permission to modify org service assessments.");
+            forbidden.put("message", msg.getOrDefault("srv.org.assessment.permModify", "You do not have permission to modify org service assessments."));
             return ResponseEntity.status(403).body(forbidden);
         }
         Map<String, Object> response = new HashMap<>();
         try {
             OrgServiceAssessment assessment = assessmentService.getAssessment(id)
-                    .orElseThrow(() -> new RuntimeException("Assessment not found"));
+                    .orElseThrow(() -> new RuntimeException(msg.getOrDefault("srv.org.assessment.notFound", "Assessment not found")));
             
             // Update assessment date if needed
             if (assessmentDate != null && !assessmentDate.isEmpty()) {
@@ -256,12 +271,12 @@ public class OrgServiceAssessmentController {
             OrgServiceAssessmentControl controlToUpdate = controls.stream()
                     .filter(c -> c.getSecurityControl().getId().equals(controlId))
                     .findFirst()
-                    .orElseThrow(() -> new RuntimeException("Control not found"));
+                    .orElseThrow(() -> new RuntimeException(msg.getOrDefault("srv.org.assessment.controlNotFound", "Control not found")));
             
             // Check if the control is locked (answered by another assessment)
             if (controlToUpdate.isAnsweredByAnotherAssessment()) {
                 response.put("success", false);
-                response.put("message", "This control is locked by another assessment");
+                response.put("message", msg.getOrDefault("srv.org.assessment.controlLocked", "This control is locked by another assessment"));
                 return ResponseEntity.status(400).body(response);
             }
             
@@ -274,11 +289,12 @@ public class OrgServiceAssessmentController {
                 // Propagation is best-effort and must never break the primary save flow.
                 propagationService.propagateControlChange(orgServiceId, controlId);
             } catch (Exception propagationEx) {
-                response.put("warning", "Control saved, but propagation failed: " + propagationEx.getMessage());
+                response.put("warning", msg.getOrDefault("srv.org.assessment.controlSavedPropagationFailed",
+                        "Control saved, but propagation failed: {0}", propagationEx.getMessage()));
             }
 
             response.put("success", true);
-            response.put("message", "Control saved successfully");
+            response.put("message", msg.getOrDefault("srv.org.assessment.controlSaved", "Control saved successfully"));
             return ResponseEntity.ok(response);
         } catch (Exception ex) {
             response.put("success", false);
@@ -297,12 +313,12 @@ public class OrgServiceAssessmentController {
             String comment = (String) body.get("comment");
             
             OrgServiceAssessment assessment = assessmentService.getAssessment(id)
-                    .orElseThrow(() -> new RuntimeException("Assessment not found"));
+                    .orElseThrow(() -> new RuntimeException(msg.getOrDefault("srv.org.assessment.notFound", "Assessment not found")));
 
             Long svcId = assessment.getOrgService().getId();
             if (!canAccessAssessmentFor(svcId)) {
                 response.put("success", false);
-                response.put("message", "You do not have permission to modify org service assessments.");
+                response.put("message", msg.getOrDefault("srv.org.assessment.permModify", "You do not have permission to modify org service assessments."));
                 return ResponseEntity.status(403).body(response);
             }
             
@@ -311,12 +327,12 @@ public class OrgServiceAssessmentController {
             OrgServiceAssessmentControl controlToUpdate = controls.stream()
                     .filter(c -> c.getSecurityControl().getId().equals(controlId))
                     .findFirst()
-                    .orElseThrow(() -> new RuntimeException("Control not found"));
+                    .orElseThrow(() -> new RuntimeException(msg.getOrDefault("srv.org.assessment.controlNotFound", "Control not found")));
             
             // Check if the control is locked (answered by another assessment)
             if (controlToUpdate.isAnsweredByAnotherAssessment()) {
                 response.put("success", false);
-                response.put("message", "This control is locked by another assessment");
+                response.put("message", msg.getOrDefault("srv.org.assessment.controlLocked", "This control is locked by another assessment"));
                 return ResponseEntity.status(400).body(response);
             }
             
@@ -328,11 +344,12 @@ public class OrgServiceAssessmentController {
                 // Propagation is best-effort and must never break the primary save flow.
                 propagationService.propagateCommentChange(svcId, controlId);
             } catch (Exception propagationEx) {
-                response.put("warning", "Comment saved, but propagation failed: " + propagationEx.getMessage());
+                response.put("warning", msg.getOrDefault("srv.org.assessment.commentSavedPropagationFailed",
+                        "Comment saved, but propagation failed: {0}", propagationEx.getMessage()));
             }
 
             response.put("success", true);
-            response.put("message", "Comment saved successfully");
+            response.put("message", msg.getOrDefault("srv.org.assessment.commentSaved", "Comment saved successfully"));
             return ResponseEntity.ok(response);
         } catch (Exception ex) {
             response.put("success", false);
@@ -350,13 +367,13 @@ public class OrgServiceAssessmentController {
         Map<String, Object> response = new HashMap<>();
 
         if (!canAccessAssessmentFor(orgServiceId)) {
-            response.put("error", "You do not have permission.");
+            response.put("error", msg.getOrDefault("srv.org.assessment.email.noPermission", "You do not have permission."));
             return ResponseEntity.status(403).body(response);
         }
 
         OrgService orgService = orgServiceRepository.findById(orgServiceId).orElse(null);
         if (orgService == null) {
-            response.put("error", "Org service not found.");
+            response.put("error", msg.getOrDefault("srv.org.assessment.email.serviceNotFound", "Org service not found."));
             return ResponseEntity.status(404).body(response);
         }
 
@@ -366,24 +383,17 @@ public class OrgServiceAssessmentController {
         String simpleLink = baseUrl.isBlank()
                 ? "/orgservice-assessment/simple/" + orgServiceId
                 : baseUrl.stripTrailing() + "/orgservice-assessment/simple/" + orgServiceId;
-        String htmlLink = "<a href=\"" + simpleLink + "\">Complete your part of the assessment</a>";
+        String htmlLink = "<a href=\"" + simpleLink + "\">"
+                + msg.getOrDefault("mail.draft.org.linkLabel", "Complete your part of the assessment") + "</a>";
 
         User currentUser = authorizationService.getCurrentUser();
         String senderName = currentUser != null && currentUser.getName() != null ? currentUser.getName() : "";
-        String orgServiceName = orgService.getName() != null ? orgService.getName() : "Org Service #" + orgServiceId;
+        String orgServiceName = orgService.getName() != null ? orgService.getName()
+                : msg.getOrDefault("mail.draft.org.defaultName", "Org Service #{0}", String.valueOf(orgServiceId));
 
-        String prompt = "Write a professional and motivating e-mail inviting the recipient to complete a security assessment for the org service/application they are responsible for.\n" +
-                (senderName.isBlank() ? "" : "Sender name: " + senderName + "\n") +
-                "Org service name: " + orgServiceName + "\n\n" +
-                "The body must be valid HTML (use <p>, <br>, etc.). Include the assessment link exactly as this HTML anchor: " + htmlLink + "\n" +
-                "The e-mail should:\n" +
-                "- Explain the purpose of the assessment briefly\n" +
-                "- Ask the recipient to complete their part via the provided link\n" +
-                "- Mention the importance of timely completion\n" +
-                "- Be polite and professional\n\n" +
-                "Return ONLY a JSON object with two keys: \"subject\" and \"body\". No markdown, no code fences.";
+        String prompt = buildDraftPrompt(LocaleContextHolder.getLocale(), senderName, orgServiceName, htmlLink);
 
-        String aiResponse = openAIUtil.askAI(prompt, false);
+        String aiResponse = OpenAIUtil.requireUsable(openAIUtil.askAI(prompt, false));
 
         try {
             String cleaned = aiResponse.trim();
@@ -394,15 +404,31 @@ public class OrgServiceAssessmentController {
             }
             org.json.JSONObject json = new org.json.JSONObject(cleaned);
             Map<String, Object> result = new java.util.LinkedHashMap<>();
-            result.put("subject", json.optString("subject", "Security Assessment: Action Required"));
+            result.put("subject", json.optString("subject",
+                    msg.getOrDefault("mail.draft.org.subject.default", "Security Assessment: Action Required")));
             result.put("body", json.optString("body", aiResponse));
             return ResponseEntity.ok(result);
         } catch (Exception e) {
             Map<String, Object> result = new java.util.LinkedHashMap<>();
-            result.put("subject", "Action Required: " + orgServiceName);
+            result.put("subject", msg.getOrDefault("mail.draft.org.subject.fallback", "Action Required: {0}", orgServiceName));
             result.put("body", aiResponse);
             return ResponseEntity.ok(result);
         }
+    }
+
+    /** Prompt for the AI draft; the model is told to write in the sender's language (the request locale). */
+    static String buildDraftPrompt(java.util.Locale locale, String senderName, String orgServiceName, String htmlLink) {
+        return "Write a professional and motivating e-mail inviting the recipient to complete a security assessment for the org service/application they are responsible for.\n" +
+                (senderName.isBlank() ? "" : "Sender name: " + senderName + "\n") +
+                "Org service name: " + orgServiceName + "\n\n" +
+                "The body must be valid HTML (use <p>, <br>, etc.). Include the assessment link exactly as this HTML anchor: " + htmlLink + "\n" +
+                "The e-mail should:\n" +
+                "- Explain the purpose of the assessment briefly\n" +
+                "- Ask the recipient to complete their part via the provided link\n" +
+                "- Mention the importance of timely completion\n" +
+                "- Be polite and professional\n" +
+                com.govinc.i18n.MailDraftLanguage.promptInstruction(locale) + "\n" +
+                "Return ONLY a JSON object with two keys: \"subject\" and \"body\". No markdown, no code fences.";
     }
 
     @PostMapping("/{orgServiceId}/email/send")
@@ -414,19 +440,19 @@ public class OrgServiceAssessmentController {
         Map<String, Object> response = new HashMap<>();
 
         if (!canAccessAssessmentFor(orgServiceId)) {
-            response.put("error", "You do not have permission.");
+            response.put("error", msg.getOrDefault("srv.org.assessment.email.noPermission", "You do not have permission."));
             return ResponseEntity.status(403).body(response);
         }
 
         OrgService orgService = orgServiceRepository.findById(orgServiceId).orElse(null);
         if (orgService == null) {
-            response.put("error", "Org service not found.");
+            response.put("error", msg.getOrDefault("srv.org.assessment.email.serviceNotFound", "Org service not found."));
             return ResponseEntity.status(404).body(response);
         }
 
         User currentUser = authorizationService.getCurrentUser();
         if (currentUser == null || currentUser.getEmail() == null || currentUser.getEmail().isBlank()) {
-            response.put("error", "Your account does not have a valid e-mail address configured as sender.");
+            response.put("error", msg.getOrDefault("srv.org.assessment.email.noSender", "Your account does not have a valid e-mail address configured as sender."));
             return ResponseEntity.badRequest().body(response);
         }
         String from = currentUser.getEmail();
@@ -441,7 +467,7 @@ public class OrgServiceAssessmentController {
         boolean hasCorpDir = corpDirRecipients != null && !corpDirRecipients.isEmpty();
 
         if (!hasUserIds && !hasCorpDir) {
-            response.put("error", "No recipients selected.");
+            response.put("error", msg.getOrDefault("srv.org.assessment.email.noRecipients", "No recipients selected."));
             return ResponseEntity.badRequest().body(response);
         }
 
@@ -449,11 +475,11 @@ public class OrgServiceAssessmentController {
         String body = String.valueOf(payload.getOrDefault("body", "")).trim();
 
         if (subject.isBlank()) {
-            response.put("error", "Subject must not be empty.");
+            response.put("error", msg.getOrDefault("srv.org.assessment.email.subjectEmpty", "Subject must not be empty."));
             return ResponseEntity.badRequest().body(response);
         }
         if (body.isBlank()) {
-            response.put("error", "E-mail body must not be empty.");
+            response.put("error", msg.getOrDefault("srv.org.assessment.email.bodyEmpty", "E-mail body must not be empty."));
             return ResponseEntity.badRequest().body(response);
         }
 
@@ -523,17 +549,17 @@ public class OrgServiceAssessmentController {
         }
 
         if (recipientEmails.isEmpty()) {
-            response.put("error", "None of the selected users have a valid e-mail address.");
+            response.put("error", msg.getOrDefault("srv.org.assessment.email.noValidRecipient", "None of the selected users have a valid e-mail address."));
             return ResponseEntity.badRequest().body(response);
         }
 
         try {
             emailService.sendEmail(from, recipientEmails, subject, body);
             response.put("success", true);
-            response.put("message", "E-mail sent to " + recipientEmails.size() + " recipient(s).");
+            response.put("message", msg.getOrDefault("srv.org.assessment.email.sent", "E-mail sent to {0} recipient(s).", String.valueOf(recipientEmails.size())));
             return ResponseEntity.ok(response);
         } catch (Exception e) {
-            response.put("error", "Failed to send e-mail: " + e.getMessage());
+            response.put("error", msg.getOrDefault("srv.org.assessment.email.sendFailed", "Failed to send e-mail: {0}", e.getMessage()));
             return ResponseEntity.internalServerError().body(response);
         }
     }

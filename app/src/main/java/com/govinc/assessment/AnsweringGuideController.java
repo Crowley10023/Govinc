@@ -125,8 +125,14 @@ public class AnsweringGuideController {
                 && controlName != null && !controlName.isBlank()
                 && questions != null && !questions.isEmpty()) {
             String proposedAnswerText = result.get("proposedAnswer") != null ? result.get("proposedAnswer").toString() : null;
-            Map<String, Object> commentResult = answeringGuideService.generateAnswerSummary(
-                    controlName, questions, answers, proposedAnswerText);
+            Map<String, Object> commentResult;
+            try {
+                commentResult = answeringGuideService.generateAnswerSummary(
+                        controlName, questions, answers, proposedAnswerText);
+            } catch (com.govinc.util.OpenAIUtil.AiUnavailableException e) {
+                // the proposal itself is valid; only the pre-filled comment is missing
+                commentResult = Map.of("success", false);
+            }
             if (Boolean.TRUE.equals(commentResult.get("success"))) {
                 result.put("comment", commentResult.get("summary"));
             }

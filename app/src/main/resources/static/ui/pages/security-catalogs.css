@@ -1,0 +1,20 @@
+/* security-catalogs.css - catalog list specifics (truncated description, control chips). */
+.gx-sec-truncate {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    max-width: 320px;
+    overflow-wrap: anywhere;
+}
+.gx-sec-controls { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gx-space-1); min-width: 180px; max-width: 420px; }
+.gx-sec-controls__list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--gx-space-1); }
+.gx-sec-controls__list li {
+    padding: 1px var(--gx-space-2);
+    border-radius: var(--gx-radius-pill);
+    background: var(--gx-neutral-bg);
+    color: var(--gx-text-2);
+    font-size: var(--gx-fs-xs);
+    overflow-wrap: anywhere;
+}

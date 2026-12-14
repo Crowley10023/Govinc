@@ -1,0 +1,21 @@
+/* catalog-translations.css - catalog management page "Translations" (CR-008 point 5). Only GX tokens. Prefix: gx-tr*. */
+.gx-tr-table td { vertical-align: top; }
+.gx-tr-text { max-width: 36ch; overflow-wrap: anywhere; white-space: pre-line; }
+.gx-tr-meta { color: var(--gx-text-2); font-size: var(--gx-fs-xs); }
+.gx-tr-original {
+    margin: 0 0 var(--gx-space-4);
+    padding: var(--gx-space-3);
+    border-radius: var(--gx-radius-md);
+    background: var(--gx-neutral-bg);
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+    max-height: 12em;
+    overflow: auto;
+}
+.gx-tr-pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gx-space-3); }
+.gx-tr-actions { display: flex; flex-wrap: wrap; gap: var(--gx-space-1); justify-content: flex-end; }
+.gx-tr-bar { display: inline-flex; align-items: center; gap: var(--gx-space-2); min-width: 8em; }
+
+@media (max-width: 40em) {
+    .gx-tr-text { max-width: none; }
+}

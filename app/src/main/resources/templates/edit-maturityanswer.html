@@ -1,36 +1,56 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}"
+      th:with="isEdit=${maturityAnswer.id != null}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta charset="UTF-8">
-    <title>Edit Maturity Answer</title>
-    <th:block th:replace="~{navigation :: navHead}"></th:block></head>
-<body>
-    <div th:replace="~{navigation :: mainNav}"></div>
-    <div class="container">
-        <h1 class="page-title">Edit Maturity Answer</h1>
-        <div style="max-width:500px;">
-            <form th:action="@{'/maturityanswer/edit'}" method="post">
-                <input type="hidden" name="id" th:value="${maturityAnswer.id}" />
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="${isEdit} ? #{maturityAnswers.edit.title} : #{maturityAnswers.create.title}">Maturity answer</title>
+    <th:block th:replace="~{navigation :: navHead}"></th:block>
+</head>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
 
-                <div class="form-group">
-                    <label for="answer">Answer</label>
-                    <input type="text" id="answer" name="answer" th:value="${maturityAnswer.answer}" required />
-                </div>
-                <div class="form-group">
-                    <label for="description">Description</label>
-                    <textarea id="description" name="description" rows="3" cols="30" th:text="${maturityAnswer.description}"></textarea>
-                </div>
-                <div class="form-group">
-                    <label for="rating">Rating (%)</label>
-                    <input type="number" id="rating" name="rating" min="0" max="100" step="1" th:value="${maturityAnswer.rating}" required />
-                </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn-submit">Save</button>
-                    <a th:href="@{'/maturityanswer/list'}" class="btn-cancel">Cancel</a>
-                </div>
-            </form>
+<main id="gx-main" class="gx gx-page gx-form-page">
+    <header class="gx-page-header">
+        <div>
+            <nav th:aria-label="#{common.breadcrumb}">
+                <ol class="gx-breadcrumb">
+                    <li><a href="/maturityanswer/list" th:text="#{maturityAnswers.pageTitle}">Maturity answers</a></li>
+                    <li aria-current="page" th:text="${isEdit} ? #{maturityAnswers.edit.title} : #{maturityAnswers.create.title}">Maturity answer</li>
+                </ol>
+            </nav>
+            <h1 class="gx-page-header__title" th:text="${isEdit} ? #{maturityAnswers.edit.title} : #{maturityAnswers.create.title}">Maturity answer</h1>
+            <p class="gx-page-header__subtitle" th:text="#{maturityAnswers.edit.subtitle}">Define the answer text and the rating it stands for.</p>
         </div>
-    </div>
+    </header>
+
+    <section class="gx-card gx-card--narrow">
+        <form class="gx-form gx-card__body gx-card__body--pad" th:action="@{/maturityanswer/edit}" method="post">
+            <input type="hidden" name="id" th:value="${maturityAnswer.id}" />
+
+            <div class="gx-field">
+                <label class="gx-label" for="answer"><span th:text="#{maturityAnswers.field.answer}">Answer</span><span class="gx-required" aria-hidden="true">*</span></label>
+                <input class="gx-input" type="text" id="answer" name="answer" th:value="${maturityAnswer.answer}" required />
+            </div>
+
+            <div class="gx-field">
+                <label class="gx-label" for="description" th:text="#{maturityAnswers.field.description}">Description</label>
+                <textarea class="gx-textarea" id="description" name="description" rows="3" th:text="${maturityAnswer.description}"></textarea>
+            </div>
+
+            <div class="gx-field">
+                <label class="gx-label" for="rating"><span th:text="#{maturityAnswers.field.rating}">Rating (%)</span><span class="gx-required" aria-hidden="true">*</span></label>
+                <input class="gx-input" type="number" id="rating" name="rating" min="0" max="100" step="1" th:value="${maturityAnswer.rating}" required aria-describedby="ratingHint" />
+                <span class="gx-hint" id="ratingHint" th:text="#{maturityAnswers.field.rating.hint}">A whole number from 0 to 100.</span>
+            </div>
+
+            <div class="gx-form-actions">
+                <a class="gx-btn gx-btn--secondary" th:href="@{/maturityanswer/list}" th:text="#{common.cancel}">Cancel</a>
+                <button type="submit" class="gx-btn gx-btn--primary" th:text="#{common.save}">Save</button>
+            </div>
+        </form>
+    </section>
+</main>
 </body>
 </html>

@@ -6,6 +6,10 @@ import com.govinc.entity.AIPromptCache;
 import com.govinc.repository.AIProviderRepository;
 import com.govinc.repository.OpenAIConfigurationRepository;
 import com.govinc.repository.AIPromptCacheRepository;
+import com.govinc.util.websearch.AnthropicAdapter;
+import com.govinc.util.websearch.OpenAIWebSearchAdapter;
+import com.govinc.util.websearch.WebSearchAdapter;
+import com.govinc.util.websearch.WebSearchResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
@@ -13,6 +17,8 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.http.*;
 import org.json.JSONObject;
 import java.util.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
 
@@ -23,9 +29,18 @@ import java.nio.charset.StandardCharsets;
  */
 @Component
 public class OpenAIUtil {
+    private static final Logger log = LoggerFactory.getLogger(OpenAIUtil.class);
+
     private final OpenAIConfigurationRepository configRepository;
     private final AIProviderRepository providerRepository;
     private final AIPromptCacheRepository cacheRepository;
+
+    @org.springframework.beans.factory.annotation.Value("${app.ai.timeout-seconds:120}")
+    private int timeoutSeconds = 120;
+
+    /** Longer prompts (whole documents) are never kept in the prompt cache. */
+    @org.springframework.beans.factory.annotation.Value("${app.ai.cache.max-prompt-chars:20000}")
+    private int maxCachedPromptChars = 20_000;
 
     @Autowired
     public OpenAIUtil(OpenAIConfigurationRepository configRepository, AIProviderRepository providerRepository,
@@ -39,12 +54,98 @@ public class OpenAIUtil {
         return askAI(prompt, true);
     }
 
+    /** Why an AI call could not deliver a usable answer. */
+    public enum AiFailure { NOT_CONFIGURED, FAILED }
+
+    /**
+     * Thrown by {@link #askAIOrThrow} when no (usable) AI answer is available. The message is technical (log only);
+     * the HTTP layer (GlobalExceptionHandler) turns it into a localised 503 / 502 response.
+     */
+    public static class AiUnavailableException extends RuntimeException {
+        private final AiFailure failure;
+
+        public AiUnavailableException(AiFailure failure, String technicalMessage) {
+            super(technicalMessage);
+            this.failure = failure;
+        }
+
+        public AiFailure getFailure() {
+            return failure;
+        }
+    }
+
+    /** askAI never throws: it reports problems as plain text. These are the prefixes of those texts. */
+    private static final String[] NOT_CONFIGURED_PREFIXES = {
+            "No AI provider configured", "The configured AI provider", "No OpenAI API key", "No Ollama model",
+            "No API key configured", "No Anthropic API key", "Unsupported AI provider" };
+    private static final String[] FAILURE_PREFIXES = {
+            "Error calling ", "OpenAI API response: 401", "OpenAI returned code", "OpenAI Custom API error", "Ollama returned code",
+            "Anthropic provider not yet" };
+
+    /** True when the text returned by {@link #askAI} is one of its own error / "not configured" messages. */
+    public static boolean isErrorResult(String result) {
+        return failureOf(result) != null;
+    }
+
+    /** The kind of failure a text returned by {@link #askAI} reports; null when it is a regular answer. */
+    public static AiFailure failureOf(String result) {
+        if (result == null || result.isBlank()) {
+            return AiFailure.FAILED;
+        }
+        for (String prefix : NOT_CONFIGURED_PREFIXES) {
+            if (result.startsWith(prefix)) {
+                return AiFailure.NOT_CONFIGURED;
+            }
+        }
+        for (String prefix : FAILURE_PREFIXES) {
+            if (result.startsWith(prefix)) {
+                return AiFailure.FAILED;
+            }
+        }
+        return null;
+    }
+
+    /** True when an active provider is configured (it may still be unreachable). */
+    public boolean isConfigured() {
+        OpenAIConfiguration config = configRepository.findAll().stream().findFirst().orElse(null);
+        return config != null && config.getActiveProvider() != null && config.getActiveProvider().isActive();
+    }
+
+    /** Like {@link #askAI(String, boolean)} but throws {@link AiUnavailableException} instead of returning an error text. */
+    public String askAIOrThrow(String prompt, boolean cache) {
+        return requireUsable(askAI(prompt, cache));
+    }
+
+    /**
+     * Returns the text of an {@link #askAI} call when it is a real answer and throws {@link AiUnavailableException}
+     * when it is one of askAI's error / "not configured" messages (or empty).
+     */
+    public static String requireUsable(String result) {
+        AiFailure failure = failureOf(result);
+        if (failure != null) {
+            throw new AiUnavailableException(failure, result == null || result.isBlank() ? "empty AI response" : result);
+        }
+        return result;
+    }
+
+    public String askAIOrThrow(String prompt) {
+        return askAIOrThrow(prompt, true);
+    }
+
+    private RestTemplate newRestTemplate() {
+        org.springframework.http.client.SimpleClientHttpRequestFactory factory =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(10_000);
+        factory.setReadTimeout(Math.max(1, timeoutSeconds) * 1000);
+        return new RestTemplate(factory);
+    }
+
     /**
      * Main method to ask AI using the active provider
      * Checks cache first for exact prompt matches before making API calls
      */
     public String askAI(String prompt, boolean cache) {
-        System.out.println("prompt: " + prompt);
+        log.debug("AI request ({} characters, cache={})", prompt == null ? 0 : prompt.length(), cache);
         OpenAIConfiguration config = configRepository.findAll().stream().findFirst().orElse(null);
 
         if (config == null || config.getActiveProvider() == null) {
@@ -57,21 +158,23 @@ public class OpenAIUtil {
             return "The configured AI provider (" + provider.getDisplayName() + ") is not active.";
         }
 
+        // Documents are sent to the provider but not retained: oversized prompts bypass the cache
+        cache = cache && prompt != null && prompt.length() <= maxCachedPromptChars;
+
         // Check cache for exact prompt match
         if (cache) {
             String cachedResult = getCachedResponse(prompt, provider.getName());
             if (cachedResult != null) {
-                System.out.println("Cache hit for prompt: " + prompt);
+                log.debug("AI cache hit ({} characters)", cachedResult.length());
                 return cachedResult;
             }
         }
 
         String result = routeToProvider(prompt, provider);
-        System.out.println("... --> " + result);
+        log.debug("AI response received ({} characters)", result == null ? 0 : result.length());
 
         // Cache the result if it's not an error
-        if (!result.startsWith("Error") && !result.startsWith("No AI provider")
-                && !result.startsWith("The configured")) {
+        if (cache && !isErrorResult(result)) {
             cacheResponse(prompt, result, provider.getName());
         }
 
@@ -121,7 +224,7 @@ public class OpenAIUtil {
                 return cache.getResponse();
             }
         } catch (Exception e) {
-            System.err.println("Error checking cache: " + e.getMessage());
+            log.warn("Error checking AI cache: {}", e.getMessage());
         }
         return null;
     }
@@ -142,10 +245,10 @@ public class OpenAIUtil {
             } else {
                 AIPromptCache cache = new AIPromptCache(prompt, hash, response, providerName);
                 cacheRepository.save(cache);
-                System.out.println("Cached response for prompt: " + prompt);
+                log.debug("AI response cached ({} characters)", response == null ? 0 : response.length());
             }
         } catch (Exception e) {
-            System.err.println("Error caching response: " + e.getMessage());
+            log.warn("Error caching AI response: {}", e.getMessage());
         }
     }
 
@@ -205,7 +308,7 @@ public class OpenAIUtil {
                 baseUrl = "https://api.openai.com/v1";
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = newRestTemplate();
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
             headers.setBearerAuth(apiKey.trim());
@@ -291,7 +394,7 @@ public class OpenAIUtil {
                 baseUrl = "http://localhost:11434";
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = newRestTemplate();
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
 
@@ -353,7 +456,7 @@ public class OpenAIUtil {
                 headerName = "api-key";
             }
 
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = newRestTemplate();
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
             headers.set(headerName, apiKey.trim());
@@ -374,11 +477,8 @@ public class OpenAIUtil {
             String url = baseUrl + "/chat/completions";
             HttpEntity<String> entity = new HttpEntity<>(requestObj.toString(), headers);
 
-            errorMsg += "\n\n" + entity + headers + requestObj.toString() + "\n\n";
-
+            // The request (API key header, prompt) and the raw response are deliberately not echoed into error texts
             ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
-
-            errorMsg += response;
 
             if (response.getStatusCode().is2xxSuccessful()) {
                 JSONObject body = new JSONObject(response.getBody());
@@ -433,31 +533,89 @@ public class OpenAIUtil {
             }
             return errorMsg;
         } catch (Exception e) {
-            return "Error calling OpenAI Custom API: " + e.getMessage() + errorMsg;
+            return "Error calling OpenAI Custom API: " + e.getMessage();
         }
     }
 
     /**
-     * Call Anthropic API (placeholder for future implementation)
+     * Call the Anthropic Messages API (see {@link AnthropicAdapter}).
      */
     private String askAnthropic(String prompt, AIProvider provider) {
         try {
-            String apiKey = provider.getSetting("apiKey");
-            String model = provider.getSetting("model");
-
-            if (apiKey == null || apiKey.trim().isEmpty()) {
-                return "No Anthropic API key configured.";
-            }
-
-            if (model == null || model.trim().isEmpty()) {
-                model = "claude-3-sonnet-20240229";
-            }
-
-            // TODO: Implement Anthropic API call similar to OpenAI
-            return "Anthropic provider not yet fully implemented.";
+            return new AnthropicAdapter(provider, newRestTemplate()).complete(prompt);
+        } catch (AiUnavailableException e) {
+            return e.getFailure() == AiFailure.NOT_CONFIGURED
+                    ? "No Anthropic API key configured."
+                    : "Error calling Anthropic: " + e.getMessage();
         } catch (Exception e) {
             return "Error calling Anthropic: " + e.getMessage();
         }
+    }
+
+    // ------------------------------------------------------------------------------------------------------
+    // Web search (tool-enabled call path, CR-008 point 1.4)
+    // ------------------------------------------------------------------------------------------------------
+
+    /** Name of the provider setting that switches the web search feature on (default off). */
+    public static final String SETTING_SUPPORTS_WEB_SEARCH = "supportsWebSearch";
+
+    /** Whether "Check internet" can run with the active provider, and if not why. */
+    public enum WebSearchStatus {
+        AVAILABLE,
+        /** No active provider is configured. */
+        NO_PROVIDER,
+        /** The provider type can search, but an administrator has not confirmed "Supports web search". */
+        NOT_ENABLED,
+        /** The provider type (Ollama, OpenAI custom) has no web search adapter. */
+        PROVIDER_UNSUPPORTED
+    }
+
+    /** Provider types that have a web search adapter. */
+    private static boolean hasWebSearchAdapter(AIProvider provider) {
+        return "openai".equalsIgnoreCase(provider.getName()) || "anthropic".equalsIgnoreCase(provider.getName());
+    }
+
+    public static boolean isWebSearchEnabled(AIProvider provider) {
+        return provider != null && "true".equalsIgnoreCase(String.valueOf(provider.getSetting(SETTING_SUPPORTS_WEB_SEARCH)).trim());
+    }
+
+    private AIProvider activeProvider() {
+        OpenAIConfiguration config = configRepository.findAll().stream().findFirst().orElse(null);
+        AIProvider provider = config == null ? null : config.getActiveProvider();
+        return provider != null && provider.isActive() ? provider : null;
+    }
+
+    public WebSearchStatus webSearchStatus() {
+        AIProvider provider = activeProvider();
+        if (provider == null) return WebSearchStatus.NO_PROVIDER;
+        if (!hasWebSearchAdapter(provider)) return WebSearchStatus.PROVIDER_UNSUPPORTED;
+        return isWebSearchEnabled(provider) ? WebSearchStatus.AVAILABLE : WebSearchStatus.NOT_ENABLED;
+    }
+
+    /** Type and model of the active provider (for the audit record); never contains secrets. */
+    public record ProviderInfo(String type, String displayName, String model) {
+    }
+
+    public ProviderInfo activeProviderInfo() {
+        AIProvider provider = activeProvider();
+        return provider == null ? null : new ProviderInfo(provider.getName(), provider.getDisplayName(), provider.getSetting("model"));
+    }
+
+    /**
+     * Sends the prompt to the active provider with its web search tool enabled and returns the answer with the
+     * citations. There is no fallback to a plain model call: without provider support this throws
+     * {@link AiUnavailableException} ({@link AiFailure#NOT_CONFIGURED}).
+     */
+    public WebSearchResult askWithWebSearch(String prompt, int maxSearches) {
+        AIProvider provider = activeProvider();
+        if (webSearchStatus() != WebSearchStatus.AVAILABLE) {
+            throw new AiUnavailableException(AiFailure.NOT_CONFIGURED, "web search is not available for the active provider");
+        }
+        log.debug("AI web search request ({} characters, max {} searches)", prompt == null ? 0 : prompt.length(), maxSearches);
+        WebSearchAdapter adapter = "anthropic".equalsIgnoreCase(provider.getName())
+                ? new AnthropicAdapter(provider, newRestTemplate())
+                : new OpenAIWebSearchAdapter(provider, newRestTemplate());
+        return adapter.search(prompt, maxSearches);
     }
 
     /**

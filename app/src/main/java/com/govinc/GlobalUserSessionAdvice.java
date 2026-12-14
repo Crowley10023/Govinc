@@ -17,6 +17,9 @@ public class GlobalUserSessionAdvice {
     @Autowired
     private AuthorizationService authorizationService;
 
+    @Autowired(required = false)
+    private com.govinc.i18n.Messages messages;
+
     @Autowired
     private UserRepository userRepository;
 
@@ -110,6 +113,15 @@ public class GlobalUserSessionAdvice {
         }
     }
     
+    @ModelAttribute("canManageMacros")
+    public boolean canManageMacros() {
+        try {
+            return authorizationService != null && authorizationService.canManageMacros();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     @ModelAttribute("canViewAssessmentList")
     public boolean canViewAssessmentList() {
         try {
@@ -164,7 +176,9 @@ public class GlobalUserSessionAdvice {
             if (authorizationService == null) return null;
             com.govinc.user.Role role = authorizationService.getCurrentUserRole();
             if (role == null) return null;
-            return role.getDisplayName();
+            return messages != null
+                    ? messages.getOrDefault("role." + role.name(), role.getDisplayName())
+                    : role.getDisplayName();
         } catch (Throwable t) {
             return null;
         }

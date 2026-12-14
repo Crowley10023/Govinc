@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 @Entity
+@EntityListeners(com.govinc.translation.ContentSourceListener.class)
 @Table(name = "security_capabilities")
 public class SecurityCapability {
 

@@ -1,264 +1,198 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title th:text="'Capability Report: ' + ${result.report.name}"></title>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{capabilityReportView.pageTitle(${result.report.name})}">Capability report</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
-    <style>
-        .modal-overlay {
-            display: none;
-            position: fixed;
-            inset: 0;
-            background: rgba(0,0,0,0.45);
-            z-index: 1000;
-            align-items: center;
-            justify-content: center;
-        }
-        .modal-box {
-            background: #fff;
-            border-radius: 8px;
-            padding: 2rem;
-            max-width: 700px;
-            width: 95%;
-            max-height: 80vh;
-            overflow-y: auto;
-            box-shadow: 0 8px 32px rgba(0,0,0,0.22);
-        }
-        .modal-box h2 { margin-top: 0; }
-        .modal-close-row { text-align: right; margin-top: 1.25rem; }
-        .clickable-item { cursor: pointer; }
-        .clickable-item:hover { opacity: 0.85; }
-        .link-like { text-decoration: underline dotted; cursor: pointer; }
-        .ctrl-score-answered { color: #2a7a2a; font-weight: 600; }
-        .ctrl-score-unanswered { color: #999; font-style: italic; }
-    </style>
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
 
-    <div class="flex-row justify-between align-center mb-md">
-        <h1 class="page-title" th:text="${result.report.name}"></h1>
-        <a th:href="@{'/capability-report/list'}" class="btn-secondary">&#8592; Back to Reports</a>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <nav th:aria-label="#{common.breadcrumb}">
+                <ol class="gx-breadcrumb">
+                    <li><a href="/capability-report/list" th:text="#{capabilityReports.pageTitle}">Capability reports</a></li>
+                    <li aria-current="page" th:text="${result.report.name}">Report</li>
+                </ol>
+            </nav>
+            <h1 class="gx-page-header__title" th:text="${result.report.name}">Report name</h1>
+            <p class="gx-page-header__subtitle" th:if="${not #strings.isEmpty(result.report.description)}" th:text="${result.report.description}"></p>
+        </div>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--secondary" th:href="@{'/capability-report/list'}">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-arrow-left"/></svg>
+                <span th:text="#{capabilityReportView.back}">Back to reports</span>
+            </a>
+        </div>
+    </header>
+
+    <section class="gx-card" aria-labelledby="reportScopeTitle">
+        <div class="gx-card__head">
+            <h2 class="gx-card__title" id="reportScopeTitle" th:text="#{capabilityReportView.scope.title}">Report scope</h2>
+        </div>
+        <div class="gx-card__body gx-card__body--pad">
+            <dl class="gx-dl">
+                <dt th:text="#{capabilityReportView.meta.catalog}">Catalog</dt>
+                <dd th:text="${result.report.securityCatalog != null ? result.report.securityCatalog.name : #messages.msg('capabilityReportView.meta.catalog.all')}"></dd>
+                <dt th:text="#{capabilityReportView.meta.scope}">Scope</dt>
+                <dd th:text="${result.report.orgUnit != null ? result.report.orgUnit.name : #messages.msg('capabilityReportView.meta.scope.all')}"></dd>
+                <dt th:text="#{capabilityReportView.meta.orgUnits}">Org units included</dt>
+                <dd th:text="${result.orgUnitsIncluded}"></dd>
+                <dt th:text="#{capabilityReportView.meta.assessments}">Assessments used</dt>
+                <dd>
+                    <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" id="assessmentListOpen"
+                            th:title="#{capabilityReportView.meta.assessments.hint}">
+                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-list"/></svg>
+                        <span th:text="#{capabilityReportView.meta.assessments.show(${result.assessmentsIncluded})}">Show used assessments</span>
+                    </button>
+                </dd>
+                <dt th:text="#{capabilityReportView.meta.maturityModel}">Maturity model</dt>
+                <dd th:text="${result.report.maturityModel != null ? result.report.maturityModel.name : #messages.msg('capabilityReportView.meta.maturityModel.none')}"></dd>
+            </dl>
+        </div>
+    </section>
+
+    <div th:if="${#lists.isEmpty(result.capabilityScores)}" class="gx-empty gx-section">
+        <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-target"/></svg></span>
+        <h2 class="gx-empty__title" th:text="#{capabilityReportView.empty.title}">No results</h2>
+        <p th:text="#{capabilityReportView.empty.text}">No capabilities are configured for this report, or no matching assessments were found.</p>
     </div>
 
-    <div th:if="${result.report.description}" class="text-muted mb-md">
-        <span th:text="${result.report.description}"></span>
-    </div>
-
-    <!-- Meta bar -->
-    <div class="controls-filter-bar mb-md">
-        <span class="filter-item">
-            <span class="text-muted">Catalog:</span>
-            <strong th:text="${result.report.securityCatalog != null ? result.report.securityCatalog.name : 'All'}"></strong>
-        </span>
-        <span class="filter-item">
-            <span class="text-muted">Scope:</span>
-            <strong th:text="${result.report.orgUnit != null ? result.report.orgUnit.name : 'All org units'}"></strong>
-        </span>
-        <span class="filter-item">
-            <span class="text-muted">Org units included:</span>
-            <strong th:text="${result.orgUnitsIncluded}"></strong>
-        </span>
-        <span class="filter-item clickable-item" onclick="openAssessmentListModal()" title="Click to see used assessments">
-            <span class="text-muted">Assessments used:</span>
-            <strong class="link-like" th:text="${result.assessmentsIncluded}"></strong>
-        </span>
-        <span class="filter-item">
-            <span class="text-muted">Maturity model:</span>
-            <strong th:text="${result.report.maturityModel != null ? result.report.maturityModel.name : 'None'}"></strong>
-        </span>
-    </div>
-
-    <!-- No data state -->
-    <div th:if="${#lists.isEmpty(result.capabilityScores)}" class="no-results">
-        <p>No capabilities are configured for this report, or no matching assessments were found.</p>
-    </div>
-
-    <!-- Capability tree -->
-    <div class="cap-tree-forest">
-    <div th:each="cs : ${result.capabilityScores}" class="cap-tree-block mb-lg">
-
-        <div class="cap-tree-root">
-            <div class="cap-node-card cap-node-card-capability">
-                <div class="cap-node-title-wrap">
-                    <span class="cap-node-title" th:text="${cs.capability.name}"></span>
-                </div>
-                <div class="cap-node-stats cap-node-stats-stacked">
-                    <div class="cap-stat-box">
-                        <span th:if="${result.report.maturityModel != null}" class="maturity-level-pill cap-primary-rating"
-                            th:classappend="${cs.maturityLevel != null} ? ' maturity-level-' + ${cs.maturityLevel.tone} : ' maturity-level-none'"
-                            th:text="${cs.maturityLevel != null ? cs.maturityLevel.answer : 'No level'}"></span>
-                        <span th:unless="${result.report.maturityModel != null}" class="cap-stat-value cap-primary-rating"
-                              th:classappend="${cs.score >= 70} ? 'score-high' : (${cs.score >= 40} ? 'score-mid' : 'score-low')"
-                              th:text="${#numbers.formatDecimal(cs.score, 1, 1)} + ' / 100'"></span>
-                    </div>
-                    <div class="cap-stat-box">
-                        <span class="cap-stat-label">Coverage</span>
-                        <span class="cap-stat-value"
-                              th:text="${#numbers.formatDecimal(cs.coverage, 1, 1)} + '%'"></span>
-                    </div>
-                </div>
-                <div class="progress-bar-bg cap-node-bar">
-                    <div class="progress-bar-fill"
-                         th:classappend="${cs.score >= 70} ? 'bar-high' : (${cs.score >= 40} ? 'bar-mid' : 'bar-low')"
-                         th:style="'width:' + ${cs.score} + '%'"></div>
-                </div>
+    <section class="gx-card gx-section" th:each="cs, csStat : ${result.capabilityScores}"
+             th:attr="aria-labelledby='capTitle-' + ${csStat.index}">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" th:id="'capTitle-' + ${csStat.index}" th:text="${cs.capability.name}">Capability</h2>
+                <p class="gx-card__subtitle"
+                   th:text="#{capabilityReportView.coverage.line(${#numbers.formatDecimal(cs.coverage, 1, 1)})}">Coverage: 0.0%</p>
+            </div>
+            <span th:if="${result.report.maturityModel != null}" class="gx-badge"
+                  th:classappend="${cs.maturityLevel != null} ? (${cs.maturityLevel.tone == 'high'} ? 'gx-badge--success' : (${cs.maturityLevel.tone == 'mid'} ? 'gx-badge--warning' : 'gx-badge--danger')) : 'gx-badge--neutral'"
+                  th:text="${cs.maturityLevel != null ? cs.maturityLevel.answer : #messages.msg('capabilityReportView.noLevel')}"></span>
+            <span th:unless="${result.report.maturityModel != null}" class="gx-badge"
+                  th:classappend="${cs.score >= 70} ? 'gx-badge--success' : (${cs.score >= 40} ? 'gx-badge--warning' : 'gx-badge--danger')"
+                  th:text="#{capabilityReportView.scoreOf100(${#numbers.formatDecimal(cs.score, 1, 1)})}">0.0 / 100</span>
+        </div>
+        <div class="gx-card__body">
+            <div class="gx-progress" aria-hidden="true">
+                <span class="gx-progress__track"><span class="gx-progress__bar"
+                      th:classappend="${cs.score >= 70} ? 'is-done' : (${cs.score lt 40} ? 'is-low' : '')"
+                      th:style="'width:' + ${cs.score > 100 ? 100 : cs.score} + '%'"></span></span>
             </div>
         </div>
 
-        <!-- Domain child nodes -->
-        <div class="cap-card-body tree-view cap-tree-children">
+        <p class="gx-card__body gx-hint" th:if="${#lists.isEmpty(cs.domainScores)}" th:text="#{capabilityReportView.domains.none}">No security control domains mapped to this capability.</p>
 
-            <div th:if="${#lists.isEmpty(cs.domainScores)}" class="cap-domain-empty">
-                <span class="text-muted">No security control domains mapped to this capability.</span>
-            </div>
+        <div class="gx-table-wrap" th:unless="${#lists.isEmpty(cs.domainScores)}">
+            <table class="gx-table">
+                <caption class="gx-sr-only" th:text="#{capabilityReportView.domains.caption(${cs.capability.name})}">Domains</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" th:text="#{capabilityReportView.col.domain}">Security control domain</th>
+                        <th scope="col" th:text="#{capabilityReportView.col.score}">Score</th>
+                        <th scope="col" class="gx-table__num" th:text="#{capabilityReportView.col.coverage}">Coverage</th>
+                        <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="ds, dsStat : ${cs.domainScores}">
+                        <td class="gx-table__primary" th:text="${ds.domain.name}">Domain</td>
+                        <td>
+                            <span th:if="${result.report.maturityModel != null}" class="gx-badge"
+                                  th:classappend="${ds.maturityLevel != null} ? (${ds.maturityLevel.tone == 'high'} ? 'gx-badge--success' : (${ds.maturityLevel.tone == 'mid'} ? 'gx-badge--warning' : 'gx-badge--danger')) : 'gx-badge--neutral'"
+                                  th:text="${ds.maturityLevel != null ? ds.maturityLevel.answer : #messages.msg('capabilityReportView.noLevel')}"></span>
+                            <span th:unless="${result.report.maturityModel != null}" class="gx-badge"
+                                  th:classappend="${ds.score >= 70} ? 'gx-badge--success' : (${ds.score >= 40} ? 'gx-badge--warning' : 'gx-badge--danger')"
+                                  th:text="#{capabilityReportView.scoreOf100(${#numbers.formatDecimal(ds.score, 1, 1)})}">0.0 / 100</span>
+                        </td>
+                        <td class="gx-table__num" th:text="#{capabilityReportView.percent(${#numbers.formatDecimal(ds.coverage, 1, 1)})}">0.0%</td>
+                        <td class="gx-table__actions">
+                            <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" data-gx-controls
+                                    th:data-template="'ctrlTpl-' + ${csStat.index} + '-' + ${dsStat.index}"
+                                    th:data-name="${ds.domain.name}"
+                                    th:aria-label="#{capabilityReportView.domain.showControlsNamed(${ds.domain.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-eye"/></svg>
+                                <span th:text="#{capabilityReportView.domain.showControls}">Controls</span>
+                            </button>
+                            <template th:id="'ctrlTpl-' + ${csStat.index} + '-' + ${dsStat.index}">
+                                <ul>
+                                    <li th:each="ctrl : ${ds.controlScores}" th:data-name="${ctrl.name}"
+                                        th:data-score="${ctrl.answered ? #numbers.formatDecimal(ctrl.score, 1, 1) : ''}"
+                                        th:data-answered="${ctrl.answered}"></li>
+                                </ul>
+                            </template>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
 
-            <div th:each="ds : ${cs.domainScores}" class="cap-domain-tree-item">
-                <div class="cap-domain-branch"></div>
-                <div class="cap-node-card cap-node-card-domain clickable-item"
-                     th:attr="onclick='openDomainControlsModal(' + ${ds.domain.id} + ')'"
-                     title="Click to see security controls">
-                    <div class="cap-node-title-wrap">
-                        <span class="cap-node-title" th:text="${ds.domain.name}"></span>
-                    </div>
-                    <div class="cap-node-stats cap-node-stats-stacked">
-                        <div class="cap-stat-box">
-                            <span th:if="${result.report.maturityModel != null}" class="maturity-level-pill cap-primary-rating"
-                                th:classappend="${ds.maturityLevel != null} ? ' maturity-level-' + ${ds.maturityLevel.tone} : ' maturity-level-none'"
-                                th:text="${ds.maturityLevel != null ? ds.maturityLevel.answer : 'No level'}"></span>
-                            <span th:unless="${result.report.maturityModel != null}" class="cap-stat-value cap-primary-rating"
-                                  th:classappend="${ds.score >= 70} ? 'score-high' : (${ds.score >= 40} ? 'score-mid' : 'score-low')"
-                                  th:text="${#numbers.formatDecimal(ds.score, 1, 1)} + ' / 100'"></span>
-                        </div>
-                        <div class="cap-stat-box">
-                            <span class="cap-stat-label">Coverage</span>
-                            <span class="cap-stat-value cap-stat-sm"
-                                  th:text="${#numbers.formatDecimal(ds.coverage, 1, 1)} + '%'"></span>
-                        </div>
-                    </div>
-                    <div class="progress-bar-bg cap-node-bar">
-                        <div class="progress-bar-fill"
-                             th:classappend="${ds.score >= 70} ? 'bar-high' : (${ds.score >= 40} ? 'bar-mid' : 'bar-low')"
-                             th:style="'width:' + ${ds.score} + '%'"></div>
-                    </div>
-                </div>
-            </div>
-
-        </div><!-- end cap-tree-children -->
-
-    </div><!-- end cap-tree-block -->
-    </div><!-- end cap-tree-forest -->
-
-</div>
-
-<!-- Modal: Assessments used -->
-<div id="assessmentListModal" class="modal-overlay">
-    <div class="modal-box">
-        <h2>Assessments used in this calculation</h2>
-        <table class="data-table" style="width:100%;">
-            <thead>
-                <tr>
-                    <th>Assessment</th>
-                    <th>Org Unit</th>
-                    <th>Date</th>
-                    <th>Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr th:each="ai : ${result.usedAssessments}">
-                    <td th:text="${ai.name}"></td>
-                    <td th:text="${ai.orgUnitName}"></td>
-                    <td th:text="${ai.date}"></td>
-                    <td th:text="${ai.status}"></td>
-                </tr>
-                <tr th:if="${#lists.isEmpty(result.usedAssessments)}">
-                    <td colspan="4" class="text-muted">No assessments found.</td>
-                </tr>
-            </tbody>
-        </table>
-        <div class="modal-close-row">
-            <button class="btn-secondary" onclick="closeModal('assessmentListModal')">Close</button>
+<dialog id="assessmentListDialog" class="gx gx-modal gx-modal--lg" aria-labelledby="assessmentListTitle">
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" id="assessmentListTitle" th:text="#{capabilityReportView.assessments.title}">Assessments used in this calculation</h2>
+    </div>
+    <div class="gx-modal__body">
+        <div class="gx-table-wrap">
+            <table class="gx-table gx-table--compact">
+                <caption class="gx-sr-only" th:text="#{capabilityReportView.assessments.title}">Assessments used in this calculation</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" th:text="#{capabilityReportView.assessments.col.name}">Assessment</th>
+                        <th scope="col" th:text="#{capabilityReportView.assessments.col.orgUnit}">Org unit</th>
+                        <th scope="col" th:text="#{common.date}">Date</th>
+                        <th scope="col" th:text="#{common.status}">Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="ai : ${result.usedAssessments}">
+                        <td th:text="${ai.name}"></td>
+                        <td th:text="${ai.orgUnitName}"></td>
+                        <td th:text="${ai.date != null ? #temporals.format(ai.date, #messages.msg('format.date')) : ''}"></td>
+                        <td th:text="${#strings.isEmpty(ai.status) ? '' : #messages.msg('assessment.status.' + ai.status)}"></td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(result.usedAssessments)}">
+                        <td colspan="4" class="gx-hint" th:text="#{capabilityReportView.assessments.none}">No assessments found.</td>
+                    </tr>
+                </tbody>
+            </table>
         </div>
     </div>
-</div>
-
-<!-- Modal: Domain controls -->
-<div id="domainControlsModal" class="modal-overlay">
-    <div class="modal-box">
-        <h2 id="domainControlsTitle">Security Controls</h2>
-        <table class="data-table" style="width:100%;">
-            <thead>
-                <tr>
-                    <th>Security Control</th>
-                    <th>Avg Score</th>
-                    <th>Answered</th>
-                </tr>
-            </thead>
-            <tbody id="domainControlsBody"></tbody>
-        </table>
-        <div class="modal-close-row">
-            <button class="btn-secondary" onclick="closeModal('domainControlsModal')">Close</button>
-        </div>
+    <div class="gx-modal__foot">
+        <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.close}">Close</button>
     </div>
-</div>
+</dialog>
 
-<script th:inline="javascript">
-    /*<![CDATA[*/
-    var domainControlData = {};
-    /*[# th:each="cs : ${result.capabilityScores}" ]*/
-      /*[# th:each="ds : ${cs.domainScores}" ]*/
-        var _did = [[${ds.domain.id}]];
-        domainControlData[_did] = { name: [[${ds.domain.name}]], controls: [] };
-        /*[# th:each="ctrl : ${ds.controlScores}" ]*/
-        domainControlData[_did].controls.push({ name: [[${ctrl.name}]], score: [[${ctrl.score}]], answered: [[${ctrl.answered}]] });
-        /*[/]*/
-      /*[/]*/
-    /*[/]*/
+<dialog id="domainControlsDialog" class="gx gx-modal gx-modal--lg" aria-labelledby="domainControlsTitle">
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" id="domainControlsTitle" th:text="#{capabilityReportView.controls.title}">Security controls</h2>
+    </div>
+    <div class="gx-modal__body">
+        <div class="gx-table-wrap">
+            <table class="gx-table gx-table--compact">
+                <caption class="gx-sr-only" th:text="#{capabilityReportView.controls.title}">Security controls</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" th:text="#{capabilityReportView.controls.col.control}">Security control</th>
+                        <th scope="col" class="gx-table__num" th:text="#{capabilityReportView.controls.col.score}">Avg score</th>
+                        <th scope="col" th:text="#{capabilityReportView.controls.col.answered}">Answered</th>
+                    </tr>
+                </thead>
+                <tbody id="domainControlsBody"></tbody>
+            </table>
+        </div>
+        <p class="gx-hint gx-hidden" id="domainControlsEmpty" th:text="#{capabilityReportView.controls.none}">No controls in this domain.</p>
+    </div>
+    <div class="gx-modal__foot">
+        <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.close}">Close</button>
+    </div>
+</dialog>
 
-    function openAssessmentListModal() {
-        document.getElementById('assessmentListModal').style.display = 'flex';
-    }
-
-    function openDomainControlsModal(domainId) {
-        var data = domainControlData[domainId];
-        if (!data) return;
-        document.getElementById('domainControlsTitle').textContent = (data.name || 'Domain') + ' — Security Controls';
-        var tbody = document.getElementById('domainControlsBody');
-        tbody.innerHTML = '';
-        if (!data.controls || data.controls.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="3" style="color:#999;font-style:italic;">No controls in this domain.</td></tr>';
-        } else {
-            data.controls.forEach(function(c) {
-                var tr = document.createElement('tr');
-                var scoreCell = c.answered
-                    ? '<span class="ctrl-score-answered">' + c.score.toFixed(1) + '</span>'
-                    : '<span class="ctrl-score-unanswered">&mdash;</span>';
-                var answeredCell = c.answered ? '&#10003;' : '';
-                tr.innerHTML = '<td>' + escHtml(c.name || '') + '</td><td>' + scoreCell + '</td><td>' + answeredCell + '</td>';
-                tbody.appendChild(tr);
-            });
-        }
-        document.getElementById('domainControlsModal').style.display = 'flex';
-    }
-
-    function closeModal(id) {
-        document.getElementById(id).style.display = 'none';
-    }
-
-    function escHtml(s) {
-        return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-    }
-
-    document.addEventListener('click', function(e) {
-        ['assessmentListModal','domainControlsModal'].forEach(function(id) {
-            var el = document.getElementById(id);
-            if (e.target === el) el.style.display = 'none';
-        });
-    });
-    /*]]>*/
-</script>
-
+<script th:src="@{/ui/pages/capability-report-view.js(v=${appVersion})}"></script>
 </body>
 </html>

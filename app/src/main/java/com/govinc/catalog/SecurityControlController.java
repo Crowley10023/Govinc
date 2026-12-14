@@ -44,6 +44,9 @@ public class SecurityControlController {
     @Autowired
     private GovernanceProjectRepository governanceProjectRepository;
 
+    @Autowired
+    private com.govinc.i18n.Messages msg;
+
     @GetMapping("/list")
     public String listSecurityControls(Model model) {
         model.addAttribute("controls", service.findAll());
@@ -100,7 +103,7 @@ public class SecurityControlController {
                 }
 
                 response.put("success", true);
-                response.put("message", "Service selection cleared");
+                response.put("message", msg.getOrDefault("srv.catalog.control.serviceCleared", "Service selection cleared"));
             } else {
                 Long parsedServiceId = Long.parseLong(serviceId);
 
@@ -113,7 +116,8 @@ public class SecurityControlController {
 
                 if (!targetHasControl) {
                     SecurityControl securityControl = service.findById(controlId)
-                        .orElseThrow(() -> new IllegalArgumentException("Invalid controlId: " + controlId));
+                        .orElseThrow(() -> new IllegalArgumentException(
+                            msg.getOrDefault("srv.catalog.control.invalidControlId", "Invalid controlId: {0}", String.valueOf(controlId))));
 
                     com.govinc.organization.OrgServiceAssessmentControl newControl =
                         new com.govinc.organization.OrgServiceAssessmentControl();
@@ -156,7 +160,7 @@ public class SecurityControlController {
                 }
 
                 response.put("success", true);
-                response.put("message", "Control mapped to service");
+                response.put("message", msg.getOrDefault("srv.catalog.control.mappedToService", "Control mapped to service"));
                 response.put("controlId", controlId);
                 response.put("serviceId", parsedServiceId);
             }
@@ -309,7 +313,7 @@ public class SecurityControlController {
     public String deleteSecurityControl(@RequestParam Long id, RedirectAttributes redirectAttributes) {
         try {
             service.deleteById(id);
-            redirectAttributes.addFlashAttribute("message", "Security control deleted successfully.");
+            redirectAttributes.addFlashAttribute("message", msg.getOrDefault("srv.catalog.control.deleted", "Security control deleted successfully."));
             redirectAttributes.addFlashAttribute("messageType", "success");
         } catch (SecurityControlService.SecurityControlInUseException e) {
             redirectAttributes.addFlashAttribute("message", e.getMessage());
@@ -325,7 +329,7 @@ public class SecurityControlController {
         try {
             service.deleteById(id);
             response.put("success", true);
-            response.put("message", "Security control deleted successfully.");
+            response.put("message", msg.getOrDefault("srv.catalog.control.deleted", "Security control deleted successfully."));
         } catch (SecurityControlService.SecurityControlInUseException e) {
             response.put("success", false);
             response.put("message", e.getMessage());
@@ -336,12 +340,13 @@ public class SecurityControlController {
             String userMessage;
 
             if (message.contains("foreign key constraint") || message.contains("constraint")) {
-                userMessage = "Cannot delete this security control because it is currently linked to one or more catalogs or used in assessments. "
-                        +
-                        "Please unlink it from all catalogs and remove it from all assessments first.";
+                userMessage = msg.getOrDefault("srv.catalog.control.deleteConstraintLinked",
+                        "Cannot delete this security control because it is currently linked to one or more catalogs or used in assessments. "
+                        + "Please unlink it from all catalogs and remove it from all assessments first.");
             } else {
-                userMessage = "Cannot delete this security control due to a data constraint. " +
-                        "It may be referenced elsewhere in the system.";
+                userMessage = msg.getOrDefault("srv.catalog.control.deleteConstraint",
+                        "Cannot delete this security control due to a data constraint. "
+                        + "It may be referenced elsewhere in the system.");
             }
 
             response.put("success", false);
@@ -351,8 +356,9 @@ public class SecurityControlController {
             e.printStackTrace();
         } catch (Exception e) {
             response.put("success", false);
-            String userMessage = "An unexpected error occurred while deleting the security control. " +
-                    "Please try again or contact support if the problem persists.";
+            String userMessage = msg.getOrDefault("srv.catalog.control.deleteUnexpected",
+                    "An unexpected error occurred while deleting the security control. "
+                    + "Please try again or contact support if the problem persists.");
             response.put("message", userMessage);
             response.put("errorType", "GENERAL_ERROR");
             System.err.println("[DELETE] Unexpected error: " + e.getMessage());
@@ -383,7 +389,7 @@ public class SecurityControlController {
     }
 
     @PostMapping("/import")
-    public String importSecurityControls(
+    public Object importSecurityControls(
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "catalogOption", defaultValue = "none") String catalogOption,
             @RequestParam(value = "existingCatalogId", required = false) String existingCatalogIdStr,
@@ -391,7 +397,11 @@ public class SecurityControlController {
             @RequestParam(value = "catalogDescription", required = false) String catalogDescription,
             @RequestParam(value = "catalogRevision", required = false) String catalogRevision,
             @RequestParam(value = "mergeActions", required = false) String mergeActionsJson,
+            @RequestHeader(value = "Accept", required = false) String accept,
             RedirectAttributes redirectAttributes) {
+
+        // The import wizard asks for JSON: a fetch() that follows the redirect would consume the flash message.
+        boolean json = accept != null && accept.contains("application/json");
 
         System.out.println("\n========================================");
         System.out.println("[IMPORT] POST /security-control/import called");
@@ -401,8 +411,7 @@ public class SecurityControlController {
         System.out.println("========================================");
 
         if (file.isEmpty()) {
-            redirectAttributes.addFlashAttribute("message", "Please select a CSV file to upload.");
-            return "redirect:/security-control/list";
+            return importResult(json, false, msg.getOrDefault("srv.catalog.import.noFile", "Please select a CSV file to upload."), redirectAttributes);
         }
 
         // Parse merge actions if provided
@@ -430,6 +439,8 @@ public class SecurityControlController {
             }
         }
 
+        String importMessage = null;
+        boolean importOk = false;
         try {
             System.out.println("[IMPORT] Starting import process");
 
@@ -439,8 +450,7 @@ public class SecurityControlController {
                 targetCatalog = securityCatalogService.findById(existingCatalogId).orElse(null);
                 if (targetCatalog == null) {
                     System.err.println("[IMPORT] Selected catalog not found: " + existingCatalogId);
-                    redirectAttributes.addFlashAttribute("message", "Selected catalog not found.");
-                    return "redirect:/security-control/list";
+                    return importResult(json, false, msg.getOrDefault("srv.catalog.import.catalogNotFound", "Selected catalog not found."), redirectAttributes);
                 }
                 System.out.println("[IMPORT] Using existing catalog: " + targetCatalog.getName());
             } else if ("new".equals(catalogOption) && catalogName != null && !catalogName.trim().isEmpty()) {
@@ -599,29 +609,43 @@ public class SecurityControlController {
             }
 
             // Prepare success message
-            String message = String.format("Import completed! Successfully imported %d security controls.",
-                    successCount);
+            String message = msg.getOrDefault("srv.catalog.import.success",
+                    "Import completed! Successfully imported {0} security controls.", String.valueOf(successCount));
             if (skipCount > 0) {
-                message += String.format(" %d rows were skipped.", skipCount);
+                message += " " + msg.getOrDefault("srv.catalog.import.skipped", "{0} rows were skipped.", String.valueOf(skipCount));
             }
             if (errorCount > 0) {
-                message += String.format(" %d rows had errors.", errorCount);
+                message += " " + msg.getOrDefault("srv.catalog.import.errors", "{0} rows had errors.", String.valueOf(errorCount));
             }
             if (targetCatalog != null) {
-                message += String.format(" All controls linked to catalog '%s'.", targetCatalog.getName());
+                message += " " + msg.getOrDefault("srv.catalog.import.linked", "All controls linked to catalog ''{0}''.", targetCatalog.getName());
             }
 
             System.out.println("[IMPORT] " + message);
-            redirectAttributes.addFlashAttribute("message", message);
+            importMessage = message;
+            importOk = true;
 
         } catch (Exception ex) {
             System.err.println("[IMPORT] Import failed with exception: " + ex.getMessage());
             ex.printStackTrace();
-            redirectAttributes.addFlashAttribute("message", "Import failed: " + ex.getMessage());
+            importMessage = msg.getOrDefault("srv.catalog.import.failed", "Import failed: {0}", ex.getMessage());
         }
 
         System.out.println("[IMPORT] Redirecting to /security-control/list");
         System.out.println("========================================\n");
+        return importResult(json, importOk, importMessage, redirectAttributes);
+    }
+
+    private Object importResult(boolean json, boolean success, String message, RedirectAttributes redirectAttributes) {
+        if (json) {
+            Map<String, Object> body = new HashMap<>();
+            body.put("success", success);
+            body.put("message", message);
+            body.put("messageType", success ? "success" : "error");
+            return ResponseEntity.ok(body);
+        }
+        redirectAttributes.addFlashAttribute("message", message);
+        redirectAttributes.addFlashAttribute("messageType", success ? "success" : "error");
         return "redirect:/security-control/list";
     }
 
@@ -661,20 +685,18 @@ public class SecurityControlController {
         // Parse JSON that contains both action and translation data
         try {
             System.out.println("[PARSE] Parsing merge actions JSON: " + json);
-            // Extract each control entry
-            java.util.regex.Pattern controlPattern = java.util.regex.Pattern.compile(
-                    "\"([^\"]+?)\":\\s*\\{([^}]+)\\}");
-            java.util.regex.Matcher controlMatcher = controlPattern.matcher(json);
+            // A real JSON parser: control names and texts may contain quotes, braces and backslashes
+            com.fasterxml.jackson.databind.JsonNode root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
+            java.util.Iterator<java.util.Map.Entry<String, com.fasterxml.jackson.databind.JsonNode>> entries = root.fields();
+            while (entries.hasNext()) {
+                java.util.Map.Entry<String, com.fasterxml.jackson.databind.JsonNode> entry = entries.next();
+                String controlName = entry.getKey();
+                com.fasterxml.jackson.databind.JsonNode controlData = entry.getValue();
 
-            while (controlMatcher.find()) {
-                String controlName = controlMatcher.group(1);
-                String controlData = controlMatcher.group(2);
-
-                // Parse action, translatedName, translatedDetail, translatedDomainName from controlData
-                String action = extractJsonValue(controlData, "action");
-                String translatedName = extractJsonValue(controlData, "translatedName");
-                String translatedDetail = extractJsonValue(controlData, "translatedDetail");
-                String translatedDomainName = extractJsonValue(controlData, "translatedDomainName");
+                String action = jsonText(controlData, "action");
+                String translatedName = jsonText(controlData, "translatedName");
+                String translatedDetail = jsonText(controlData, "translatedDetail");
+                String translatedDomainName = jsonText(controlData, "translatedDomainName");
 
                 java.util.Map<String, String> controlInfo = new java.util.HashMap<>();
                 controlInfo.put("action", action);
@@ -700,19 +722,10 @@ public class SecurityControlController {
         return actions;
     }
 
-    // Helper to extract JSON string value
-    private String extractJsonValue(String json, String key) {
-        try {
-            java.util.regex.Pattern p = java.util.regex.Pattern.compile(
-                    "\"" + key + "\":\\s*\"([^\"]*?)\"");
-            java.util.regex.Matcher m = p.matcher(json);
-            if (m.find()) {
-                return m.group(1);
-            }
-        } catch (Exception e) {
-            System.err.println("[PARSE] Error extracting " + key + ": " + e.getMessage());
-        }
-        return null;
+    // Helper to read a string value of a JSON object node (null when missing or JSON null)
+    private String jsonText(com.fasterxml.jackson.databind.JsonNode node, String key) {
+        com.fasterxml.jackson.databind.JsonNode value = node == null ? null : node.get(key);
+        return value == null || value.isNull() ? null : value.asText();
     }
 
     // Helper method to read all content from BufferedReader

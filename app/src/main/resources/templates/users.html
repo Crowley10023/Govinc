@@ -1,388 +1,217 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title>User List</title>
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{users.page.title}">Users</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
-    <meta name="_csrf" th:content="${_csrf.token}" />
-    <meta name="_csrf_header" th:content="${_csrf.headerName}" />
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title">User List</h1>
-    <div role="tablist" class="flex-row gap-sm mb-md">
-        <button type="button" class="btn-action" id="internal-tab" role="tab" onclick="showUserTab('internal')">Internal</button>
-        <button type="button" class="btn-action" id="external-tab" role="tab" onclick="showUserTab('external')">External</button>
-    </div>
-    <div id="internal-users" role="tabpanel">
-    <div class="flex-row gap-sm mb-md">
-        <a href="/users/new" class="btn-action">Add User</a>
-        <button type="button" class="btn-action" onclick="openAzureImportModal()">&#9729; Import from Azure AD</button>
-    </div>
-    
-    <div th:if="${#lists.isEmpty(users)}" class="empty-state">
-        <p>No users found.</p>
-        <a href="/users/new" class="btn-action">Create the first one</a>
-    </div>
-    
-    <div th:if="${not #lists.isEmpty(users)}">
-        <table class="table card">
-            <thead>
-                <tr>
-                    <th>Name</th>
-                    <th>Email</th>
-                    <th>Role</th>
-                    <th>ID</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr th:each="user : ${users}">
-                    <td th:text="${user.name}"></td>
-                    <td th:text="${user.email}"></td>
-                    <td th:text="${user.role != null ? user.role : '—'}"></td>
-                    <td th:text="${user.id}"></td>
-                    <td>
-                        <a th:href="@{'/users/edit/' + ${user.id}}" class="btn-edit">Edit</a>
-                        <a th:href="@{'/users/delete/' + ${user.id}}"
-                           class="btn-danger"
-                           th:attr="data-user-id=${user.id},data-user-name=${user.name}"
-                           onclick="return openDeleteModal(event)">Delete</a>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-    </div>
-    <div id="external-users" role="tabpanel" hidden>
-        <p th:if="${#lists.isEmpty(externalInterviewees)}" class="text-muted">No external interviewees found.</p>
-        <table th:unless="${#lists.isEmpty(externalInterviewees)}" class="table card">
-            <thead><tr><th>Email</th><th>Actions</th></tr></thead>
-            <tbody>
-                <tr th:each="interviewee : ${externalInterviewees}">
-                    <td th:text="${interviewee.email}"></td>
-                    <td>
-                        <form th:action="@{/users/external/{id}/delete(id=${interviewee.id})}" method="post"
-                              onsubmit="return confirm('Delete this external interviewee from all assessments?')">
-                            <button type="submit" class="btn-danger">Delete</button>
-                        </form>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-</div>
 
-<!-- ===== Azure AD Import Modal ===== -->
-<div id="azureImportModal" class="modal-bg" style="display:none;" role="dialog" aria-modal="true">
-    <div class="modal-popup" style="width:min(720px,96vw);display:flex;flex-direction:column;max-height:88vh;">
-        <h3 style="flex-shrink:0;margin-bottom:0.7em;">&#9729; Import Users from Azure AD</h3>
-
-        <!-- Search bar -->
-        <div style="display:flex;gap:0.5em;flex-shrink:0;margin-bottom:0.8em;">
-            <input type="text" id="azureSearchQuery" class="form-control"
-                   placeholder="Search by name or e-mail…"
-                   style="flex:1;"
-                   onkeydown="if(event.key==='Enter') searchAzureUsers()" />
-            <button type="button" class="btn-action" id="azureSearchBtn" onclick="searchAzureUsers()">Search</button>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{users.page.title}">Users</h1>
+            <p class="gx-page-header__subtitle" th:text="#{users.page.subtitle}">Manage user accounts, roles and external interviewees.</p>
         </div>
+        <div class="gx-page-header__actions">
+            <button type="button" class="gx-btn gx-btn--secondary" id="azureImportOpen">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-download"/></svg>
+                <span th:text="#{users.action.importAzure}">Import from Azure AD</span>
+            </button>
+            <a class="gx-btn gx-btn--primary" href="/users/new">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{users.action.add}">Add user</span>
+            </a>
+        </div>
+    </header>
 
-        <!-- Status / error -->
-        <div id="azureSearchStatus" style="font-size:0.9em;color:#555;min-height:1.2em;flex-shrink:0;"></div>
+    <div class="gx-tabs" role="tablist" th:aria-label="#{users.tab.label}">
+        <button type="button" class="gx-tab" id="internal-tab" role="tab" aria-controls="internal-users" aria-selected="true" data-user-tab="internal" th:text="#{users.tab.internal}">Internal</button>
+        <button type="button" class="gx-tab" id="external-tab" role="tab" aria-controls="external-users" aria-selected="false" data-user-tab="external" th:text="#{users.tab.external}">External</button>
+    </div>
 
-        <!-- Results table (scrollable) -->
-        <div style="flex:1;overflow-y:auto;min-height:0;margin-top:0.4em;">
-            <table id="azureResultsTable" class="table" style="display:none;width:100%;">
+    <div id="internal-users" class="gx-tabpanel" role="tabpanel" aria-labelledby="internal-tab">
+        <section class="gx-card" aria-labelledby="internalUsersTitle">
+            <div class="gx-card__head">
+                <h2 class="gx-card__title" id="internalUsersTitle" th:text="#{users.internal.title}">Internal users</h2>
+                <span class="gx-toolbar__meta" th:text="#{users.count(${#lists.size(users)})}"></span>
+            </div>
+
+            <div th:if="${#lists.isEmpty(users)}" class="gx-empty">
+                <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-users"/></svg></span>
+                <h3 class="gx-empty__title" th:text="#{users.empty.title}">No users found</h3>
+                <p th:text="#{users.empty.text}">Create the first user to get started.</p>
+                <a class="gx-btn gx-btn--primary" href="/users/new" th:text="#{users.empty.action}">Create the first one</a>
+            </div>
+
+            <div th:if="${not #lists.isEmpty(users)}" class="gx-table-wrap">
+                <table class="gx-table" id="usersTable" data-gx-sortable>
+                    <caption class="gx-sr-only" th:text="#{users.internal.title}">Internal users</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" data-sort="text" th:text="#{users.col.name}">Name</th>
+                            <th scope="col" data-sort="text" th:text="#{users.col.email}">Email</th>
+                            <th scope="col" data-sort="text" th:text="#{users.col.role}">Role</th>
+                            <th scope="col" class="gx-table__num" data-sort="number" th:text="#{users.col.id}">ID</th>
+                            <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="user : ${users}">
+                            <td class="gx-table__primary" th:text="${user.name}"></td>
+                            <td th:text="${user.email}"></td>
+                            <td th:text="${user.role != null ? #messages.msg('role.' + user.role) : '—'}"></td>
+                            <td class="gx-table__num" th:text="${user.id}"></td>
+                            <td class="gx-table__actions">
+                                <a class="gx-btn gx-btn--ghost gx-btn--sm" th:href="@{'/users/edit/' + ${user.id}}"
+                                   th:aria-label="#{users.action.editNamed(${user.name})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>
+                                    <span th:text="#{common.edit}">Edit</span>
+                                </a>
+                                <a class="gx-btn gx-btn--danger-ghost gx-btn--sm" th:href="@{'/users/delete/' + ${user.id}}"
+                                   data-gx-delete-user th:data-user-id="${user.id}" th:data-user-name="${user.name}"
+                                   th:aria-label="#{users.action.deleteNamed(${user.name})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                                    <span th:text="#{common.delete}">Delete</span>
+                                </a>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <div id="external-users" class="gx-tabpanel" role="tabpanel" aria-labelledby="external-tab" hidden>
+        <section class="gx-card" aria-labelledby="externalUsersTitle">
+            <div class="gx-card__head">
+                <h2 class="gx-card__title" id="externalUsersTitle" th:text="#{users.external.title}">External interviewees</h2>
+                <span class="gx-toolbar__meta" th:text="#{users.count(${#lists.size(externalInterviewees)})}"></span>
+            </div>
+
+            <div th:if="${#lists.isEmpty(externalInterviewees)}" class="gx-empty gx-empty--compact">
+                <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-mail"/></svg></span>
+                <h3 class="gx-empty__title" th:text="#{users.external.empty}">No external interviewees found.</h3>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(externalInterviewees)}" class="gx-table-wrap">
+                <table class="gx-table" data-gx-sortable>
+                    <caption class="gx-sr-only" th:text="#{users.external.title}">External interviewees</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" data-sort="text" th:text="#{users.col.email}">Email</th>
+                            <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="interviewee : ${externalInterviewees}">
+                            <td class="gx-table__primary" th:text="${interviewee.email}"></td>
+                            <td class="gx-table__actions">
+                                <form th:action="@{/users/external/{id}/delete(id=${interviewee.id})}" method="post"
+                                      data-gx-confirm-danger
+                                      th:data-gx-confirm="#{users.external.delete.text}"
+                                      th:data-gx-confirm-title="#{users.external.delete.title}"
+                                      th:data-gx-confirm-label="#{common.delete}">
+                                    <button type="submit" class="gx-btn gx-btn--danger-ghost gx-btn--sm"
+                                            th:aria-label="#{users.action.deleteNamed(${interviewee.email})}">
+                                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                                        <span th:text="#{common.delete}">Delete</span>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</main>
+
+<!-- Azure AD import -->
+<dialog id="azureImportModal" class="gx gx-modal gx-modal--lg" aria-labelledby="azureImportTitle">
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" id="azureImportTitle" th:text="#{users.azure.title}">Import users from Azure AD</h2>
+        <button type="button" class="gx-iconbtn" data-gx-close th:aria-label="#{common.close}">
+            <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+        </button>
+    </div>
+    <div class="gx-modal__body">
+        <form class="gx-form" id="azureSearchForm" role="search">
+            <div class="gx-field">
+                <label class="gx-label" for="azureSearchQuery" th:text="#{users.azure.search.label}">Search by name or e-mail</label>
+                <div class="gx-toolbar__row">
+                    <input class="gx-input" type="text" id="azureSearchQuery" autocomplete="off"
+                           th:placeholder="#{users.azure.search.placeholder}">
+                    <button type="submit" class="gx-btn gx-btn--secondary" id="azureSearchBtn" th:text="#{common.search}">Search</button>
+                </div>
+            </div>
+        </form>
+
+        <div class="gx-status-text" id="azureSearchStatus" role="status" aria-live="polite"></div>
+
+        <div class="gx-table-wrap">
+            <table class="gx-table gx-table--compact" id="azureResultsTable" hidden>
+                <caption class="gx-sr-only" th:text="#{users.azure.title}">Import users from Azure AD</caption>
                 <thead>
                     <tr>
-                        <th style="width:2em;"><input type="checkbox" id="azureSelectAll" onchange="toggleSelectAll(this)" title="Select all" /></th>
-                        <th>Display Name</th>
-                        <th>E-Mail / UPN</th>
-                        <th>First Name</th>
-                        <th>Last Name</th>
+                        <th scope="col"><input type="checkbox" id="azureSelectAll" th:aria-label="#{users.azure.selectAll}" th:title="#{users.azure.selectAll}"></th>
+                        <th scope="col" th:text="#{users.azure.col.displayName}">Display name</th>
+                        <th scope="col" th:text="#{users.azure.col.mail}">E-mail / UPN</th>
+                        <th scope="col" th:text="#{users.azure.col.firstName}">First name</th>
+                        <th scope="col" th:text="#{users.azure.col.lastName}">Last name</th>
                     </tr>
                 </thead>
                 <tbody id="azureResultsBody"></tbody>
             </table>
-            <div id="azureNoResults" style="display:none;color:#888;padding:0.5em 0;">No users found.</div>
         </div>
+        <p class="gx-hint" id="azureNoResults" hidden th:text="#{users.azure.noResults}">No users found.</p>
+        <div class="gx-status-text" id="azureImportStatus" role="status" aria-live="polite"></div>
+    </div>
+    <div class="gx-modal__foot">
+        <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.close}">Close</button>
+        <button type="button" class="gx-btn gx-btn--primary" id="azureImportBtn" disabled th:text="#{users.azure.import}">Import selected</button>
+    </div>
+</dialog>
 
-        <!-- Footer -->
-        <div style="flex-shrink:0;margin-top:0.8em;">
-            <div id="azureImportStatus" style="font-size:0.9em;min-height:1.2em;"></div>
-            <div class="modal-btn-row" style="margin-top:0.4em;">
-                <button type="button" class="btn-action" id="azureImportBtn" onclick="importSelectedUsers()" disabled>Import Selected</button>
-                <button type="button" class="btn-cancel" onclick="closeAzureImportModal()">Close</button>
+<!-- Delete user -->
+<dialog id="deleteUserDialog" class="gx gx-modal gx-modal--danger" aria-labelledby="deleteUserTitle" aria-describedby="deleteUserSummary">
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" id="deleteUserTitle" th:text="#{users.delete.title}">Delete user</h2>
+    </div>
+    <div class="gx-modal__body">
+        <p class="gx-modal__text" id="deleteUserSummary"></p>
+        <div>
+            <strong th:text="#{users.delete.assigned}">Assessments where this user is in the "user" field:</strong>
+            <ul id="userAssessmentList"></ul>
+        </div>
+        <div class="gx-alert gx-alert--danger" id="createdByBlockNotice" role="alert" hidden>
+            <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-alert"/></svg>
+            <div class="gx-alert__body">
+                <p th:text="#{users.delete.blocked}">This user cannot be deleted because they are in the "created by" field of the following assessment(s):</p>
+                <ul id="createdByAssessmentList"></ul>
             </div>
         </div>
+        <p class="gx-modal__text" id="deleteConfirmText" th:text="#{users.delete.confirmText}">Do you want to continue and delete this user?</p>
     </div>
-</div>
-
-<div id="deleteModalBackdrop" class="modal-bg" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
-    <div class="modal-popup">
-        <h3 id="deleteModalTitle">Delete User</h3>
-        <p id="deleteModalSummary"></p>
-
-        <div class="delete-list-wrap">
-            <strong>Assessments where this user is in the "user" field:</strong>
-            <ul id="userAssessmentList" class="delete-list"></ul>
-        </div>
-
-        <div id="createdByBlockNotice" class="delete-block-notice"></div>
-
-        <p id="deleteConfirmText">Do you want to continue and delete this user?</p>
-
-        <div class="modal-btn-row">
-            <button type="button" class="btn-cancel" onclick="closeDeleteModal()">Cancel</button>
-            <button type="button" id="confirmDeleteBtn" class="btn-danger" onclick="confirmDelete()">Delete User</button>
-        </div>
+    <div class="gx-modal__foot">
+        <button type="button" class="gx-btn gx-btn--secondary" data-gx-close th:text="#{common.cancel}">Cancel</button>
+        <button type="button" class="gx-btn gx-btn--danger" id="confirmDeleteBtn" th:text="#{users.delete.confirm}">Delete user</button>
     </div>
-</div>
+</dialog>
 
 <script th:inline="javascript">
-    function showUserTab(tab) {
-        document.getElementById('internal-users').hidden = tab !== 'internal';
-        document.getElementById('external-users').hidden = tab !== 'external';
-        document.getElementById('internal-tab').setAttribute('aria-selected', tab === 'internal');
-        document.getElementById('external-tab').setAttribute('aria-selected', tab === 'external');
-    }
-    showUserTab(new URLSearchParams(window.location.search).get('tab') === 'external' ? 'external' : 'internal');
-
-    const userAssessmentsMap = /*[[${userAssessmentsMap}]]*/ {};
-    const createdByAssessmentsMap = /*[[${createdByAssessmentsMap}]]*/ {};
-
-    let pendingDeleteUrl = null;
-
-    function openDeleteModal(event) {
-        event.preventDefault();
-        const target = event.currentTarget;
-        const userId = target.getAttribute('data-user-id');
-        const userName = target.getAttribute('data-user-name') || 'this user';
-
-        pendingDeleteUrl = target.getAttribute('href');
-
-        const assignedAssessments = userAssessmentsMap[userId] || [];
-        const createdByAssessments = createdByAssessmentsMap[userId] || [];
-
-        document.getElementById('deleteModalSummary').textContent = `You are about to delete ${userName}.`;
-        renderAssessmentList('userAssessmentList', assignedAssessments);
-
-        const createdByBlockNotice = document.getElementById('createdByBlockNotice');
-        const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
-        const deleteConfirmText = document.getElementById('deleteConfirmText');
-
-        if (createdByAssessments.length > 0) {
-            createdByBlockNotice.style.display = 'block';
-            createdByBlockNotice.innerHTML =
-                'This user cannot be deleted because they are in the "created by" field of the following assessment(s):<br>' +
-                buildAssessmentLinks(createdByAssessments);
-            confirmDeleteBtn.style.display = 'none';
-            deleteConfirmText.style.display = 'none';
-        } else {
-            createdByBlockNotice.style.display = 'none';
-            createdByBlockNotice.innerHTML = '';
-            confirmDeleteBtn.style.display = 'inline-block';
-            deleteConfirmText.style.display = 'block';
-        }
-
-        document.getElementById('deleteModalBackdrop').style.display = 'flex';
-        return false;
-    }
-
-    function renderAssessmentList(listId, assessments) {
-        const listElement = document.getElementById(listId);
-        listElement.innerHTML = '';
-
-        if (!assessments || assessments.length === 0) {
-            const item = document.createElement('li');
-            item.textContent = 'No linked assessments found.';
-            listElement.appendChild(item);
-            return;
-        }
-
-        assessments.forEach(assessment => {
-            const item = document.createElement('li');
-            const link = document.createElement('a');
-            link.href = `/assessment/${assessment.id}`;
-            link.textContent = `${assessment.name} (#${assessment.id})`;
-            item.appendChild(link);
-            listElement.appendChild(item);
-        });
-    }
-
-    function buildAssessmentLinks(assessments) {
-        return assessments
-            .map(assessment => `<a href="/assessment/${assessment.id}">${assessment.name} (#${assessment.id})</a>`)
-            .join('<br>');
-    }
-
-    function closeDeleteModal() {
-        document.getElementById('deleteModalBackdrop').style.display = 'none';
-        pendingDeleteUrl = null;
-    }
-
-    function confirmDelete() {
-        if (pendingDeleteUrl) {
-            window.location.href = pendingDeleteUrl;
-        }
-    }
-
-    document.getElementById('deleteModalBackdrop').addEventListener('click', function (event) {
-        if (event.target.id === 'deleteModalBackdrop') {
-            closeDeleteModal();
-        }
-    });
-
-    // ── Azure AD Import ──────────────────────────────────────────────────────
-
-    let azureSearchResults = [];
-
-    function openAzureImportModal() {
-        document.getElementById('azureImportModal').style.display = 'flex';
-        document.getElementById('azureSearchQuery').focus();
-    }
-
-    function closeAzureImportModal() {
-        document.getElementById('azureImportModal').style.display = 'none';
-    }
-
-    document.addEventListener('DOMContentLoaded', function () {
-        var azureBg = document.getElementById('azureImportModal');
-        if (azureBg) {
-            azureBg.addEventListener('mousedown', function (e) {
-                if (e.target === this) closeAzureImportModal();
-            });
-        }
-    });
-
-    function getCsrf() {
-        return {
-            token:  document.querySelector('meta[name="_csrf"]')        ? document.querySelector('meta[name="_csrf"]').content        : '',
-            header: document.querySelector('meta[name="_csrf_header"]') ? document.querySelector('meta[name="_csrf_header"]').content : 'X-CSRF-TOKEN'
-        };
-    }
-
-    function searchAzureUsers() {
-        var query = document.getElementById('azureSearchQuery').value.trim();
-        if (!query) { document.getElementById('azureSearchStatus').textContent = 'Please enter a search term.'; return; }
-
-        var searchBtn = document.getElementById('azureSearchBtn');
-        var statusEl  = document.getElementById('azureSearchStatus');
-        searchBtn.disabled = true;
-        statusEl.textContent = 'Searching…';
-        document.getElementById('azureResultsTable').style.display = 'none';
-        document.getElementById('azureNoResults').style.display = 'none';
-        document.getElementById('azureImportBtn').disabled = true;
-        document.getElementById('azureImportStatus').textContent = '';
-
-        var csrf = getCsrf();
-        fetch('/users/azure/search', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', [csrf.header]: csrf.token },
-            body: JSON.stringify({ query: query })
-        })
-        .then(r => r.json())
-        .then(data => {
-            searchBtn.disabled = false;
-            if (data.error) {
-                statusEl.style.color = '#c00';
-                statusEl.textContent = data.error;
-                return;
-            }
-            azureSearchResults = data.results || [];
-            statusEl.style.color = '#555';
-            statusEl.textContent = azureSearchResults.length + ' result(s) found.';
-            renderAzureResults(azureSearchResults);
-        })
-        .catch(err => {
-            searchBtn.disabled = false;
-            statusEl.style.color = '#c00';
-            statusEl.textContent = 'Request failed: ' + err;
-        });
-    }
-
-    function renderAzureResults(results) {
-        var tbody = document.getElementById('azureResultsBody');
-        tbody.innerHTML = '';
-        document.getElementById('azureSelectAll').checked = false;
-
-        if (!results || results.length === 0) {
-            document.getElementById('azureNoResults').style.display = 'block';
-            document.getElementById('azureResultsTable').style.display = 'none';
-            return;
-        }
-
-        document.getElementById('azureNoResults').style.display = 'none';
-        document.getElementById('azureResultsTable').style.display = '';
-
-        results.forEach(function (u, idx) {
-            var displayMail = u.mail || u.userPrincipalName || '—';
-            var row = document.createElement('tr');
-            row.innerHTML =
-                '<td><input type="checkbox" class="azure-user-cb" data-idx="' + idx + '" onchange="updateImportBtn()" /></td>' +
-                '<td>' + esc(u.displayName) + '</td>' +
-                '<td>' + esc(displayMail) + '</td>' +
-                '<td>' + esc(u.givenName) + '</td>' +
-                '<td>' + esc(u.surname) + '</td>';
-            tbody.appendChild(row);
-        });
-    }
-
-    function toggleSelectAll(cb) {
-        document.querySelectorAll('.azure-user-cb').forEach(function (el) { el.checked = cb.checked; });
-        updateImportBtn();
-    }
-
-    function updateImportBtn() {
-        var any = Array.from(document.querySelectorAll('.azure-user-cb')).some(el => el.checked);
-        document.getElementById('azureImportBtn').disabled = !any;
-    }
-
-    function importSelectedUsers() {
-        var selected = Array.from(document.querySelectorAll('.azure-user-cb:checked'))
-            .map(el => azureSearchResults[parseInt(el.getAttribute('data-idx'))]);
-
-        if (selected.length === 0) return;
-
-        var importBtn = document.getElementById('azureImportBtn');
-        var statusEl  = document.getElementById('azureImportStatus');
-        importBtn.disabled = true;
-        statusEl.style.color = '#555';
-        statusEl.textContent = 'Importing…';
-
-        var csrf = getCsrf();
-        fetch('/users/azure/import', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', [csrf.header]: csrf.token },
-            body: JSON.stringify(selected)
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.error) {
-                statusEl.style.color = '#c00';
-                statusEl.textContent = data.error;
-                importBtn.disabled = false;
-                return;
-            }
-            statusEl.style.color = 'green';
-            var msg = data.imported + ' user(s) imported';
-            if (data.skipped > 0) msg += ', ' + data.skipped + ' skipped (already exist)';
-            statusEl.textContent = msg + '.';
-            // Reload after a short delay so the user list refreshes
-            setTimeout(function () { window.location.reload(); }, 1800);
-        })
-        .catch(err => {
-            importBtn.disabled = false;
-            statusEl.style.color = '#c00';
-            statusEl.textContent = 'Request failed: ' + err;
-        });
-    }
-
-    function esc(str) {
-        if (!str) return '';
-        return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-    }
+    /*<![CDATA[*/
+    window.GX_USERS = {
+        assigned: /*[[${userAssessmentsMap}]]*/ {},
+        createdBy: /*[[${createdByAssessmentsMap}]]*/ {}
+    };
+    /*]]>*/
 </script>
+<script th:src="@{/ui/pages/users.js(v=${appVersion})}"></script>
 </body>
 </html>

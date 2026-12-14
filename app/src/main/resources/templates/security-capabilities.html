@@ -1,135 +1,86 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title>Security Capabilities</title>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta name="_csrf" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{securityCapabilities.pageTitle}">Security capabilities</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title">Security Capabilities</h1>
-    <p class="text-muted">Capabilities group security control domains into higher-level structuring elements.</p>
 
-    <div class="general-button-bar">
-        <a href="/security-capability/create" class="btn-action">Create New Capability</a>
-        <a href="/security-capability/mapping" class="btn-secondary">Mapping</a>
-    </div>
-
-    <div th:if="${#lists.isEmpty(capabilities)}" class="no-results">
-        <p>No security capabilities defined yet.</p>
-        <a href="/security-capability/create">Create the first one</a>
-    </div>
-
-    <table th:if="${not #lists.isEmpty(capabilities)}" class="table" id="capabilitiesTable">
-        <thead>
-            <tr>
-                <th>Name</th>
-                <th>Description</th>
-                <th>Related Catalog</th>
-                <th>Domains Mapped</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr th:each="cap : ${capabilities}">
-                <td th:text="${cap.name}"></td>
-                <td th:text="${cap.description}"></td>
-                <td th:text="${cap.securityCatalog != null ? cap.securityCatalog.name : '—'}"></td>
-                <td th:text="${#sets.size(cap.domains)}"></td>
-                <td>
-                    <div class="flex-row gap-sm">
-                        <a th:href="@{'/security-capability/edit'(id=${cap.id})}" class="btn-edit">Edit</a>
-                        <button type="button" class="btn-danger"
-                                th:data-id="${cap.id}"
-                                th:data-name="${cap.name}"
-                                onclick="handleDeleteClick(event)">Delete</button>
-                    </div>
-                </td>
-            </tr>
-        </tbody>
-    </table>
-</div>
-
-<!-- Delete Confirmation Modal -->
-<div id="deleteModal" class="modal-bg">
-    <div class="modal-popup-confirmation">
-        <h3>Confirm Deletion</h3>
-        <p>Are you sure you want to delete <strong id="capabilityName"></strong>?</p>
-        <p class="text-muted">This action cannot be undone.</p>
-        <div class="modal-btn-row">
-            <button type="button" class="btn-cancel" onclick="closeDeleteModal()">Cancel</button>
-            <button type="button" class="btn-danger" onclick="confirmDelete()">Delete</button>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{securityCapabilities.pageTitle}">Security capabilities</h1>
+            <p class="gx-page-header__subtitle" th:text="#{securityCapabilities.subtitle}">Capabilities group security control domains into higher-level structuring elements.</p>
         </div>
-    </div>
-</div>
-
-<!-- Result Modal -->
-<div id="resultModal" class="modal-bg">
-    <div class="modal-popup-confirmation" id="resultModalContent">
-        <h3 id="resultTitle">Success</h3>
-        <p id="resultMessage"></p>
-        <div class="modal-btn-row">
-            <button type="button" class="btn-action" onclick="closeResultModal()">Close</button>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--secondary" href="/security-capability/mapping">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-link"/></svg>
+                <span th:text="#{securityCapabilities.action.mapping}">Mapping</span>
+            </a>
+            <a class="gx-btn gx-btn--primary" href="/security-capability/create">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{securityCapabilities.action.create}">Create capability</span>
+            </a>
         </div>
-    </div>
-</div>
+    </header>
 
-<script>
-    let pendingDeleteId = null;
+    <section class="gx-card" aria-labelledby="capabilitiesTitle">
+        <div class="gx-card__head">
+            <h2 class="gx-card__title" id="capabilitiesTitle" th:text="#{securityCapabilities.list.title}">Capabilities</h2>
+            <span class="gx-toolbar__meta" th:text="#{securityCapabilities.count(${#lists.size(capabilities)})}"></span>
+        </div>
 
-    function handleDeleteClick(event) {
-        const btn = event.currentTarget;
-        pendingDeleteId = btn.getAttribute('data-id');
-        document.getElementById('capabilityName').textContent = btn.getAttribute('data-name');
-        document.getElementById('deleteModal').style.display = 'flex';
-    }
+        <div th:if="${#lists.isEmpty(capabilities)}" class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-target"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{securityCapabilities.empty.title}">No security capabilities defined yet</h3>
+            <p th:text="#{securityCapabilities.empty.text}">Create a capability to structure your security control domains.</p>
+            <a class="gx-btn gx-btn--primary" href="/security-capability/create" th:text="#{securityCapabilities.empty.action}">Create the first capability</a>
+        </div>
 
-    function closeDeleteModal() {
-        document.getElementById('deleteModal').style.display = 'none';
-        pendingDeleteId = null;
-    }
+        <div th:if="${not #lists.isEmpty(capabilities)}" class="gx-table-wrap">
+            <table class="gx-table" id="capabilitiesTable" data-gx-sortable>
+                <caption class="gx-sr-only" th:text="#{securityCapabilities.list.title}">Capabilities</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" data-sort="text" th:text="#{securityCapabilities.col.name}">Name</th>
+                        <th scope="col" data-sort="text" th:text="#{securityCapabilities.col.description}">Description</th>
+                        <th scope="col" data-sort="text" th:text="#{securityCapabilities.col.catalog}">Related catalog</th>
+                        <th scope="col" data-sort="number" class="gx-table__num" th:text="#{securityCapabilities.col.domains}">Domains mapped</th>
+                        <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="cap : ${capabilities}">
+                        <td class="gx-table__primary" th:text="${cap.name}"></td>
+                        <td th:text="${cap.description}"></td>
+                        <td th:text="${cap.securityCatalog != null ? cap.securityCatalog.name : '—'}"></td>
+                        <td class="gx-table__num" th:text="${#sets.size(cap.domains)}"></td>
+                        <td class="gx-table__actions">
+                            <a th:href="@{'/security-capability/edit'(id=${cap.id})}" class="gx-btn gx-btn--ghost gx-btn--sm"
+                               th:aria-label="#{securityCapabilities.action.editNamed(${cap.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>
+                                <span th:text="#{common.edit}">Edit</span>
+                            </a>
+                            <button type="button" class="gx-btn gx-btn--danger-ghost gx-btn--sm" data-gx-delete
+                                    th:data-id="${cap.id}" th:data-name="${cap.name}"
+                                    th:aria-label="#{securityCapabilities.action.deleteNamed(${cap.name})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                                <span th:text="#{common.delete}">Delete</span>
+                            </button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
 
-    function confirmDelete() {
-        if (!pendingDeleteId) return;
-        const idToDelete = pendingDeleteId;
-        closeDeleteModal();
-
-        const csrfToken = document.querySelector('meta[name="_csrf"]').getAttribute('content');
-        const csrfHeader = document.querySelector('meta[name="_csrf_header"]').getAttribute('content');
-
-        fetch('/security-capability/delete', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                [csrfHeader]: csrfToken
-            },
-            body: 'id=' + encodeURIComponent(idToDelete)
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                showResultModal('Deleted', 'The security capability has been deleted.', true);
-            } else {
-                showResultModal(data.title || 'Error', data.message || 'Delete failed.', false);
-            }
-        })
-        .catch(() => showResultModal('Error', 'An unexpected error occurred.', false));
-    }
-
-    function showResultModal(title, message, reload) {
-        document.getElementById('resultTitle').textContent = title;
-        document.getElementById('resultMessage').textContent = message;
-        document.getElementById('resultModal').style.display = 'flex';
-        if (reload) setTimeout(() => location.reload(), 1500);
-    }
-
-    function closeResultModal() {
-        document.getElementById('resultModal').style.display = 'none';
-    }
-</script>
+<script th:src="@{/ui/pages/security-capabilities.js(v=${appVersion})}"></script>
 </body>
 </html>

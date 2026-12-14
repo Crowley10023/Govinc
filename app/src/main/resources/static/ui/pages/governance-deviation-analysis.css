@@ -1,0 +1,11 @@
+/* governance-deviation-analysis.css - result table, project-mode fieldsets and the "analysis in progress" dialog on /governance/deviation-analysis. */
+.gx-gdv-table td { vertical-align: top; }
+.gx-gdv-controls { margin: 0; padding-left: 1.1em; display: grid; gap: 2px; }
+.gx-gdv-score { font-weight: var(--gx-fw-semibold); color: var(--gx-danger); }
+.gx-gdv-fieldset { border: 1px solid var(--gx-border); border-radius: var(--gx-radius-md); padding: var(--gx-space-3) var(--gx-space-4); margin: 0; min-width: 0; display: grid; gap: var(--gx-space-3); }
+.gx-gdv-fieldset legend { padding: 0 var(--gx-space-1); }
+.gx-gdv-modes { display: flex; flex-wrap: wrap; gap: var(--gx-space-2) var(--gx-space-5); }
+.gx-gdv-loading { justify-items: center; text-align: center; padding: var(--gx-space-8) var(--gx-space-6); }
+.gx-gdv-spinner { width: 36px; height: 36px; border-radius: 50%; border: 4px solid var(--gx-border); border-top-color: var(--gx-brand); animation: gx-gdv-spin 800ms linear infinite; }
+@keyframes gx-gdv-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .gx-gdv-spinner { animation-duration: 2.4s; } }

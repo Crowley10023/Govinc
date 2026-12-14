@@ -1,127 +1,107 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
-
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <title>E-Mail Configuration</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{emailConfig.pageTitle}">E-mail configuration</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
 
-<body>
-    <div th:replace="~{navigation :: mainNav}"></div>
-
-    <div id="statusMessage" class="status-message-bar" style="display:none;"></div>
-
-    <div class="container">
-        <h1 class="page-title">E-Mail Configuration</h1>
-        <p class="text-muted">Configure the SMTP server used for sending e-mails from assessments. Only e-mail addresses belonging to the configured domain are permitted as recipients.</p>
-
-        <div class="section-card" style="max-width:650px;">
-            <h3>&#9993; SMTP Settings</h3>
-            <form id="emailConfigForm">
-                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
-
-                <div class="form-group">
-                    <label for="smtpHost">SMTP Host</label>
-                    <input type="text" id="smtpHost" name="smtpHost" class="form-control"
-                        placeholder="e.g. smtp.example.com"
-                        th:value="${config.smtpHost != null ? config.smtpHost : ''}" />
-                </div>
-
-                <div class="form-group">
-                    <label for="smtpPort">SMTP Port</label>
-                    <input type="number" id="smtpPort" name="smtpPort" class="form-control"
-                        placeholder="587"
-                        th:value="${config.smtpPort != null ? config.smtpPort : 587}" />
-                </div>
-
-                <div class="form-group">
-                    <label for="smtpUsername">SMTP Username (optional)</label>
-                    <input type="text" id="smtpUsername" name="smtpUsername" class="form-control"
-                        placeholder="e.g. noreply@example.com"
-                        th:value="${config.smtpUsername != null ? config.smtpUsername : ''}" />
-                </div>
-
-                <div class="form-group">
-                    <label for="smtpPassword">SMTP Password (optional)</label>
-                    <input type="password" id="smtpPassword" name="smtpPassword" class="form-control"
-                        placeholder="Leave blank to keep existing password" />
-                    <span class="help-text" th:if="${config.smtpPassword != null and !config.smtpPassword.isEmpty()}">
-                        A password is currently stored. Enter a new value only to change it.
-                    </span>
-                </div>
-
-                <div class="form-group">
-                    <label style="display:flex;align-items:center;gap:0.5em;cursor:pointer;">
-                        <input type="checkbox" id="smtpTls" name="smtpTls"
-                            th:checked="${config.smtpTls == null or config.smtpTls}" />
-                        Enable STARTTLS / TLS
-                    </label>
-                </div>
-
-                <hr style="margin:1.2em 0;border-color:#ddd;" />
-                <h3 style="margin-top:0;">&#128274; Domain Restriction</h3>
-                <p class="text-muted text-sm">Only e-mails to addresses in this domain will be allowed. Leave blank to allow any recipient.</p>
-
-                <div class="form-group">
-                    <label for="allowedDomain">Allowed Recipient Domain</label>
-                    <input type="text" id="allowedDomain" name="allowedDomain" class="form-control"
-                        placeholder="e.g. example.com"
-                        th:value="${config.allowedDomain != null ? config.allowedDomain : ''}" />
-                    <span class="help-text">Enter the domain without the @ sign, e.g. <code>example.com</code>.</span>
-                </div>
-
-                <div class="button-group" style="margin-top:1.5em;">
-                    <button type="button" class="btn-submit" onclick="saveEmailConfig()">Save Configuration</button>
-                </div>
-            </form>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{emailConfig.pageTitle}">E-mail configuration</h1>
+            <p class="gx-page-header__subtitle" th:text="#{emailConfig.subtitle}">Configure the SMTP server used for sending e-mails from assessments. Only e-mail addresses belonging to the configured domain are permitted as recipients.</p>
         </div>
-    </div>
+        <div class="gx-page-header__actions">
+            <button type="submit" form="emailConfigForm" id="emailSaveBtn" class="gx-btn gx-btn--primary">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-check"/></svg>
+                <span th:text="#{emailConfig.action.save}">Save configuration</span>
+            </button>
+        </div>
+    </header>
 
-    <script th:inline="javascript">
-        /*<![CDATA[*/
-        var csrfToken = /*[[${_csrf.token}]]*/ '';
-        var csrfHeader = /*[[${_csrf.headerName}]]*/ 'X-CSRF-TOKEN';
-        /*]]>*/
+    <div id="statusMessage" class="gx-card--narrow" role="status" aria-live="polite"></div>
 
-        function saveEmailConfig() {
-            var payload = {
-                smtpHost: document.getElementById('smtpHost').value,
-                smtpPort: parseInt(document.getElementById('smtpPort').value) || 587,
-                smtpUsername: document.getElementById('smtpUsername').value,
-                smtpPassword: document.getElementById('smtpPassword').value,
-                smtpTls: document.getElementById('smtpTls').checked,
-                allowedDomain: document.getElementById('allowedDomain').value
-            };
+    <form id="emailConfigForm" class="gx-form">
+        <section class="gx-card gx-card--narrow" aria-labelledby="smtpTitle">
+            <div class="gx-card__head">
+                <div>
+                    <h2 class="gx-card__title" id="smtpTitle" th:text="#{emailConfig.smtp.title}">SMTP settings</h2>
+                    <p class="gx-card__subtitle" th:text="#{emailConfig.smtp.subtitle}">Connection to the outgoing mail server.</p>
+                </div>
+            </div>
+            <div class="gx-card__body gx-card__body--pad">
+                <div class="gx-form-grid">
+                    <div class="gx-field gx-field--wide">
+                        <label class="gx-label" for="smtpHost" th:text="#{emailConfig.smtp.host}">SMTP host</label>
+                        <input type="text" id="smtpHost" name="smtpHost" class="gx-input" autocomplete="off"
+                               th:placeholder="#{emailConfig.smtp.host.placeholder}"
+                               th:value="${config.smtpHost != null ? config.smtpHost : ''}">
+                    </div>
 
-            fetch('/config/email', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    [csrfHeader]: csrfToken
-                },
-                body: JSON.stringify(payload)
-            })
-            .then(function(res) { return res.json(); })
-            .then(function(data) {
-                var bar = document.getElementById('statusMessage');
-                if (data.success) {
-                    bar.textContent = 'Configuration saved successfully.';
-                    bar.className = 'status-message-bar alert alert-success';
-                } else {
-                    bar.textContent = 'Error: ' + (data.error || 'Unknown error');
-                    bar.className = 'status-message-bar alert alert-error';
-                }
-                bar.style.display = 'block';
-                setTimeout(function() { bar.style.display = 'none'; }, 4000);
-            })
-            .catch(function(err) {
-                var bar = document.getElementById('statusMessage');
-                bar.textContent = 'Request failed: ' + err;
-                bar.className = 'status-message-bar alert alert-error';
-                bar.style.display = 'block';
-            });
-        }
-    </script>
+                    <div class="gx-field">
+                        <label class="gx-label" for="smtpPort" th:text="#{emailConfig.smtp.port}">SMTP port</label>
+                        <input type="number" id="smtpPort" name="smtpPort" class="gx-input" min="1" max="65535" inputmode="numeric"
+                               placeholder="587"
+                               th:value="${config.smtpPort != null ? config.smtpPort : 587}">
+                    </div>
+
+                    <div class="gx-field" role="group" aria-labelledby="smtpTlsLabel">
+                        <span class="gx-label" id="smtpTlsLabel" th:text="#{emailConfig.smtp.encryption}">Encryption</span>
+                        <label class="gx-switch">
+                            <input type="checkbox" id="smtpTls" name="smtpTls"
+                                   th:checked="${config.smtpTls == null or config.smtpTls}">
+                            <span class="gx-switch__track" aria-hidden="true"></span>
+                            <span th:text="#{emailConfig.smtp.tls}">Enable STARTTLS / TLS</span>
+                        </label>
+                    </div>
+
+                    <div class="gx-field">
+                        <label class="gx-label" for="smtpUsername" th:text="#{emailConfig.smtp.username}">SMTP username (optional)</label>
+                        <input type="text" id="smtpUsername" name="smtpUsername" class="gx-input" autocomplete="off"
+                               th:placeholder="#{emailConfig.smtp.username.placeholder}"
+                               th:value="${config.smtpUsername != null ? config.smtpUsername : ''}">
+                    </div>
+
+                    <div class="gx-field">
+                        <label class="gx-label" for="smtpPassword" th:text="#{emailConfig.smtp.password}">SMTP password (optional)</label>
+                        <input type="password" id="smtpPassword" name="smtpPassword" class="gx-input" autocomplete="new-password"
+                               aria-describedby="smtpPasswordHint"
+                               th:placeholder="#{emailConfig.smtp.password.placeholder}">
+                        <span class="gx-hint" id="smtpPasswordHint"
+                              th:text="${config.smtpPassword != null and !config.smtpPassword.isEmpty()} ? #{emailConfig.smtp.password.stored} : #{emailConfig.smtp.password.none}">A password is currently stored. Enter a new value only to change it.</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="gx-card gx-card--narrow" aria-labelledby="domainTitle">
+            <div class="gx-card__head">
+                <div>
+                    <h2 class="gx-card__title" id="domainTitle" th:text="#{emailConfig.domain.title}">Domain restriction</h2>
+                    <p class="gx-card__subtitle" th:text="#{emailConfig.domain.subtitle}">Only e-mails to addresses in this domain will be allowed. Leave blank to allow any recipient.</p>
+                </div>
+            </div>
+            <div class="gx-card__body gx-card__body--pad">
+                <div class="gx-field">
+                    <label class="gx-label" for="allowedDomain" th:text="#{emailConfig.domain.label}">Allowed recipient domain</label>
+                    <input type="text" id="allowedDomain" name="allowedDomain" class="gx-input" autocomplete="off"
+                           aria-describedby="allowedDomainHint"
+                           th:placeholder="#{emailConfig.domain.placeholder}"
+                           th:value="${config.allowedDomain != null ? config.allowedDomain : ''}">
+                    <span class="gx-hint" id="allowedDomainHint" th:text="#{emailConfig.domain.hint}">Enter the domain without the @ sign, for example example.com.</span>
+                </div>
+            </div>
+        </section>
+    </form>
+</main>
+
+<script th:src="@{/ui/pages/email-config.js(v=${appVersion})}"></script>
 </body>
 </html>

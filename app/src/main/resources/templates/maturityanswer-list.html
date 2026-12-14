@@ -1,65 +1,86 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title>Maturity Answer List</title>
     <meta charset="UTF-8">
-    <th:block th:replace="~{navigation :: navHead}"></th:block></head>
-<body>
-    <div th:replace="~{navigation :: mainNav}"></div>
-    <div class="container">
-        <h1 class="page-title">Maturity Answers</h1>
-        <a href="/maturityanswer/create" class="btn-action">Create New Maturity Answer</a>
-        <table class="table card">
-            <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Answer</th>
-                    <th>Description</th>
-                    <th>Rating (%)</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr th:each="answerObj : ${answers}">
-                    <td th:text="${answerObj.id}"></td>
-                    <td th:text="${answerObj.answer}"></td>
-                    <td th:text="${answerObj.description}"></td>
-                    <td th:text="${answerObj.rating}"></td>
-                    <td>
-                        <a th:href="@{'/maturityanswer/edit'(id=${answerObj.id})}" class="btn-edit">Edit</a>
-                        <button type="button" class="btn-danger"
-                            th:data-id="${answerObj.id}"
-                            onclick="openDeleteModal(this)">Delete</button>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <title th:text="#{maturityAnswers.pageTitle}">Maturity answers</title>
+    <th:block th:replace="~{navigation :: navHead}"></th:block>
+</head>
+<body class="gx-body">
+<div th:replace="~{navigation :: mainNav}"></div>
 
-    <!-- Delete Confirmation Modal -->
-    <div id="answerDeleteModal" class="modal-bg" style="display:none;">
-        <div class="modal-popup-confirmation">
-            <h3>Delete Maturity Answer?</h3>
-            <p>This action cannot be undone.</p>
-            <div class="modal-btn-row">
-                <button type="button" class="btn-cancel" onclick="closeDeleteModal()">Cancel</button>
-                <form id="answerDeleteForm" action="/maturityanswer/delete" method="post" style="display:inline;">
-                    <input type="hidden" id="answerDeleteId" name="id" />
-                    <button type="submit" class="btn-danger">Delete</button>
-                </form>
-            </div>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{maturityAnswers.pageTitle}">Maturity answers</h1>
+            <p class="gx-page-header__subtitle" th:text="#{maturityAnswers.subtitle}">Answer options with a rating that maturity models offer for rating controls.</p>
         </div>
-    </div>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--primary" href="/maturityanswer/create">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{maturityAnswers.action.create}">Create maturity answer</span>
+            </a>
+        </div>
+    </header>
 
-    <script>
-        function openDeleteModal(btn) {
-            document.getElementById('answerDeleteId').value = btn.getAttribute('data-id');
-            document.getElementById('answerDeleteModal').style.display = 'flex';
-        }
-        function closeDeleteModal() {
-            document.getElementById('answerDeleteModal').style.display = 'none';
-        }
-    </script>
+    <section class="gx-card" aria-labelledby="maturityAnswersTitle">
+        <div class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" id="maturityAnswersTitle" th:text="#{maturityAnswers.list.title}">Defined maturity answers</h2>
+            </div>
+            <span class="gx-toolbar__meta" th:text="#{maturityAnswers.count(${#lists.size(answers)})}"></span>
+        </div>
+
+        <div th:if="${#lists.isEmpty(answers)}" class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-gauge"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{maturityAnswers.empty.title}">No maturity answers defined yet</h3>
+            <p th:text="#{maturityAnswers.empty.text}">Create a maturity answer to use it in maturity models.</p>
+            <a class="gx-btn gx-btn--primary" href="/maturityanswer/create" th:text="#{maturityAnswers.empty.action}">Create the first maturity answer</a>
+        </div>
+
+        <div th:if="${not #lists.isEmpty(answers)}" class="gx-table-wrap">
+            <table class="gx-table" id="maturityAnswersTable" data-gx-sortable>
+                <caption class="gx-sr-only" th:text="#{maturityAnswers.list.title}">Defined maturity answers</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" data-sort="number" class="gx-table__num" th:text="#{maturityAnswers.col.id}">ID</th>
+                        <th scope="col" data-sort="text" th:text="#{maturityAnswers.col.answer}">Answer</th>
+                        <th scope="col" data-sort="text" th:text="#{maturityAnswers.col.description}">Description</th>
+                        <th scope="col" data-sort="number" class="gx-table__num" th:text="#{maturityAnswers.col.rating}">Rating (%)</th>
+                        <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="answerObj : ${answers}">
+                        <td class="gx-table__num" th:text="${answerObj.id}"></td>
+                        <td class="gx-table__primary" th:text="${answerObj.answer}"></td>
+                        <td th:text="${answerObj.description}"></td>
+                        <td class="gx-table__num" th:text="${answerObj.rating}"></td>
+                        <td class="gx-table__actions">
+                            <a class="gx-btn gx-btn--ghost gx-btn--sm" th:href="@{'/maturityanswer/edit'(id=${answerObj.id})}"
+                               th:aria-label="#{maturityAnswers.action.editNamed(${answerObj.answer})}">
+                                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>
+                                <span th:text="#{common.edit}">Edit</span>
+                            </a>
+                            <form method="post" th:action="@{/maturityanswer/delete}"
+                                  data-gx-confirm-danger
+                                  th:data-gx-confirm="#{maturityAnswers.delete.text(${answerObj.answer})}"
+                                  th:data-gx-confirm-title="#{maturityAnswers.delete.title}"
+                                  th:data-gx-confirm-label="#{common.delete}">
+                                <input type="hidden" name="id" th:value="${answerObj.id}">
+                                <button type="submit" class="gx-btn gx-btn--danger-ghost gx-btn--sm"
+                                        th:aria-label="#{maturityAnswers.action.deleteNamed(${answerObj.answer})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                                    <span th:text="#{common.delete}">Delete</span>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
 </body>
 </html>

@@ -13,6 +13,9 @@ public class SecurityControlDomainController {
     @Autowired
     private SecurityControlDomainService service;
 
+    @Autowired
+    private com.govinc.i18n.Messages msg;
+
     @GetMapping("/list")
     public String listDomains(Model model) {
         model.addAttribute("domains", service.findAll());
@@ -36,22 +39,23 @@ public class SecurityControlDomainController {
     @ResponseBody
     public String deleteDomain(@RequestParam(required = false) Long id) {
         if (id == null) {
-            return JsonResponseUtil.buildErrorResponse("Invalid ID", "The provided domain ID is invalid.");
+            return JsonResponseUtil.buildErrorResponse(msg.getOrDefault("srv.common.invalidId", "Invalid ID"),
+                    msg.getOrDefault("srv.catalog.domain.invalidId", "The provided domain ID is invalid."));
         }
         
         try {
             service.deleteById(id);
-            return JsonResponseUtil.buildSuccessResponse("Domain deleted successfully");
+            return JsonResponseUtil.buildSuccessResponse(msg.getOrDefault("srv.catalog.domain.deleted", "Domain deleted successfully"));
         } catch (DataIntegrityViolationException e) {
             // Handle foreign key constraint violations
             return JsonResponseUtil.buildErrorResponse(
-                "Cannot Delete Domain",
-                "This domain cannot be deleted because it is still in use. Please remove all associated security controls first."
+                msg.getOrDefault("srv.catalog.domain.cannotDeleteTitle", "Cannot Delete Domain"),
+                msg.getOrDefault("srv.catalog.domain.cannotDelete", "This domain cannot be deleted because it is still in use. Please remove all associated security controls first.")
             );
         } catch (Exception e) {
             return JsonResponseUtil.buildErrorResponse(
-                "Deletion Error",
-                "An error occurred while deleting the domain. Please try again later."
+                msg.getOrDefault("srv.catalog.domain.deleteErrorTitle", "Deletion Error"),
+                msg.getOrDefault("srv.catalog.domain.deleteError", "An error occurred while deleting the domain. Please try again later.")
             );
         }
     }

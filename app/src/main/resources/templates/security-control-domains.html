@@ -1,245 +1,108 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${@i18n.current().toLanguageTag()}">
 <head>
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <title>Security Control Domains List</title>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <meta name="_csrf" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="#{securityDomains.pageTitle}">Security control domains</title>
     <th:block th:replace="~{navigation :: navHead}"></th:block>
 </head>
-<body>
+<body class="gx-body">
 <div th:replace="~{navigation :: mainNav}"></div>
-<div class="container">
-    <h1 class="page-title">Security Control Domains</h1>
-    <a href="/security-control-domain/create" class="btn-action">Create New Security Control Domain</a>
 
-    <!-- Filter Bar -->
-    <div class="filter-card">
-        <div class="filter-inputs">
-            <div>
-                <label for="filterDomainId">ID:</label>
-                <input type="text" id="filterDomainId" class="col-filter" data-col="0" placeholder="Filter ID…">
-            </div>
-            <div>
-                <label for="filterDomainName">Name:</label>
-                <input type="text" id="filterDomainName" class="col-filter" data-col="1" placeholder="Filter name…">
-            </div>
-            <div>
-                <label for="filterDomainDesc">Description:</label>
-                <input type="text" id="filterDomainDesc" class="col-filter" data-col="2" placeholder="Filter description…">
-            </div>
+<main id="gx-main" class="gx gx-page">
+    <header class="gx-page-header">
+        <div>
+            <h1 class="gx-page-header__title" th:text="#{securityDomains.pageTitle}">Security control domains</h1>
+            <p class="gx-page-header__subtitle" th:text="#{securityDomains.subtitle}">Domains group related security controls.</p>
         </div>
-    </div>
+        <div class="gx-page-header__actions">
+            <a class="gx-btn gx-btn--primary" href="/security-control-domain/create">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-plus"/></svg>
+                <span th:text="#{securityDomains.action.create}">Create security control domain</span>
+            </a>
+        </div>
+    </header>
 
-    <table class="table card" id="domainsTable">
-        <thead>
-            <tr>
-                <th class="sortable-th" data-col="0">ID<span class="sort-arrow"></span></th>
-                <th class="sortable-th" data-col="1">Name<span class="sort-arrow"></span></th>
-                <th class="sortable-th" data-col="2">Description<span class="sort-arrow"></span></th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr th:each="domain : ${domains}">
-                <td th:text="${domain.id}"></td>
-                <td th:text="${domain.name}"></td>
-                <td th:text="${domain.description}"></td>
-                <td>
-                    <div class="scd-action-buttons">
-                        <a th:href="@{'/security-control-domain/edit'(id=${domain.id})}" class="btn-edit">Edit</a>
-                        <button type="button" 
-                            class="btn-danger btn-delete-trigger"
-                                th:data-id="${domain.id}"
-                                th:data-name="${domain.name}"
-                                onclick="handleDeleteClick(event)">
-                            Delete
-                        </button>
+    <section class="gx-card" aria-labelledby="domainsTitle">
+        <div class="gx-card__head">
+            <h2 class="gx-card__title" id="domainsTitle" th:text="#{securityDomains.list.title}">Domains</h2>
+            <span class="gx-toolbar__meta" id="gxResultCount" role="status" aria-live="polite"></span>
+        </div>
+
+        <div th:if="${#lists.isEmpty(domains)}" class="gx-empty">
+            <span class="gx-empty__icon"><svg class="gx-icon gx-icon--lg" aria-hidden="true"><use href="#gx-i-tag"/></svg></span>
+            <h3 class="gx-empty__title" th:text="#{securityDomains.empty.title}">No security control domains yet</h3>
+            <p th:text="#{securityDomains.empty.text}">Create a domain to group related security controls.</p>
+            <a class="gx-btn gx-btn--primary" href="/security-control-domain/create" th:text="#{securityDomains.empty.action}">Create the first domain</a>
+        </div>
+
+        <th:block th:if="${not #lists.isEmpty(domains)}">
+            <div class="gx-toolbar" role="search" th:aria-label="#{securityDomains.filter.label}">
+                <div class="gx-toolbar__row">
+                    <div class="gx-field">
+                        <label class="gx-label" for="filterDomainId" th:text="#{securityDomains.filter.id}">ID</label>
+                        <input type="search" id="filterDomainId" class="gx-input col-filter" data-col="id" autocomplete="off"
+                               th:placeholder="#{securityDomains.filter.id.placeholder}">
                     </div>
-                </td>
-            </tr>
-        </tbody>
-    </table>
-    <a href="/" class="back-link">Back to main</a>
-</div>
+                    <div class="gx-field">
+                        <label class="gx-label" for="filterDomainName" th:text="#{securityDomains.filter.name}">Name</label>
+                        <input type="search" id="filterDomainName" class="gx-input col-filter" data-col="name" autocomplete="off"
+                               th:placeholder="#{securityDomains.filter.name.placeholder}">
+                    </div>
+                    <div class="gx-field">
+                        <label class="gx-label" for="filterDomainDesc" th:text="#{securityDomains.filter.description}">Description</label>
+                        <input type="search" id="filterDomainDesc" class="gx-input col-filter" data-col="description" autocomplete="off"
+                               th:placeholder="#{securityDomains.filter.description.placeholder}">
+                    </div>
+                    <button type="button" class="gx-btn gx-btn--ghost gx-btn--sm" id="gxFilterReset" th:text="#{common.resetFilters}">Reset filters</button>
+                </div>
+            </div>
 
-<!-- Delete Confirmation Modal -->
-<div id="deleteModal" class="modal-bg">
-    <div class="modal-popup-confirmation">
-        <h3>Confirm Deletion</h3>
-        <p>Are you sure you want to delete <strong id="domainName"></strong>?</p>
-        <p class="text-muted text-sm">This action cannot be undone.</p>
-        <div class="modal-btn-row">
-            <button type="button" class="btn-cancel" onclick="closeDeleteModal()">Cancel</button>
-            <button type="button" class="btn-danger" onclick="confirmDelete()">Delete</button>
-        </div>
-    </div>
-</div>
+            <div class="gx-empty gx-empty--compact" id="gxNoMatch" role="status" hidden>
+                <h3 class="gx-empty__title" th:text="#{common.noResults}">No results</h3>
+                <p th:text="#{securityDomains.noMatch.text}">No domain matches the current filters.</p>
+            </div>
 
-<!-- Result Modal -->
-<div id="resultModal" class="modal-bg">
-    <div class="modal-popup-confirmation" id="resultModalContent">
-        <p id="resultIcon" style="font-size:1.6em;margin:0 0 0.4em">OK</p>
-        <h3 id="resultTitle">Success</h3>
-        <p id="resultMessage"></p>
-        <div class="modal-btn-row">
-            <button type="button" class="btn-action" onclick="closeResultModal()">Close</button>
-        </div>
-    </div>
-</div>
+            <div class="gx-table-wrap" id="domainsTableWrap">
+                <table class="gx-table" id="domainsTable" data-gx-sortable>
+                    <caption class="gx-sr-only" th:text="#{securityDomains.list.title}">Domains</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" data-sort="number" class="gx-table__num" th:text="#{securityDomains.col.id}">ID</th>
+                            <th scope="col" data-sort="text" th:text="#{securityDomains.col.name}">Name</th>
+                            <th scope="col" data-sort="text" th:text="#{securityDomains.col.description}">Description</th>
+                            <th scope="col" class="gx-table__actions"><span class="gx-sr-only" th:text="#{common.actions}">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="domainsTbody">
+                        <tr th:each="domain : ${domains}">
+                            <td class="gx-table__num" data-cell="id" th:text="${domain.id}"></td>
+                            <td class="gx-table__primary" data-cell="name" th:text="${domain.name}"></td>
+                            <td data-cell="description" th:text="${domain.description}"></td>
+                            <td class="gx-table__actions">
+                                <a th:href="@{'/security-control-domain/edit'(id=${domain.id})}" class="gx-btn gx-btn--ghost gx-btn--sm"
+                                   th:aria-label="#{securityDomains.action.editNamed(${domain.name})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-edit"/></svg>
+                                    <span th:text="#{common.edit}">Edit</span>
+                                </a>
+                                <button type="button" class="gx-btn gx-btn--danger-ghost gx-btn--sm" data-gx-delete
+                                        th:data-id="${domain.id}" th:data-name="${domain.name}"
+                                        th:aria-label="#{securityDomains.action.deleteNamed(${domain.name})}">
+                                    <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-trash"/></svg>
+                                    <span th:text="#{common.delete}">Delete</span>
+                                </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </th:block>
+    </section>
+</main>
 
-<script>
-    let pendingDeleteId = null;
-
-    function handleDeleteClick(event) {
-        const button = event.target;
-        const id = button.getAttribute('data-id');
-        const name = button.getAttribute('data-name');
-        openDeleteModal(id, name);
-    }
-
-    function openDeleteModal(id, name) {
-        pendingDeleteId = id;
-        document.getElementById('domainName').textContent = name;
-        document.getElementById('deleteModal').style.display = 'flex';
-    }
-
-    function closeDeleteModal() {
-        document.getElementById('deleteModal').style.display = 'none';
-        pendingDeleteId = null;
-    }
-
-    function confirmDelete() {
-        if (!pendingDeleteId) {
-            showResultModal(false, 'Deletion Failed', 'Invalid domain ID. Please try again.', false);
-            return;
-        }
-
-        // Store the ID before closing modal (important!)
-        const idToDelete = pendingDeleteId;
-
-        // Close confirmation modal
-        closeDeleteModal();
-
-        // Get CSRF token from meta tag
-        const csrfToken = document.querySelector('meta[name="_csrf"]').getAttribute('content');
-        const csrfHeader = document.querySelector('meta[name="_csrf_header"]').getAttribute('content');
-
-        // Send delete request with numeric id
-        const trimmedId = String(idToDelete).trim();
-        const deleteId = Number(trimmedId);
-        
-        if (isNaN(deleteId) || deleteId <= 0) {
-            showResultModal(false, 'Deletion Failed', 'Invalid domain ID. Please try again.', false);
-            return;
-        }
-
-        const body = 'id=' + deleteId;
-
-        fetch('/security-control-domain/delete', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                [csrfHeader]: csrfToken
-            },
-            body: body
-        })
-        .then(response => {
-            if (response.ok) {
-                return response.json();
-            } else {
-                throw new Error('Delete failed with status ' + response.status);
-            }
-        })
-        .then(data => {
-            if (data.success) {
-                showResultModal(true, 'Deletion Successful', 'The security control domain has been deleted successfully.', true);
-            } else {
-                showResultModal(false, data.title || 'Deletion Failed', data.message || 'An error occurred while deleting the domain.', false);
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            showResultModal(false, 'Deletion Failed', 'An error occurred while deleting the domain. Please try again.', false);
-        });
-    }
-
-    function showResultModal(success, title, message, shouldReload) {
-        const resultIcon = document.getElementById('resultIcon');
-        const resultTitle = document.getElementById('resultTitle');
-        const resultMessage = document.getElementById('resultMessage');
-        const resultModalContent = document.getElementById('resultModalContent');
-
-        resultIcon.textContent = success ? '\u2714' : '\u2716';
-        resultIcon.style.color = success ? 'var(--success-green)' : 'var(--error-red)';
-        resultTitle.textContent = title;
-        resultMessage.textContent = message;
-        document.getElementById('resultModal').style.display = 'flex';
-
-        if (success && shouldReload) {
-            setTimeout(() => { location.reload(); }, 1500);
-        }
-    }
-
-    function closeResultModal() {
-        document.getElementById('resultModal').style.display = 'none';
-    }
-
-    // Column filter inputs
-    document.querySelectorAll('.col-filter').forEach(function(inp) {
-        inp.addEventListener('input', function() {
-            var val = this.value.trim().toLowerCase();
-            var col = parseInt(this.getAttribute('data-col'));
-            document.querySelectorAll('#domainsTable tbody tr').forEach(function(row) {
-                row.style.display = row.children[col].textContent.trim().toLowerCase().includes(val) ? '' : 'none';
-            });
-        });
-    });
-
-    // Sortable column headers
-    (function() {
-        var sortState = { col: -1, dir: 0 };
-        var ths = document.querySelectorAll('#domainsTable thead .sortable-th');
-        ths.forEach(function(th) {
-            th.addEventListener('click', function() {
-                var col = parseInt(this.getAttribute('data-col'));
-                if (sortState.col === col) {
-                    sortState.dir = sortState.dir === 1 ? -1 : (sortState.dir === -1 ? 0 : 1);
-                } else {
-                    sortState.col = col;
-                    sortState.dir = 1;
-                }
-                ths.forEach(function(h) { h.classList.remove('sort-asc', 'sort-desc'); });
-                if (sortState.dir === 1) this.classList.add('sort-asc');
-                else if (sortState.dir === -1) this.classList.add('sort-desc');
-                if (sortState.dir !== 0) {
-                    var tbody = document.querySelector('#domainsTable tbody');
-                    var rows = Array.from(tbody.querySelectorAll('tr'));
-                    var dir = sortState.dir;
-                    rows.sort(function(a, b) {
-                        var av = a.children[col].textContent.trim().toLowerCase();
-                        var bv = b.children[col].textContent.trim().toLowerCase();
-                        return av.localeCompare(bv) * dir;
-                    });
-                    rows.forEach(function(r) { tbody.appendChild(r); });
-                }
-            });
-        });
-    })();
-
-    // Close modals when clicking outside of them
-    window.onclick = function(event) {
-        const deleteModal = document.getElementById('deleteModal');
-        const resultModal = document.getElementById('resultModal');
-        
-        if (event.target === deleteModal) {
-            closeDeleteModal();
-        }
-        if (event.target === resultModal) {
-            closeResultModal();
-        }
-    }
-</script>
+<script th:src="@{/ui/pages/security-control-domains.js(v=${appVersion})}"></script>
 </body>
 </html>

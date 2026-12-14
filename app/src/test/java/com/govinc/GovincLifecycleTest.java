@@ -879,12 +879,10 @@ class GovincLifecycleTest {
     @Order(2120)
     @WithMockUser(username = "admin", roles = {"ADMIN"})
     void assessmentDetails_list_returnsOk() throws Exception {
-        try {
-            mockMvc.perform(get("/assessmentdetails/list"))
-                    .andExpect(result -> assertThat(result.getResponse().getStatus()).isBetween(200, 599));
-        } catch (Exception e) {
-            // Template rendering errors are acceptable in test context (endpoint is reachable)
-        }
+        // legacy URL: redirects to the working assessment list
+        mockMvc.perform(get("/assessmentdetails/list"))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/assessment/list"));
         TESTED_ENDPOINTS.add("GET /assessmentdetails/list");
     }
 
@@ -910,12 +908,10 @@ class GovincLifecycleTest {
             return;
         }
         Long detailId = allDetails.get(0).getId();
-        try {
-            mockMvc.perform(get("/assessmentdetails/details/{id}", detailId))
-                    .andExpect(result -> assertThat(result.getResponse().getStatus()).isBetween(200, 599));
-        } catch (Exception e) {
-            // Template rendering errors are acceptable in test context
-        }
+        // legacy URL: redirects to the assessment of the details record (or to the list when there is none)
+        mockMvc.perform(get("/assessmentdetails/details/{id}", detailId))
+                .andExpect(status().isFound())
+                .andExpect(result -> assertThat(result.getResponse().getRedirectedUrl()).startsWith("/assessment/"));
         TESTED_ENDPOINTS.add("GET /assessmentdetails/details/{id}");
     }
 
@@ -929,12 +925,9 @@ class GovincLifecycleTest {
             return;
         }
         Long detailId = allDetails.get(0).getId();
-        try {
-            mockMvc.perform(get("/assessmentdetails/edit/{id}", detailId))
-                    .andExpect(result -> assertThat(result.getResponse().getStatus()).isBetween(200, 599));
-        } catch (Exception e) {
-            // Template rendering errors are acceptable in test context
-        }
+        mockMvc.perform(get("/assessmentdetails/edit/{id}", detailId))
+                .andExpect(status().isFound())
+                .andExpect(result -> assertThat(result.getResponse().getRedirectedUrl()).startsWith("/assessment/"));
         TESTED_ENDPOINTS.add("GET /assessmentdetails/edit/{id}");
     }
 
@@ -943,10 +936,8 @@ class GovincLifecycleTest {
     @WithMockUser(username = "admin", roles = {"ADMIN"})
     void assessmentDetails_detailsInvalidId_isGraceful() throws Exception {
         mockMvc.perform(get("/assessmentdetails/details/{id}", 999999L))
-                .andExpect(result -> {
-                    int status = result.getResponse().getStatus();
-                    assertThat(status).isBetween(200, 499);
-                });
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/assessment/list"));
         TESTED_ENDPOINTS.add("GET /assessmentdetails/details/{id} (invalid id)");
     }
 
@@ -980,10 +971,8 @@ class GovincLifecycleTest {
     @WithMockUser(username = "admin", roles = {"ADMIN"})
     void assessment_createForm_returnsOkOrRedirect() throws Exception {
         mockMvc.perform(get("/create-assessment"))
-                .andExpect(result -> {
-                    int status = result.getResponse().getStatus();
-                    assertThat(status).isBetween(200, 399);
-                });
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/assessment/create"));
         TESTED_ENDPOINTS.add("GET /create-assessment");
     }
 

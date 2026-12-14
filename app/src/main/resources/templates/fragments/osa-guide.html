@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  AI answering guide dialog of the org service assessment pages (behaviour: static/ui/pages/osa-common.js).
+  The questions and maturity answers are rendered client-side into the containers below; every string comes from GX.t().
+-->
+<dialog th:fragment="guideDialog" id="osa-guide-dialog" class="gx gx-modal gx-modal--guide" aria-labelledby="osa-guide-title">
+    <div class="gx-overlay" id="osa-guide-overlay" role="status" aria-live="polite">
+        <span class="gx-spinner" aria-hidden="true"></span>
+        <span id="osa-guide-overlay-label" th:text="#{osa.guide.generatingQuestions}">Generating questions…</span>
+    </div>
+    <div class="gx-modal__head">
+        <h2 class="gx-modal__title" id="osa-guide-title">
+            <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-sparkles"/></svg>
+            <span th:text="#{osa.guide.title}">Answering guide</span>
+        </h2>
+        <button type="button" class="gx-iconbtn" data-osa-guide-close th:aria-label="#{common.close}">
+            <svg class="gx-icon" aria-hidden="true"><use href="#gx-i-x"/></svg>
+        </button>
+    </div>
+    <div class="gx-guide__body">
+        <div class="gx-guide__main">
+            <div id="osa-guide-control-name" class="gx-guide__control"></div>
+            <div id="osa-guide-questions" class="gx-guide__questions"></div>
+        </div>
+        <aside class="gx-guide__side">
+            <h3 class="gx-guide__sidetitle" th:text="#{osa.guide.maturityAnswers}">Maturity answers</h3>
+            <div id="osa-guide-maturity-list" class="gx-guide__answers"></div>
+        </aside>
+    </div>
+    <div class="gx-modal__foot">
+        <button type="button" class="gx-btn gx-btn--secondary" data-osa-guide-close th:text="#{common.close}">Close</button>
+    </div>
+</dialog>
+</body>
+</html>

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- "Results" tab: answer distribution, maturity per domain, compliance score and management summary. -->
+<div th:fragment="resultsPanel" class="gx-stack">
+
+    <section class="gx-card">
+        <header class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" th:text="#{assessmentDetails.summary.title}">Summary of answers</h2>
+                <p class="gx-card__subtitle" th:text="#{assessmentDetails.summary.subtitle}">Distribution of the selected maturity answers</p>
+            </div>
+        </header>
+        <div class="gx-card__body">
+            <div th:if="${answerSummary == null || answerSummary.isEmpty()}" class="gx-empty gx-empty--compact">
+                <span class="gx-empty__icon"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-pie"/></svg></span>
+                <p class="gx-empty__title" th:text="#{assessmentDetails.summary.empty}">No answers yet</p>
+            </div>
+            <div th:if="${answerSummary != null && !answerSummary.isEmpty()}" class="gx-ad-summary">
+                <div class="gx-ad-summary__chart">
+                    <canvas id="answerSummaryChart" width="160" height="160" role="img" th:aria-label="#{assessmentDetails.summary.chartLabel}"></canvas>
+                </div>
+                <div id="answer-summary-legend" class="gx-legend" role="list">
+                    <div th:each="entry : ${answerSummary}" class="gx-legend__item" role="listitem"
+                         data-gx-legend-item th:data-label="${entry.key}" th:data-count="${entry.value.count}"
+                         th:data-percent="${#numbers.formatDecimal(entry.value.percent, 0, 2)}">
+                        <span class="gx-legend__label" th:text="${entry.key}"></span>
+                        <span class="gx-legend__values">
+                            <span class="gx-legend__count" th:text="#{assessmentDetails.summary.answers(${entry.value.count})}"></span>
+                            <span class="gx-legend__percent" th:text="${#numbers.formatDecimal(entry.value.percent, 0, 2)} + '%'"></span>
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="gx-card">
+        <header class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" th:text="#{assessmentDetails.maturity.title}">Average maturity rating by domain</h2>
+                <p class="gx-card__subtitle" th:text="#{assessmentDetails.maturity.subtitle}">Based on the currently selected answers</p>
+            </div>
+        </header>
+        <div class="gx-card__body">
+            <div th:if="${securityControlDomains == null || securityControlDomains.isEmpty()}" class="gx-empty gx-empty--compact">
+                <span class="gx-empty__icon"><svg class="gx-icon" aria-hidden="true"><use href="#gx-i-chart"/></svg></span>
+                <p class="gx-empty__title" th:text="#{assessmentDetails.maturity.empty}">No domains available</p>
+            </div>
+            <!-- Domain id -> name map read by the chart code -->
+            <div class="gx-hidden" aria-hidden="true">
+                <span th:each="domain : ${securityControlDomains}" data-gx-domain-name
+                      th:attr="data-domain-id=${domain.id},data-domain-name=${domain.name}"></span>
+            </div>
+            <div th:if="${securityControlDomains != null && !securityControlDomains.isEmpty()}" class="gx-chart gx-chart--min">
+                <canvas id="maturityRatingChart" role="img" th:aria-label="#{assessmentDetails.maturity.chartLabel}"></canvas>
+            </div>
+        </div>
+    </section>
+
+    <section class="gx-card" th:if="${complianceCheck != null}">
+        <header class="gx-card__head">
+            <h2 class="gx-card__title" th:text="#{assessmentDetails.compliance.title(${complianceCheck.name})}">Compliance check</h2>
+        </header>
+        <div class="gx-card__body gx-card__body--flush">
+            <div class="gx-table-wrap">
+                <table class="gx-table gx-ad-kv">
+                    <caption class="gx-sr-only" th:text="#{assessmentDetails.compliance.title(${complianceCheck.name})}">Compliance check</caption>
+                    <tbody>
+                    <tr>
+                        <th scope="row" th:text="#{assessmentDetails.compliance.result}">Result</th>
+                        <td>
+                            <span th:if="${complianceCompliant}" class="gx-badge gx-badge--success" th:text="#{assessmentDetails.compliance.compliant}">Compliant</span>
+                            <span th:unless="${complianceCompliant}" class="gx-badge gx-badge--danger" th:text="#{assessmentDetails.compliance.notCompliant}">Not compliant</span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row" th:text="#{assessmentDetails.compliance.coverage}">Coverage</th>
+                        <td th:text="${complianceCoverage} + '%'"></td>
+                    </tr>
+                    <tr>
+                        <th scope="row" th:text="#{assessmentDetails.compliance.avgScore}">Average maturity score</th>
+                        <td th:text="${complianceAvgScore}"></td>
+                    </tr>
+                    <tr th:if="${complianceThresholdResults != null and !complianceThresholdResults.isEmpty()}">
+                        <th scope="row" th:text="#{assessmentDetails.compliance.thresholds}">Thresholds</th>
+                        <td>
+                            <ul class="gx-ad-thresholds">
+                                <li th:each="tr2 : ${complianceThresholdResults}">
+                                    <span th:text="${tr2.description}"></span>
+                                    <span class="gx-hint" th:text="${'(' + tr2.type + ' ' + tr2.value + '%)'}"></span>
+                                    <span th:if="${tr2.passed}" class="gx-badge gx-badge--success" th:text="#{assessmentDetails.compliance.passed}">Passed</span>
+                                    <span th:unless="${tr2.passed}" class="gx-badge gx-badge--danger" th:text="#{assessmentDetails.compliance.failed}">Failed</span>
+                                </li>
+                            </ul>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <section class="gx-card">
+        <header class="gx-card__head">
+            <div>
+                <h2 class="gx-card__title" th:text="#{assessmentDetails.mgmt.title}">Management summary</h2>
+                <p class="gx-card__subtitle" th:text="#{assessmentDetails.mgmt.subtitle}">AI-generated summary of the assessment</p>
+            </div>
+            <button type="button" id="update-management-summary-btn" class="gx-btn gx-btn--secondary gx-btn--sm"
+                    th:if="${isAdminOrISM or !isAssessor}">
+                <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-sparkles"/></svg>
+                <span th:text="#{assessmentDetails.mgmt.update}">Update</span>
+            </button>
+        </header>
+        <div class="gx-card__body">
+            <div id="management-summary-text" class="gx-ad-summarytext">
+                <span th:if="${assessment.managementSummary != null and !assessment.managementSummary.blank}"
+                      th:utext="${@htmlSanitizer.sanitize(assessment.managementSummary)}"></span>
+                <span th:if="${assessment.managementSummary == null or assessment.managementSummary.blank}"
+                      class="gx-hint" th:text="#{assessmentDetails.mgmt.empty}">No summary generated yet. Select "Update" to generate an AI-based summary.</span>
+            </div>
+            <p id="management-summary-status" class="gx-hint" role="status" aria-live="polite"></p>
+        </div>
+    </section>
+</div>
+</body>
+</html>

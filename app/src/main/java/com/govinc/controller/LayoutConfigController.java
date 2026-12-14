@@ -46,27 +46,8 @@ public class LayoutConfigController {
         if (layoutConfig.getAccentColor() != null && !layoutConfig.getAccentColor().trim().isEmpty()) {
             persisted.setAccentColor(layoutConfig.getAccentColor());
         }
-        if (layoutConfig.getBackgroundColor() != null && !layoutConfig.getBackgroundColor().trim().isEmpty()) {
-            persisted.setBackgroundColor(layoutConfig.getBackgroundColor());
-        }
-        if (layoutConfig.getBorderColor() != null && !layoutConfig.getBorderColor().trim().isEmpty()) {
-            persisted.setBorderColor(layoutConfig.getBorderColor());
-        }
-        if (layoutConfig.getNavViolet() != null && !layoutConfig.getNavViolet().trim().isEmpty()) {
-            persisted.setNavViolet(layoutConfig.getNavViolet());
-        }
-        if (layoutConfig.getTextMain() != null && !layoutConfig.getTextMain().trim().isEmpty()) {
-            persisted.setTextMain(layoutConfig.getTextMain());
-        }
-        if (layoutConfig.getShineGlare() != null && !layoutConfig.getShineGlare().trim().isEmpty()) {
-            persisted.setShineGlare(layoutConfig.getShineGlare());
-        }
-        if (layoutConfig.getShineHighlight() != null && !layoutConfig.getShineHighlight().trim().isEmpty()) {
-            persisted.setShineHighlight(layoutConfig.getShineHighlight());
-        }
-        if (layoutConfig.getSecondaryColor() != null && !layoutConfig.getSecondaryColor().trim().isEmpty()) {
-            persisted.setSecondaryColor(layoutConfig.getSecondaryColor());
-        }
+        // Legacy colour fields (@Deprecated in LayoutConfiguration) are no longer part of the form: bound defaults must not
+        // overwrite the persisted values, so they are intentionally not copied here.
         if (layoutConfig.getFontFamily() != null && !layoutConfig.getFontFamily().trim().isEmpty()) {
             persisted.setFontFamily(layoutConfig.getFontFamily());
         }
@@ -77,90 +58,6 @@ public class LayoutConfigController {
             persisted.setFontSizeHeadline(layoutConfig.getFontSizeHeadline());
         }
 
-        // Organisation/Tool styling fields
-        if (layoutConfig.getOrgNameColor() != null && !layoutConfig.getOrgNameColor().trim().isEmpty()) {
-            persisted.setOrgNameColor(layoutConfig.getOrgNameColor());
-        }
-        if (layoutConfig.getOrgNameFontSize() != null && !layoutConfig.getOrgNameFontSize().trim().isEmpty()) {
-            persisted.setOrgNameFontSize(layoutConfig.getOrgNameFontSize());
-        }
-        if (layoutConfig.getToolNameColor() != null && !layoutConfig.getToolNameColor().trim().isEmpty()) {
-            persisted.setToolNameColor(layoutConfig.getToolNameColor());
-        }
-        if (layoutConfig.getToolNameFontSize() != null && !layoutConfig.getToolNameFontSize().trim().isEmpty()) {
-            persisted.setToolNameFontSize(layoutConfig.getToolNameFontSize());
-        }
-
-        // All theme color fields
-        if (layoutConfig.getSuccessGreen() != null && !layoutConfig.getSuccessGreen().trim().isEmpty()) {
-            persisted.setSuccessGreen(layoutConfig.getSuccessGreen());
-        }
-        if (layoutConfig.getErrorRed() != null && !layoutConfig.getErrorRed().trim().isEmpty()) {
-            persisted.setErrorRed(layoutConfig.getErrorRed());
-        }
-        if (layoutConfig.getModalBeige1() != null && !layoutConfig.getModalBeige1().trim().isEmpty()) {
-            persisted.setModalBeige1(layoutConfig.getModalBeige1());
-        }
-        if (layoutConfig.getModalBeige2() != null && !layoutConfig.getModalBeige2().trim().isEmpty()) {
-            persisted.setModalBeige2(layoutConfig.getModalBeige2());
-        }
-        if (layoutConfig.getModalBeige3() != null && !layoutConfig.getModalBeige3().trim().isEmpty()) {
-            persisted.setModalBeige3(layoutConfig.getModalBeige3());
-        }
-        if (layoutConfig.getModalBeige4() != null && !layoutConfig.getModalBeige4().trim().isEmpty()) {
-            persisted.setModalBeige4(layoutConfig.getModalBeige4());
-        }
-        if (layoutConfig.getLabelGold() != null && !layoutConfig.getLabelGold().trim().isEmpty()) {
-            persisted.setLabelGold(layoutConfig.getLabelGold());
-        }
-        if (layoutConfig.getGray777() != null && !layoutConfig.getGray777().trim().isEmpty()) {
-            persisted.setGray777(layoutConfig.getGray777());
-        }
-        if (layoutConfig.getGray888() != null && !layoutConfig.getGray888().trim().isEmpty()) {
-            persisted.setGray888(layoutConfig.getGray888());
-        }
-        if (layoutConfig.getTableBg1() != null && !layoutConfig.getTableBg1().trim().isEmpty()) {
-            persisted.setTableBg1(layoutConfig.getTableBg1());
-        }
-        if (layoutConfig.getTableBg2() != null && !layoutConfig.getTableBg2().trim().isEmpty()) {
-            persisted.setTableBg2(layoutConfig.getTableBg2());
-        }
-        if (layoutConfig.getTableBg3() != null && !layoutConfig.getTableBg3().trim().isEmpty()) {
-            persisted.setTableBg3(layoutConfig.getTableBg3());
-        }
-        if (layoutConfig.getTableBg4() != null && !layoutConfig.getTableBg4().trim().isEmpty()) {
-            persisted.setTableBg4(layoutConfig.getTableBg4());
-        }
-        if (layoutConfig.getTableBg5() != null && !layoutConfig.getTableBg5().trim().isEmpty()) {
-            persisted.setTableBg5(layoutConfig.getTableBg5());
-        }
-        if (layoutConfig.getHeaderGradHighlight() != null && !layoutConfig.getHeaderGradHighlight().trim().isEmpty()) {
-            persisted.setHeaderGradHighlight(layoutConfig.getHeaderGradHighlight());
-        }
-        if (layoutConfig.getYellowHighlight() != null && !layoutConfig.getYellowHighlight().trim().isEmpty()) {
-            persisted.setYellowHighlight(layoutConfig.getYellowHighlight());
-        }
-        if (layoutConfig.getTableHover1() != null && !layoutConfig.getTableHover1().trim().isEmpty()) {
-            persisted.setTableHover1(layoutConfig.getTableHover1());
-        }
-        if (layoutConfig.getTableHover2() != null && !layoutConfig.getTableHover2().trim().isEmpty()) {
-            persisted.setTableHover2(layoutConfig.getTableHover2());
-        }
-        if (layoutConfig.getAlertBg1() != null && !layoutConfig.getAlertBg1().trim().isEmpty()) {
-            persisted.setAlertBg1(layoutConfig.getAlertBg1());
-        }
-        if (layoutConfig.getAlertBg2() != null && !layoutConfig.getAlertBg2().trim().isEmpty()) {
-            persisted.setAlertBg2(layoutConfig.getAlertBg2());
-        }
-        if (layoutConfig.getAlertColor() != null && !layoutConfig.getAlertColor().trim().isEmpty()) {
-            persisted.setAlertColor(layoutConfig.getAlertColor());
-        }
-        if (layoutConfig.getTakenOverBg() != null && !layoutConfig.getTakenOverBg().trim().isEmpty()) {
-            persisted.setTakenOverBg(layoutConfig.getTakenOverBg());
-        }
-        if (layoutConfig.getDropdownBgHover() != null && !layoutConfig.getDropdownBgHover().trim().isEmpty()) {
-            persisted.setDropdownBgHover(layoutConfig.getDropdownBgHover());
-        }
         if (layoutConfig.getFontSizeBody() != null && !layoutConfig.getFontSizeBody().trim().isEmpty()) {
             persisted.setFontSizeBody(layoutConfig.getFontSizeBody());
         }
