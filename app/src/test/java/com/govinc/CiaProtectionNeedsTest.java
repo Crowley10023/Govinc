@@ -47,7 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * CR-008 point 3: CIA protection needs per catalog: the switch, the rights (ADMIN/ISM and the creator edit, others get 403),
- * the derived criticality, hiding without deleting when the catalog switch is off, the read-only direct view data, the create
+ * the derived criticality, hiding without deleting when the catalog switch is off, excluding CIA from the direct view, the create
  * form, the texts per installation and the chart image for reports.
  */
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:cr008_cia;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=false;NON_KEYWORDS=USER,VALUE")
@@ -175,7 +175,7 @@ class CiaProtectionNeedsTest {
     // ---------------------------------------------------------------- hidden, not deleted
 
     @Test
-    void switchingTheCatalogOffHidesTheBlockAndTheDirectDataButKeepsTheValues() throws Exception {
+    void ciaRatingsAreNeverIncludedInTheDirectViewAndSwitchingOffKeepsTheValues() throws Exception {
         SecurityCatalog catalog = new SecurityCatalog();
         catalog.setName("CI switch");
         catalog.setCiaEnabled(true);
@@ -188,11 +188,10 @@ class CiaProtectionNeedsTest {
                 .andExpect(content().string(containsString("id=\"cia-block\"")))
                 .andExpect(content().string(containsString("id=\"cia-edit-btn\"")))
                 .andExpect(content().string(containsString("id=\"cia-dialog\"")));
+        mockMvc.perform(get("/assessment-direct/{url}", url)).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("directCia"))));
         JsonNode direct = json(mockMvc.perform(get("/assessment-direct/{url}/alldata", url)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertThat(direct.get("cia").get("values").get("confidentiality").asText()).isEqualTo("HIGH");
-        assertThat(direct.get("cia").get("criticality").asText()).isEqualTo("HIGH");
-        assertThat(direct.get("cia").get("canEdit").asBoolean()).as("read-only in the direct view").isFalse();
-        assertThat(direct.get("cia").get("levels").get(0).has("description")).as("labels only in the direct view").isFalse();
+        assertThat(direct.has("cia")).isFalse();
 
         catalog.setCiaEnabled(false);
         catalogService.save(catalog);

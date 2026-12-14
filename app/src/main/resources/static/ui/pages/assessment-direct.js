@@ -404,15 +404,6 @@
     return details;
   }
 
-  /** CR-008 point 3: the CIA protection needs, read-only, only when the catalog has CIA enabled. */
-  function renderCia(cia) {
-    var block = $('directCia');
-    if (!block) return;
-    var show = !!(cia && window.GX && GX.cia);
-    block.hidden = !show;
-    if (show) GX.cia.fillBlock(block, cia);
-  }
-
   /** CR-008 point 6: the note of the reviewer while the assessment is open again after a return for rework. */
   function renderReturnBanner(returned, isOpen) {
     var banner = $('directReturned');
@@ -472,7 +463,6 @@
     $('finalize-button-sticky').hidden = !ctx.isOpen;
     $('directReadonly').hidden = ctx.isOpen;
     renderReturnBanner(data.returnNote, ctx.isOpen);
-    renderCia(data.cia);
     // CR-008 point 5: texts in the content language of the request, next to the originals
     translation = data.translation || null;
     contentLanguage = data.contentLanguage || null;

@@ -64,8 +64,6 @@ public class AssessmentDirectController {
 
     @Autowired
     private AssessmentReviewInfo assessmentReviewInfo;
-    @Autowired
-    private CiaService ciaService;
 
     @Autowired
     private com.govinc.translation.DirectViewTranslations directViewTranslations;
@@ -234,11 +232,6 @@ public class AssessmentDirectController {
                 returnNote.put("at", returned.getChangedAt().toString());
                 out.put("returnNote", returnNote);
             });
-            // CR-008 point 3: the protection needs, read-only, only for catalogs with CIA enabled
-            if (CiaService.isEnabled(assessment)) {
-                out.put("cia", ciaService.view(assessment, false, false));
-            }
-
             // CR-008 point 5: the texts in the content language of the request (the language switcher / browser language),
             // next to the originals; the original texts above are unchanged because answers are exchanged by their stored text
             out.putAll(directViewTranslations.payload(assessment.getSecurityCatalog(), controls, securityControlDomains, maturityAnswers));
