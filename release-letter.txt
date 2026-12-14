@@ -1,0 +1,12 @@
+This release adds new ways to automate processes and common assessment tasks. It improves assessment insights, sharing, and team workflows. It also introduces AI-assisted updates, CIA protection needs, and translated catalog content.
+
+- Graphical security-process editor with validation, simulation, run monitoring, and approvals for sensitive actions.
+- Reusable macros, including guided multi-step workflows and optional email sending.
+- Catalog-specific AI summary prompts and assessment statistics.
+- Clearer internal and external assessment links, plus improved team-leader management across organisation units.
+- AI updates from uploaded documents or web sources, with an audit trail and undo.
+- CIA protection needs with ratings and an at-a-glance chart.
+- Translated catalog content with stale-content checks, editing, and original-text view.
+- Return-for-rework workflow with a required note and status history.
+- Assessment IDs with copy support, available in process and email templates.
+- Task status updates directly from the landing page.
