@@ -252,6 +252,25 @@
     updateCompletionBar(state.controls, getUpdatedControlAnswers(), state.notApplicable);
   }
 
+  function applyControlFilters() {
+    var feedbackFilter = $('direct-feedback-filter');
+    var feedbackValue = feedbackFilter ? feedbackFilter.value : '';
+    var unansweredOnly = $('direct-unanswered-toggle').checked;
+
+    document.querySelectorAll('#controls-container details').forEach(function (domain) {
+      var visible = false;
+      domain.querySelectorAll('tr[data-control-id]').forEach(function (row) {
+        var select = row.querySelector('[data-gx-answer]');
+        var matchesFeedback = !feedbackValue || row.getAttribute('data-feedback') === feedbackValue;
+        var matchesAnswer = !unansweredOnly || (!isRowNotApplicable(row) && select && !select.value);
+        row.hidden = !(matchesFeedback && matchesAnswer);
+        if (!row.hidden) visible = true;
+      });
+      domain.hidden = !visible;
+    });
+    if (expandAll) expandAll.refresh();
+  }
+
   /* ------------------------------------------------------------- rendering */
   function renderSummary(answerSummary) {
     var tbody = $('ad-summary-tbody');
@@ -460,6 +479,7 @@
 
     $('direct-feedback-filter-section').hidden = !ctx.qualifiedFeedbackEnabled;
     $('direct-feedback-filter').value = '';
+    $('direct-unanswered-toggle').checked = false;
     $('finalize-button-sticky').hidden = !ctx.isOpen;
     $('directReadonly').hidden = ctx.isOpen;
     renderReturnBanner(data.returnNote, ctx.isOpen);
@@ -481,6 +501,7 @@
     var container = $('controls-container');
     container.textContent = '';
     domains.forEach(function (domain) { container.appendChild(buildDomain(domain, ctx)); });
+    applyControlFilters();
     if (window.GX && GX.contentTranslation) GX.contentTranslation.setShowOriginal(false);
     $('direct-expand-all-btn').hidden = domains.length === 0;
     if (expandAll) expandAll.refresh();
@@ -940,6 +961,7 @@
       if (ta.value !== newText) ta.value = newText;
     });
     refreshProgress();
+    applyControlFilters();
   }
 
   function startEventSource() {
@@ -990,6 +1012,7 @@
       if (!select || !state.isOpen) return;
       saveAnswer(select);
       refreshProgress();
+      applyControlFilters();
     });
     container.addEventListener('input', function (event) {
       var textarea = event.target.closest && event.target.closest('[data-gx-comment]');
@@ -998,18 +1021,9 @@
     });
 
     $('direct-feedback-filter').addEventListener('change', function () {
-      var value = this.value;
-      document.querySelectorAll('#controls-container details').forEach(function (domain) {
-        var visible = false;
-        domain.querySelectorAll('tr[data-control-id]').forEach(function (row) {
-          var matches = !value || row.getAttribute('data-feedback') === value;
-          row.hidden = !matches;
-          if (matches) visible = true;
-        });
-        domain.hidden = !visible;
-      });
-      if (expandAll) expandAll.refresh();
+      applyControlFilters();
     });
+    $('direct-unanswered-toggle').addEventListener('change', applyControlFilters);
 
     var dialog = $('direct-guide-modal-bg');
     $('directGuideClose').addEventListener('click', closeGuide);

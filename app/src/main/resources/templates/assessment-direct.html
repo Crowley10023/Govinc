@@ -135,6 +135,10 @@
                             <option value="ACCEPTED" th:text="#{assessmentDirect.feedback.ACCEPTED}">Accepted</option>
                         </select>
                     </div>
+                    <label class="gx-check-row gx-direct-bar__unanswered">
+                        <input type="checkbox" id="direct-unanswered-toggle">
+                        <span th:text="#{assessmentDetails.filter.unanswered}">Show only unanswered</span>
+                    </label>
                     <div class="gx-direct-bar__toggle">
                         <button type="button" id="direct-expand-all-btn" class="gx-btn gx-btn--secondary gx-btn--sm" aria-pressed="false"
                                 aria-controls="controls-container" th:title="#{assessmentDirect.expandHint}" hidden>
