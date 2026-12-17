@@ -150,6 +150,36 @@ class ManagementSummaryCharacterizationTest {
     }
 
     @Test
+    void enabledCiaValuesAndCriticalityAreProvidedAndMustBeCoveredByTheSummary() {
+        assessment.getSecurityCatalog().setCiaEnabled(true);
+        assessment.setConfidentiality(ProtectionLevel.HIGH);
+        assessment.setIntegrity(ProtectionLevel.MEDIUM);
+        assessment.setAvailability(ProtectionLevel.LOW);
+
+        controller.generateManagementSummary(1L);
+
+        String prompt = promptSentToAi();
+        assertThat(prompt).contains("- Explicitly account for confidentiality, integrity, availability, and criticality in the summary.\n");
+        assertThat(dataSection(prompt)).contains("CIA Protection Needs:\n")
+                .contains("- Confidentiality: HIGH\n")
+                .contains("- Integrity: MEDIUM\n")
+                .contains("- Availability: LOW\n")
+                .contains("- Criticality: HIGH\n");
+    }
+
+    @Test
+    void disabledCiaCatalogDoesNotExposeStoredCiaValuesToTheAi() {
+        assessment.setConfidentiality(ProtectionLevel.CRITICAL);
+        assessment.setIntegrity(ProtectionLevel.HIGH);
+        assessment.setAvailability(ProtectionLevel.MEDIUM);
+
+        controller.generateManagementSummary(1L);
+
+        String prompt = promptSentToAi();
+        assertThat(prompt).doesNotContain("CIA Protection Needs", "Confidentiality: CRITICAL", "Criticality: CRITICAL");
+    }
+
+    @Test
     void theCatalogPromptReplacesOnlyTheInstruction() {
         assessment.getSecurityCatalog().setAiSummaryPrompt("  Write two sentences for the board.  ");
 

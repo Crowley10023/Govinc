@@ -128,6 +128,25 @@ class PdfReportSummaryCharacterizationTest {
     }
 
     @Test
+    void enabledCiaValuesAreIncludedInThePdfSummaryPrompt() throws Exception {
+        catalog.setCiaEnabled(true);
+        when(openAI.askAI(anyString(), anyBoolean())).thenReturn("Summary.");
+        Assessment assessment = new Assessment();
+        assessment.setId(7L);
+        assessment.setName("Report Assessment");
+        assessment.setSecurityCatalog(catalog);
+        assessment.setConfidentiality(ProtectionLevel.HIGH);
+        assessment.setIntegrity(ProtectionLevel.MEDIUM);
+        assessment.setAvailability(ProtectionLevel.LOW);
+
+        reporter.createPdfReport(assessment, new AssessmentDetails(), List.<User>of(), null, List.of(answer("Managed")));
+
+        assertThat(promptSentToAi())
+                .contains("Explicitly account for confidentiality, integrity, availability, and criticality in the summary.")
+                .contains("CIA Protection Needs:\n- Confidentiality: HIGH\n- Integrity: MEDIUM\n- Availability: LOW\n- Criticality: HIGH\n");
+    }
+
+    @Test
     void whenTheAiCallFailsTheNotAvailableTextReplacesTheSummary() throws Exception {
         when(openAI.askAI(anyString(), anyBoolean())).thenThrow(new IllegalStateException("down"));
 

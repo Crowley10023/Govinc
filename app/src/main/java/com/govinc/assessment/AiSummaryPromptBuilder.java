@@ -40,6 +40,7 @@ final class AiSummaryPromptBuilder {
         String fence = UUID.randomUUID().toString().substring(0, 8);
         Set<AssessmentStereotype> stereotypes = assessment.getStereotypes();
         boolean hasStereotypes = stereotypes != null && !stereotypes.isEmpty();
+        boolean hasCia = CiaService.isEnabled(assessment);
 
         StringBuilder prompt = new StringBuilder();
         prompt.append("You are a security expert who writes summaries of security assessments. ")
@@ -50,13 +51,16 @@ final class AiSummaryPromptBuilder {
         prompt.append("Output rules:\n");
         prompt.append("- ").append(format.rule).append('\n');
         prompt.append("- Write the response in ").append(LocaleContextHolder.getLocale().getDisplayLanguage(Locale.ENGLISH)).append(".\n");
+        if (hasCia) {
+            prompt.append("- Explicitly account for confidentiality, integrity, availability, and criticality in the summary.\n");
+        }
         if (hasStereotypes) {
             prompt.append("- Additionally, include a dedicated paragraph for each assigned stereotype, discussing how the assessment findings ")
                     .append("relate to that stereotype's specific context and risk profile.\n");
         }
         prompt.append("\nBEGIN DATA ").append(fence).append('\n');
         int dataStart = prompt.length();
-        appendData(prompt, assessment, answers, stereotypes);
+        appendData(prompt, assessment, answers, stereotypes, hasCia);
         String data = prompt.substring(dataStart).replaceAll("(?i)(BEGIN|END)\\s+DATA", "[removed]");
         prompt.setLength(dataStart);
         prompt.append(data).append("END DATA ").append(fence).append('\n');
@@ -64,7 +68,7 @@ final class AiSummaryPromptBuilder {
     }
 
     private static void appendData(StringBuilder prompt, Assessment assessment, Collection<AssessmentControlAnswer> answers,
-            Set<AssessmentStereotype> stereotypes) {
+            Set<AssessmentStereotype> stereotypes, boolean hasCia) {
         prompt.append("Assessment Name: ").append(assessment.getName()).append("\n");
         if (assessment.getOrgUnit() != null) {
             prompt.append("Organizational Unit: ").append(assessment.getOrgUnit().getName()).append("\n");
@@ -74,6 +78,14 @@ final class AiSummaryPromptBuilder {
         }
         prompt.append("Status: ").append(assessment.getStatus()).append("\n");
         prompt.append("Creation Date: ").append(assessment.getCreationDate()).append("\n");
+
+        if (hasCia) {
+            prompt.append("\nCIA Protection Needs:\n")
+                    .append("- Confidentiality: ").append(levelName(assessment.getConfidentiality())).append('\n')
+                    .append("- Integrity: ").append(levelName(assessment.getIntegrity())).append('\n')
+                    .append("- Availability: ").append(levelName(assessment.getAvailability())).append('\n')
+                    .append("- Criticality: ").append(levelName(assessment.getCriticality())).append('\n');
+        }
 
         if (answers != null && !answers.isEmpty()) {
             prompt.append("\nControl Answers Summary:\n");
@@ -123,5 +135,9 @@ final class AiSummaryPromptBuilder {
                 prompt.append("\n");
             }
         }
+    }
+
+    private static String levelName(ProtectionLevel level) {
+        return level == null ? "Not set" : level.name();
     }
 }

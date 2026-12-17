@@ -19,8 +19,9 @@ the data or the format.
 ## What the application adds
 
 - The assessment data (name, organisation unit, catalog, status, answers with control names and comments, totals, answer distribution,
-  compliance check, stereotypes). It is marked as data in the prompt, so text inside it (for example a comment) cannot change the
-  instruction or the output format.
+  compliance check, stereotypes, and CIA protection needs when enabled for the catalog). CIA summaries include confidentiality,
+  integrity, availability, and derived criticality; the AI is instructed to account for them in its summary. The data is marked as
+  data in the prompt, so text inside it (for example a comment) cannot change the instruction or the output format.
 - The output rules: the management summary is a short HTML text (paragraphs, bold, lists) that is cleaned before it is shown or
   stored; the PDF summary is plain text.
 - The response language: the language of the user who requests the summary.
