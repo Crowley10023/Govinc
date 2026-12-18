@@ -72,7 +72,7 @@
                         <caption class="gx-sr-only" th:text="#{assessmentUrls.card.title}">Direct assessment links</caption>
                         <thead>
                             <tr>
-                                <th data-sort="text" th:text="#{assessmentUrls.col.url}">Obfuscated URL</th>
+                                <th data-sort="text" th:text="#{assessmentUrls.col.url}">Internal URL</th>
                                 <th th:text="#{assessmentUrls.col.externalUrl}">External URL</th>
                                 <th data-sort="text" th:text="#{assessmentUrls.col.assessment}">Assessment</th>
                                 <th data-sort="text" th:text="#{assessmentUrls.col.catalog}">Security catalog</th>
@@ -89,14 +89,18 @@
                                          hasPwd=${url.password != null and url.password != ''},
                                          externalUrl=${externalUrlById != null ? externalUrlById[url.id] : null}"
                                 th:data-url-id="${url.id}"
+                                th:data-direct-url-path="@{'/assessment-direct/' + ${url.url}}"
                                 th:data-url-name="${assessmentName}"
                                 th:data-catalog-id="${url.assessment != null and url.assessment.securityCatalog != null ? url.assessment.securityCatalog.id : ''}"
                                 th:data-catalog-name="${url.assessment != null and url.assessment.securityCatalog != null ? url.assessment.securityCatalog.name : ''}">
-                                <td>
-                                    <a class="gx-link" th:href="@{'/assessment-direct/' + ${url.url}}" target="_blank" rel="noopener" th:title="${url.url}">
-                                        <span class="gx-break" th:text="${url.url}"></span>
-                                        <span class="gx-sr-only" th:text="#{assessmentUrls.opensNewTab}">(opens in a new tab)</span>
-                                    </a>
+                                <td th:attr="data-sort-value=${url.assessment != null ? url.assessment.id : ''}">
+                                    <button th:if="${url.assessment != null}" type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-gx-action="copy-url"
+                                            th:data-copy-url="@{'/assessment/' + ${url.assessment.id}}"
+                                            th:title="@{'/assessment/' + ${url.assessment.id}}">
+                                        <svg class="gx-icon gx-icon--sm" aria-hidden="true"><use href="#gx-i-copy"/></svg>
+                                        <span th:text="#{assessmentUrls.action.copy}">Copy</span>
+                                    </button>
+                                    <span th:if="${url.assessment == null}" class="gx-hint" th:text="#{common.notAvailable}">n/a</span>
                                 </td>
                                 <td>
                                     <button type="button" class="gx-btn gx-btn--secondary gx-btn--sm" data-gx-action="copy-url"

@@ -210,7 +210,7 @@ async function main() {
     // the direct URL token is read from the (admin only) URL list, then the public pages are audited anonymously
     await login(driver);
     await driver.goto(`${BASE}/assessment-urls-list`);
-    const direct = await driver.locator('#urlsTbody tr:has(a[href="/assessment/1"]) a[href^="/assessment-direct/"]').first().getAttribute('href').catch(() => null);
+    const direct = await driver.locator('#urlsTbody tr:has(a[href="/assessment/1"])').first().getAttribute('data-direct-url-path').catch(() => null);
     await context.clearCookies();
     for (const theme of THEMES) await audit([...PUBLIC_PAGES, ...(direct ? [{ name: 'assessment-direct (answering)', path: direct }] : [])], theme);
     await login(driver);

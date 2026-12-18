@@ -102,12 +102,12 @@ export async function expectDialogOpenClose(page: Page, trigger: ReturnType<Page
   await expect(dialog).toHaveJSProperty('open', false);
 }
 
-/** Path of the public direct page of a dev-seed assessment, read from the (admin-only) URL list. */
+/** Path of the public direct page of a dev-seed assessment, read from the admin-only URL list row. */
 export async function directUrlPath(page: Page, assessmentId = 1): Promise<string> {
   await open(page, '/assessment-urls-list');
-  const link = page.locator(`#urlsTbody tr:has(a[href="/assessment/${assessmentId}"]) a[href^="/assessment-direct/"]`).first();
-  await expect(link, `direct URL of assessment ${assessmentId} (dev seed)`).toBeVisible();
-  return (await link.getAttribute('href'))!;
+  const row = page.locator(`#urlsTbody tr:has(a[href="/assessment/${assessmentId}"])`).first();
+  await expect(row, `URL row of assessment ${assessmentId} (dev seed)`).toBeVisible();
+  return (await row.getAttribute('data-direct-url-path'))!;
 }
 
 /* ------------------------------------------------------------------ macros (CR-007 point 1) */

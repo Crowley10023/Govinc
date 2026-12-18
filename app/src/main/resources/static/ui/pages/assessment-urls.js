@@ -87,9 +87,10 @@
     if (!button) return;
     var url = button.getAttribute('data-copy-url');
     if (!url) return;
-    copyText(url).then(function (ok) {
+    var copyUrl = new URL(url, window.location.href).href;
+    copyText(copyUrl).then(function (ok) {
       if (ok) toast(t('assessmentUrls.copied', 'URL copied to the clipboard.'), 'success');
-      else toast(t('assessmentUrls.copyFailed', 'Could not copy the URL automatically. Please copy it manually: {0}', [url]), 'danger');
+      else toast(t('assessmentUrls.copyFailed', 'Could not copy the URL automatically. Please copy it manually: {0}', [copyUrl]), 'danger');
     });
   });
 

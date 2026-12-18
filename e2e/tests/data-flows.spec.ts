@@ -140,7 +140,7 @@ test.describe('7 - data flows (H2 dev seed)', () => {
     await open(page, '/assessment-urls-list');
     const row = page.locator('#urlsTbody tr:has(a[href="/assessment/3"])').first();
     await expect(row).toBeVisible();
-    const href = (await row.locator('a[href^="/assessment-direct/"]').first().getAttribute('href'))!;
+    const href = (await row.getAttribute('data-direct-url-path'))!;
     const password = 'E2e-Secret-1!';
 
     await row.locator('[data-gx-action="password"]').click();

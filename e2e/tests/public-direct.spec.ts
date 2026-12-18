@@ -2,12 +2,17 @@ import { test, expect } from '@playwright/test';
 import { directUrlPath, login, open, settle, uniqueName, watchErrors } from './helpers';
 
 test.describe('4 - public direct assessment page', () => {
-  test('token from the URL list: answer a control, comment, "ready for review" confirm can be cancelled', async ({ page, browser, baseURL }) => {
+  test('internal URL copy and public direct page: answer a control, comment, "ready for review" confirm can be cancelled', async ({ page, browser, baseURL }) => {
     await login(page);
     await open(page, '/assessment-urls-list');
-    const link = page.locator('#urlsTbody tr:has(a[href="/assessment/1"]) a[href^="/assessment-direct/"]').first();
-    await expect(link, 'direct URL of assessment 1 (dev seed)').toBeVisible();
-    const href = (await link.getAttribute('href'))!;
+    const copyLink = page.locator('#urlsTbody tr:has(a[href="/assessment/1"]) [data-gx-action="copy-url"]').first();
+    await expect(copyLink, 'copy button for assessment 1 internal URL (dev seed)').toBeVisible();
+    const internalPath = (await copyLink.getAttribute('data-copy-url'))!;
+    expect(internalPath).toBe('/assessment/1');
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(baseURL!).origin });
+    await copyLink.click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(new URL(internalPath, baseURL!).href);
+    const href = await directUrlPath(page, 1);
     expect(href).toMatch(/^\/assessment-direct\/[^/]+$/);
 
     // the page is public: use a context without the admin session
