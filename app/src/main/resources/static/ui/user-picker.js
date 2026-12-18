@@ -330,13 +330,16 @@
     }
 
     /* ---------------------------------------------------------------- events */
-    tabs.forEach(function (tab, index) {
+    tabs.forEach(function (tab) {
       tab.addEventListener('click', function () { selectTab(tab.getAttribute('data-up-tab')); });
       tab.addEventListener('keydown', function (event) {
         var step = event.key === 'ArrowRight' ? 1 : (event.key === 'ArrowLeft' ? -1 : 0);
         if (!step) return;
         event.preventDefault();
-        var next = tabs[(index + step + tabs.length) % tabs.length];
+        var visibleTabs = tabs.filter(function (item) { return !item.hidden; });
+        if (visibleTabs.length < 2) return;
+        var current = visibleTabs.indexOf(tab);
+        var next = visibleTabs[(current + step + visibleTabs.length) % visibleTabs.length];
         selectTab(next.getAttribute('data-up-tab'), true);
       });
     });

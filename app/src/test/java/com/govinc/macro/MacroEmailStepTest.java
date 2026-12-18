@@ -319,6 +319,71 @@ class MacroEmailStepTest {
     }
 
     @Test
+    void directoryIntervieweesAreProvisionedOnlyOnRunAndAssignedWithoutChangingExistingRoles() throws Exception {
+        User existing = new User("Directory", "Existing", "Existing.Directory@example.org");
+        existing.setRole(Role.ASSESSMENT_DELEGATE);
+        Long existingId = users.save(existing).getId();
+        ObjectNode interviewees = people(List.of());
+        ArrayNode directory = interviewees.putArray("directoryUsers");
+        directory.addObject().put("email", "new.directory@example.org")
+                .put("displayName", "Taylor New").put("givenName", "Taylor").put("surname", "New");
+        directory.addObject().put("email", "existing.directory@example.org").put("displayName", "Directory Existing");
+        ObjectNode createStep = assessmentStep("Directory interviewees");
+        ((ObjectNode) createStep.get("presets").get("fields")).set("interviewees", field("ASK", null));
+        long id = create(macroBody("Directory user provisioning", null, createStep,
+                emailStep("FIXED", "internal", ownContent("Assessment link", "Please review."), "FIXED")));
+        ObjectNode body = mapper.createObjectNode();
+        ObjectNode answers = body.putObject("answers").putObject("1");
+        answers.put("orgUnit", unitNorth);
+        answers.set("interviewees", interviewees);
+
+        JsonNode preview = call(json(post(BASE + "/" + id + "/preview").with(ism()).with(csrf()),
+                body.toString()), 200);
+        assertThat(preview.get("valid").asBoolean()).isTrue();
+        assertThat(users.findByEmailIgnoreCase("new.directory@example.org")).isEmpty();
+        JsonNode result = run(id, body.toString(), 201);
+        long assessmentId = result.get("steps").get(0).get("data").get("assessmentId").asLong();
+        User created = users.findByEmailIgnoreCase("new.directory@example.org").orElseThrow();
+        assertThat(created.getRole()).isEqualTo(Role.ASSESSOR);
+        assertThat(created.getFirstName()).isEqualTo("Taylor");
+        assertThat(created.getLastName()).isEqualTo("New");
+        assertThat(users.findByEmailIgnoreCase("existing.directory@example.org").orElseThrow().getRole())
+                .isEqualTo(Role.ASSESSMENT_DELEGATE);
+        new TransactionTemplate(transactionManager).executeWithoutResult(s -> {
+            Assessment assessment = assessments.findById(assessmentId).orElseThrow();
+            assertThat(assessment.getUsers()).extracting(User::getId).contains(created.getId(), existingId);
+            assertThat(assessment.getInterviewees()).extracting(User::getId).contains(created.getId(), existingId);
+            assertThat(assessment.getExternalInterviewees()).isEmpty();
+        });
+        verify(emailService).sendEmail(eq("em-ism@local"), eq(List.of("new.directory@example.org")), anyString(), anyString());
+    }
+
+    @Test
+    void directoryUserCreationRollsBackWhenALaterStepFails() throws Exception {
+        ObjectNode interviewees = people(List.of());
+        interviewees.putArray("directoryUsers").addObject()
+                .put("email", "rollback.directory@example.org").put("displayName", "Rollback User");
+        long id = create(macroBody("Directory rollback", interviewees, assessmentStep("Directory rollback"),
+                step("CREATE_DIRECT_URL", presets("expiryDays", field("ASK", null)))));
+        doThrow(new IllegalStateException("boom")).when(directUrlService).create(any(), any());
+        run(id, answersOrgUnit(null), 500);
+        assertThat(users.findByEmailIgnoreCase("rollback.directory@example.org")).isEmpty();
+        assertThat(assessmentsNamed("Directory rollback")).isEmpty();
+    }
+
+    @Test
+    void directoryRecipientMustAlsoBeAnAssessmentInterviewee() throws Exception {
+        ObjectNode createStep = assessmentStep("Directory recipient");
+        long id = create(macroBody("Unassigned directory recipient", null, createStep,
+                emailStep("ASK", "internal", ownContent("S", "B"), "FIXED")));
+        String answers = "{\"answers\":{\"1\":{\"orgUnit\":" + unitNorth
+                + "},\"2\":{\"recipients\":{\"directoryUsers\":[{\"email\":\"unassigned@example.org\"}]}}}}";
+        JsonNode error = run(id, answers, 422);
+        assertThat(issueKeys(error)).contains("macro.validation.recipientsShape");
+        assertThat(users.findByEmailIgnoreCase("unassigned@example.org")).isEmpty();
+    }
+
+    @Test
     void invalidIntervieweesAreRejected() throws Exception {
         List<ObjectNode> invalid = new ArrayList<>();
         invalid.add(people(List.of(), "not-an-address", null));

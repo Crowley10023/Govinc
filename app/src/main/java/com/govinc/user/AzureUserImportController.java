@@ -31,6 +31,9 @@ public class AzureUserImportController {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private DirectoryUserProvisioningService directoryUserProvisioningService;
+
     @Autowired(required = false)
     private com.govinc.i18n.Messages messages;
 
@@ -151,14 +154,8 @@ public class AzureUserImportController {
                 if (sp > 0) { gn = display.substring(0, sp); sn = display.substring(sp + 1); }
                 else         { gn = display; }
             }
-            final String givenName = gn;
-            final String surname   = sn;
-
-            User dbUser = userRepository.findByEmail(email).orElseGet(() -> {
-                User nu = new User(givenName, surname, email);
-                nu.setRole(Role.ASSESSOR);
-                return userRepository.save(nu);
-            });
+            User dbUser = directoryUserProvisioningService.resolveOrCreate(
+                    email, gn, sn, u.getOrDefault("displayName", ""));
 
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("id",   dbUser.getId());

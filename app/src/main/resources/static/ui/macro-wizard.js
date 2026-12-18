@@ -410,7 +410,8 @@
       var fixed = S.wizard.fixed.filter(function (f) { return f.step === source && f.field === 'interviewees'; })[0];
       var value = Object.prototype.hasOwnProperty.call(S.values, key) ? S.values[key] : (fixed ? fixed.value : null);
       var labels = Object.prototype.hasOwnProperty.call(S.values, key) ? (S.labels[key] || {}) : (fixed && fixed.labels ? fixed.labels : {});
-      if (!value || !((value.users && value.users.length) || (value.emails && value.emails.length))) return null;
+      if (!value || !((value.users && value.users.length) || (value.emails && value.emails.length)
+          || (value.directoryUsers && value.directoryUsers.length))) return null;
       return { value: value, labels: labels };
     }
 
@@ -419,13 +420,16 @@
       var key = step + ':recipients';
       var value = Object.prototype.hasOwnProperty.call(S.values, key) ? S.values[key] : null;
       var labels = S.labels[key] || {};
-      if (!value || !((value.users && value.users.length) || (value.emails && value.emails.length))) {
+      if (!value || !((value.users && value.users.length) || (value.emails && value.emails.length)
+          || (value.directoryUsers && value.directoryUsers.length))) {
         var proposal = proposedRecipients(step);
         value = proposal ? proposal.value : null;
         labels = proposal ? proposal.labels : {};
       }
       if (!value) return '';
       if (value.users && value.users.length && labels[value.users[0]]) return labels[value.users[0]];
+      var directoryUser = (value.directoryUsers || [])[0];
+      if (directoryUser) return directoryUser.displayName || [directoryUser.givenName, directoryUser.surname].filter(Boolean).join(' ') || directoryUser.email;
       var named = (value.emails || []).filter(function (p) { return p.name; })[0];
       return named ? named.name : '';
     }

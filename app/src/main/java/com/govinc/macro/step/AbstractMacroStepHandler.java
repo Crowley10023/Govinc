@@ -379,6 +379,14 @@ public abstract class AbstractMacroStepHandler implements MacroStepHandler {
                 names.add(lookups.label(MacroLookup.USER, id).orElse("#" + id));
             }
             recipients.people().forEach(person -> names.add(person.name() == null ? person.email() : person.name() + " <" + person.email() + ">"));
+            recipients.directoryUsers().forEach(user -> {
+                String name = user.displayName();
+                if (name == null || name.isBlank()) {
+                    name = java.util.stream.Stream.of(user.givenName(), user.surname())
+                            .filter(part -> part != null && !part.isBlank()).collect(java.util.stream.Collectors.joining(" "));
+                }
+                names.add(name.isBlank() ? user.email() : name + " <" + user.email() + ">");
+            });
             return names;
         }
         if (value instanceof EmailContent content) {

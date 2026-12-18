@@ -83,10 +83,12 @@ Step types:
   if you do not use it) and `{senderName}`. Every recipient gets an own e-mail. A password of the external link is added to the mail.
 
 **Interviewees** (field of the *Create assessment* step) are the people who answer the assessment. Add registered users with the
-picker and other people with **Create external user** (surname, given name, e-mail address); at most 100. Registered users become the interviewees of the
-assessment, external users are recorded as its external interviewees. They are also the recipients of an *automatic* e-mail step; with
-the internal link all of them must be registered users. A deleted interviewee user makes the macro invalid. Macros saved before this
-field existed leave it empty.
+picker, corporate-directory users with **Assign Corporate Directory User**, and other people with **Create external user** (surname,
+given name, e-mail address); at most 100. When the macro runs, missing directory users are created with the Assessor role; existing
+users retain their current roles. Directory users become both assigned users and interviewees; other registered users become
+interviewees, and external users are recorded as external interviewees. They are also recipients of an *automatic* e-mail step.
+For an internal link, every recipient must be registered or a directory user selected for the assessment. A deleted registered
+interviewee referenced by ID makes the macro invalid. Macros saved before this field existed leave it empty.
 
 The assessment name preset may contain the placeholders `{date}` (ISO date), `{year}`, `{month}`, `{orgUnit}`, `{catalog}` and
 `{user}` (the person who runs the macro), for example `ISO 27001 {year} - {orgUnit}`. Other text in braces is refused. Values are

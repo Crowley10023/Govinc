@@ -194,6 +194,9 @@ public class SendEmailStepHandler extends AbstractMacroStepHandler {
         String link = (String) values.get(LINK_TYPE);
         EmailContent content = (EmailContent) values.get(CONTENT);
 
+        if (!context.assessmentInterviewees().directoryUsers().containsAll(recipients.directoryUsers())) {
+            issues.add("macro.validation.recipientsShape", RECIPIENTS);
+        }
         List<Target> targets = targets(recipients, issues);
         if (targets.isEmpty() && issues.isEmpty()) {
             issues.add("macro.validation.recipientsRequired", RECIPIENTS, fieldLabel(RECIPIENTS));
@@ -235,6 +238,11 @@ public class SendEmailStepHandler extends AbstractMacroStepHandler {
             String name = MacroLookupService.displayName(user);
             unique.putIfAbsent(user.getEmail().trim().toLowerCase(Locale.ROOT),
                     new Target(user.getEmail().trim(), name.isBlank() ? null : name, true));
+        }
+        for (MacroRecipients.DirectoryUser user : recipients.directoryUsers()) {
+            String name = user.displayName();
+            unique.putIfAbsent(user.email().toLowerCase(Locale.ROOT),
+                    new Target(user.email(), name == null || name.isBlank() ? null : name, true));
         }
         for (MacroRecipients.Person person : recipients.people()) {
             unique.putIfAbsent(person.email().toLowerCase(Locale.ROOT),

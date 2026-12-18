@@ -7,11 +7,11 @@
  *
  * def = { field, label, kind: TEXT | BOOLEAN | INTEGER | ENTITY | ENTITY_LIST | CHOICE | RECIPIENTS | EMAIL_CONTENT, lookup, required, options }.
  * control = { root, focusEl, get(), set(value, labels), isEmpty(), setContext({ catalogId, orgUnitId }), onChange(fn), setDisabled(bool) }.
- * RECIPIENTS: { users: [id], emails: [{ email, name }] }. EMAIL_CONTENT: { source: 'AI' | 'USER', purpose, subject, body };
+ * RECIPIENTS: { users: [id], emails: [{ email, name }], directoryUsers?: [{ email, displayName, givenName, surname }] }.
+ * EMAIL_CONTENT: { source: 'AI' | 'USER', purpose, subject, body };
  * options.editor = true shows only the source and the purpose of an AI text; options.draft(purpose) -> Promise<{ subject, body }>
  * is the AI preview of the wizard.
- * The pickers (org unit picker, user picker) are the shared dialogs of fragments/macro-pickers.html; the user picker is
- * limited to local users because a macro can only refer to users of the application.
+ * The pickers (org unit picker, user picker) are the shared dialogs of fragments/macro-pickers.html.
  */
 (function () {
   'use strict';
@@ -101,20 +101,23 @@
     return true;
   }
 
-  function openUserPicker(entries, onConfirm) {
+  function openUserPicker(entries, onConfirm, corporateOnly) {
     var dialog = document.getElementById('macroUserPicker');
     if (!userPicker && dialog && typeof GX.userPicker === 'function') {
       userPicker = GX.userPicker(dialog, {
-        onConfirm: function (selected) { if (userState.onConfirm) userState.onConfirm(selected); }
+        onConfirm: function (selected, picker) {
+          return userState.onConfirm ? userState.onConfirm(selected, picker) : undefined;
+        }
       });
-      // macros can only refer to local users: the corporate directory tab is not offered
-      var corpTab = dialog.querySelector('[data-up-tab="corp"]');
-      if (corpTab && corpTab.parentNode) corpTab.parentNode.hidden = true;
     }
     if (!userPicker) return false;
+    var localTab = dialog.querySelector('[data-up-tab="local"]');
+    var corpTab = dialog.querySelector('[data-up-tab="corp"]');
+    if (localTab) localTab.hidden = !!corporateOnly;
+    if (corpTab) corpTab.hidden = !corporateOnly;
     userState.onConfirm = onConfirm;
     userPicker.setLocalEntries(entries);
-    userPicker.open('local');
+    userPicker.open(corporateOnly ? 'corp' : 'local');
     return true;
   }
 
@@ -333,10 +336,12 @@
       ctl.root.appendChild(select);
     }
 
-    /* Recipients: registered users (the multi select user picker) and external users (surname, given name, e-mail) */
+    /* Recipients: registered users, corporate-directory users, and external people. */
     function buildRecipients() {
       var users = create({ field: def.field + 'Users', kind: 'ENTITY_LIST', lookup: 'users' }, { labelId: opts.labelId });
       var people = [];
+      var directoryUsers = [];
+      var canAssignDirectory = def.field === 'interviewees';
       var list = el('ul', 'mf-chips');
       list.id = id + 'People';
       var addButton = el('button', 'gx-btn gx-btn--secondary');
@@ -344,18 +349,34 @@
       addButton.id = id + 'AddPerson';
       addButton.appendChild(icon('plus'));
       addButton.appendChild(el('span', null, t('macroUi.field.person.add', 'Create external user')));
+      var directoryButton = canAssignDirectory ? el('button', 'gx-btn gx-btn--secondary') : null;
+      var directoryList = el('ul', 'mf-chips');
+      var directoryStatus = el('p', 'gx-hint');
+      directoryStatus.setAttribute('aria-live', 'polite');
+      if (directoryButton) {
+        directoryButton.type = 'button';
+        directoryButton.appendChild(icon('plus'));
+        directoryButton.appendChild(el('span', null, t('macroUi.field.directoryUser.add', 'Assign Corporate Directory User')));
+      }
       var status = el('p', 'gx-hint');
       status.id = id + 'PeopleStatus';
       status.setAttribute('aria-live', 'polite');
       var box = el('div', 'mf-recipients');
       box.appendChild(users.root);
       box.appendChild(addButton);
+      if (directoryButton) box.appendChild(directoryButton);
       box.appendChild(status);
       box.appendChild(list);
+      box.appendChild(directoryStatus);
+      box.appendChild(directoryList);
       ctl.root.appendChild(box);
       ctl.focusEl = users.focusEl;
       ctl.describedBy = function (ids) { users.describedBy(ids); };
-      ctl.setDisabled = function (disabled) { users.setDisabled(disabled); addButton.disabled = !!disabled; };
+      ctl.setDisabled = function (disabled) {
+        users.setDisabled(disabled);
+        addButton.disabled = !!disabled;
+        if (directoryButton) directoryButton.disabled = !!disabled;
+      };
       users.onChange(changed);
 
       function personText(person) { return person.name ? person.name + ' <' + person.email + '>' : person.email; }
@@ -386,6 +407,39 @@
         }
       }
 
+      function directoryUserText(user) {
+        var name = user.displayName || [user.givenName, user.surname].filter(Boolean).join(' ');
+        return name ? name + ' <' + user.email + '>' : user.email;
+      }
+
+      function renderDirectoryUsers(focusIndex) {
+        directoryList.textContent = '';
+        directoryUsers.forEach(function (user, index) {
+          var label = directoryUserText(user);
+          var item = el('li', 'mf-chip');
+          item.appendChild(el('span', 'mf-chip__text', label));
+          var remove = el('button', 'gx-iconbtn');
+          remove.type = 'button';
+          remove.setAttribute('aria-label', t('macroUi.field.removeNamed', 'Remove {0}', [label]));
+          remove.appendChild(icon('x'));
+          remove.addEventListener('click', function () {
+            directoryUsers.splice(index, 1);
+            renderDirectoryUsers(Math.min(index, directoryUsers.length - 1));
+            changed();
+          });
+          item.appendChild(remove);
+          directoryList.appendChild(item);
+        });
+        directoryList.hidden = directoryUsers.length === 0;
+        directoryStatus.textContent = directoryUsers.length === 0
+          ? t('macroUi.field.directoryUser.none', 'No corporate directory users selected')
+          : t('macroUi.field.users.count', '{0} selected', [directoryUsers.length]);
+        if (focusIndex != null) {
+          var target = focusIndex >= 0 ? directoryList.querySelectorAll('button')[focusIndex] : (directoryButton || users.focusEl);
+          (target || directoryButton || users.focusEl).focus();
+        }
+      }
+
       addButton.addEventListener('click', function () {
         formDialog({
           title: t('macroUi.person.title', 'Create external user'),
@@ -411,16 +465,60 @@
         });
       });
 
-      ctl.get = function () { return { users: users.get(), emails: people.map(function (p) { return { email: p.email, name: p.name }; }) }; };
+      if (directoryButton) {
+        directoryButton.addEventListener('click', function () {
+          var opened = openUserPicker([], function (selected, picker) {
+            var additions = [];
+            for (var i = 0; i < selected.length; i++) {
+              var entry = selected[i];
+              if (entry.source !== 'corp') continue;
+              var raw = entry.raw || {};
+              var email = String(entry.email || raw.mail || raw.userPrincipalName || '').trim();
+              if (!/^[^@\s,;<>"()\[\]\\]+@[^@\s,;<>"()\[\]\\]+\.[^@\s,;<>"()\[\]\\]+$/.test(email)) {
+                picker.setFeedback(t('macroUi.field.directoryUser.invalidEmail', 'A selected directory user has no valid e-mail address.'), true);
+                return false;
+              }
+              var user = {
+                email: email,
+                displayName: String(raw.displayName || entry.name || ''),
+                givenName: String(raw.givenName || ''),
+                surname: String(raw.surname || '')
+              };
+              var known = directoryUsers.concat(additions).some(function (item) { return item.email.toLowerCase() === email.toLowerCase(); });
+              if (!known) additions.push(user);
+            }
+            directoryUsers = directoryUsers.concat(additions);
+            renderDirectoryUsers();
+            changed();
+            return true;
+          }, true);
+          if (!opened) GX.toast(t('macroUi.field.pickerMissing', 'The selection dialog is not available.'), 'danger');
+        });
+      }
+
+      ctl.get = function () {
+        var result = { users: users.get(), emails: people.map(function (p) { return { email: p.email, name: p.name }; }) };
+        if (directoryUsers.length) {
+          result.directoryUsers = directoryUsers.map(function (user) {
+            return { email: user.email, displayName: user.displayName, givenName: user.givenName, surname: user.surname };
+          });
+        }
+        return result;
+      };
       ctl.set = function (value, labels) {
         var v = value || {};
         users.set(v.users || [], labels);
         people = (v.emails || []).map(function (p) { return p.name ? { email: p.email, name: p.name } : { email: p.email }; });
+        directoryUsers = (v.directoryUsers || []).map(function (user) {
+          return { email: user.email, displayName: user.displayName || '', givenName: user.givenName || '', surname: user.surname || '' };
+        });
         renderPeople();
+        renderDirectoryUsers();
       };
-      ctl.isEmpty = function () { return users.isEmpty() && people.length === 0; };
+      ctl.isEmpty = function () { return users.isEmpty() && people.length === 0 && directoryUsers.length === 0; };
       ctl.labels = function () { return users.labels(); };
       renderPeople();
+      renderDirectoryUsers();
     }
 
     /* E-mail content: written by the AI (the wizard shows an editable preview) or by a person */

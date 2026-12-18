@@ -9,11 +9,14 @@ import com.govinc.compliance.ComplianceCheck;
 import com.govinc.compliance.ComplianceCheckRepository;
 import com.govinc.macro.model.MacroStepType;
 import com.govinc.macro.service.MacroLookupService;
+import com.govinc.user.DirectoryUserProvisioningService;
 import com.govinc.user.ExternalIntervieweeService;
+import com.govinc.user.User;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -69,6 +72,8 @@ public class CreateAssessmentStepHandler extends AbstractMacroStepHandler {
     private AssessmentRepository assessments;
     @Autowired
     private ExternalIntervieweeService externalInterviewees;
+    @Autowired
+    private DirectoryUserProvisioningService directoryUsers;
 
     @Override
     public MacroStepType type() {
@@ -230,13 +235,28 @@ public class CreateAssessmentStepHandler extends AbstractMacroStepHandler {
         requirePermitted();
         Map<String, Object> values = step.values();
         MacroRecipients.Recipients interviewees = (MacroRecipients.Recipients) values.get(INTERVIEWEES);
+        Set<Long> assignedUserIds = new LinkedHashSet<>();
+        List<Long> configuredUsers = (List<Long>) values.get(USERS);
+        if (configuredUsers != null) {
+            assignedUserIds.addAll(configuredUsers);
+        }
+        Set<Long> intervieweeIds = new LinkedHashSet<>();
+        if (interviewees != null) {
+            intervieweeIds.addAll(interviewees.userIds());
+            for (MacroRecipients.DirectoryUser directoryUser : interviewees.directoryUsers()) {
+                User user = directoryUsers.resolveOrCreate(directoryUser.email(), directoryUser.givenName(),
+                        directoryUser.surname(), directoryUser.displayName());
+                assignedUserIds.add(user.getId());
+                intervieweeIds.add(user.getId());
+            }
+        }
         AssessmentCreationService.Request request = new AssessmentCreationService.Request(
                 (Long) values.get(CATALOG), (String) values.get(NAME), (Long) values.get(ORG_UNIT),
-                (List<Long>) values.get(USERS), (List<Long>) values.get(ORG_SERVICES),
+                new ArrayList<>(assignedUserIds), (List<Long>) values.get(ORG_SERVICES),
                 (Long) values.get(PREDECESSOR), (Long) values.get(COMPLIANCE_CHECK),
                 Boolean.TRUE.equals(values.get(GUIDE)),
                 level(values.get(CONFIDENTIALITY)), level(values.get(INTEGRITY)), level(values.get(AVAILABILITY)),
-                interviewees == null ? null : interviewees.userIds());
+                new ArrayList<>(intervieweeIds));
         Assessment assessment = creationService.create(request, context.actor())
                 .orElseThrow(() -> new IllegalStateException("The security catalog does not exist"));
         if (interviewees != null && !interviewees.people().isEmpty()) {

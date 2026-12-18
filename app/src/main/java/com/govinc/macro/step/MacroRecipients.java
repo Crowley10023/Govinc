@@ -16,9 +16,10 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * The people a macro e-mail goes to: registered users (by id) and freely entered people (address and optional name).
+ * Macro assessment interviewees and e-mail recipients: registered users, free entries and directory users.
  * JSON (schema of the interviewees of a macro and of the value of a {@code RECIPIENTS} field):
- * <pre>{"users": [3, 4], "emails": [{"email": "a@example.org", "name": "Pat"}]}</pre>
+ * <pre>{"users": [3, 4], "emails": [{"email": "a@example.org", "name": "Pat"}],
+ * "directoryUsers": [{"email": "b@example.org", "displayName": "Pat"}]}</pre>
  * Parsing is strict (unknown properties are rejected) and bounded.
  */
 public final class MacroRecipients {
@@ -27,8 +28,9 @@ public final class MacroRecipients {
     public static final int MAX_NAME = 100;
     public static final int MAX_EMAIL = 254;
 
-    private static final Set<String> TOP = Set.of("users", "emails");
+    private static final Set<String> TOP = Set.of("users", "emails", "directoryUsers");
     private static final Set<String> PERSON = Set.of("email", "name");
+    private static final Set<String> DIRECTORY_USER = Set.of("email", "displayName", "givenName", "surname");
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s,;<>\"()\\[\\]\\\\]+@[^@\\s,;<>\"()\\[\\]\\\\]+\\.[^@\\s,;<>\"()\\[\\]\\\\]+$");
 
     private MacroRecipients() {
@@ -37,16 +39,18 @@ public final class MacroRecipients {
     /** A freely entered person; {@code name} may be null. */
     public record Person(String email, String name) { }
 
-    public record Recipients(List<Long> userIds, List<Person> people) {
+    public record DirectoryUser(String email, String displayName, String givenName, String surname) { }
 
-        public static final Recipients EMPTY = new Recipients(List.of(), List.of());
+    public record Recipients(List<Long> userIds, List<Person> people, List<DirectoryUser> directoryUsers) {
+
+        public static final Recipients EMPTY = new Recipients(List.of(), List.of(), List.of());
 
         public boolean isEmpty() {
-            return userIds.isEmpty() && people.isEmpty();
+            return userIds.isEmpty() && people.isEmpty() && directoryUsers.isEmpty();
         }
 
         public int size() {
-            return userIds.size() + people.size();
+            return userIds.size() + people.size() + directoryUsers.size();
         }
 
         /** The JSON document (also the canonical stored form). */
@@ -62,6 +66,16 @@ public final class MacroRecipients {
                     node.put("name", person.name());
                 }
             }
+            if (!directoryUsers.isEmpty()) {
+                ArrayNode directory = root.putArray("directoryUsers");
+                for (DirectoryUser user : directoryUsers) {
+                    ObjectNode node = directory.addObject();
+                    node.put("email", user.email());
+                    putIfPresent(node, "displayName", user.displayName());
+                    putIfPresent(node, "givenName", user.givenName());
+                    putIfPresent(node, "surname", user.surname());
+                }
+            }
             return root;
         }
 
@@ -75,7 +89,23 @@ public final class MacroRecipients {
                 entry.put("name", person.name());
                 return entry;
             }).toList());
+            if (!directoryUsers.isEmpty()) {
+                map.put("directoryUsers", directoryUsers.stream().map(user -> {
+                    Map<String, Object> entry = new LinkedHashMap<>();
+                    entry.put("email", user.email());
+                    entry.put("displayName", user.displayName());
+                    entry.put("givenName", user.givenName());
+                    entry.put("surname", user.surname());
+                    return entry;
+                }).toList());
+            }
             return map;
+        }
+
+        private static void putIfPresent(ObjectNode node, String key, String value) {
+            if (value != null) {
+                node.put(key, value);
+            }
         }
     }
 
@@ -115,10 +145,21 @@ public final class MacroRecipients {
                 people.putIfAbsent(person.email().toLowerCase(Locale.ROOT), person);
             }
         }
-        if (ids.size() + people.size() > MAX_ENTRIES) {
+        Map<String, DirectoryUser> directoryUsers = new LinkedHashMap<>();
+        JsonNode directoryNode = node.get("directoryUsers");
+        if (directoryNode != null && !directoryNode.isNull()) {
+            if (!directoryNode.isArray() || directoryNode.size() > MAX_ENTRIES) {
+                throw tooMany(directoryNode);
+            }
+            for (JsonNode entry : directoryNode) {
+                DirectoryUser user = directoryUser(entry);
+                directoryUsers.putIfAbsent(user.email().toLowerCase(Locale.ROOT), user);
+            }
+        }
+        if (ids.size() + people.size() + directoryUsers.size() > MAX_ENTRIES) {
             throw new MacroPresetException("macro.validation.recipientsTooMany", String.valueOf(MAX_ENTRIES));
         }
-        return new Recipients(new ArrayList<>(ids), new ArrayList<>(people.values()));
+        return new Recipients(new ArrayList<>(ids), new ArrayList<>(people.values()), new ArrayList<>(directoryUsers.values()));
     }
 
     private static Person person(JsonNode entry) {
@@ -144,6 +185,33 @@ public final class MacroRecipients {
             }
         }
         return new Person(email, name);
+    }
+
+    private static DirectoryUser directoryUser(JsonNode entry) {
+        if (!entry.isObject() || hasUnknown(entry, DIRECTORY_USER) || !entry.path("email").isTextual()) {
+            throw new MacroPresetException("macro.validation.recipientsShape");
+        }
+        String email = entry.get("email").textValue().trim();
+        if (email.length() > MAX_EMAIL || !EMAIL.matcher(email).matches()) {
+            throw new MacroPresetException("macro.validation.recipientEmailInvalid", abbreviate(email));
+        }
+        return new DirectoryUser(email, directoryName(entry, "displayName"), directoryName(entry, "givenName"),
+                directoryName(entry, "surname"));
+    }
+
+    private static String directoryName(JsonNode entry, String key) {
+        JsonNode value = entry.get(key);
+        if (value == null || value.isNull()) {
+            return null;
+        }
+        if (!value.isTextual()) {
+            throw new MacroPresetException("macro.validation.recipientsShape");
+        }
+        String name = value.textValue().trim();
+        if (name.length() > MAX_NAME || name.chars().anyMatch(Character::isISOControl)) {
+            throw new MacroPresetException("macro.validation.recipientNameInvalid", String.valueOf(MAX_NAME));
+        }
+        return name.isEmpty() ? null : name;
     }
 
     private static MacroPresetException tooMany(JsonNode node) {

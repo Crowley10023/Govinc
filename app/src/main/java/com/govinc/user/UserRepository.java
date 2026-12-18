@@ -11,6 +11,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query("SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.leadsOrgUnits WHERE u.email = :email")
     Optional<User> findByEmail(@Param("email") String email);
+
+    @Query("SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.leadsOrgUnits WHERE LOWER(u.email) = LOWER(:email)")
+    Optional<User> findByEmailIgnoreCase(@Param("email") String email);
     
     @Query("SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.leadsOrgUnits")
     List<User> findAll();
